@@ -1,4 +1,5 @@
 import { app, BrowserWindow, screen } from "electron";
+import { getLocale } from "~/features/i18n/store/localeStore";
 import { appearanceStore } from "~/features/appearance/store/appearanceStore";
 import { themeStore } from "~/features/theme/store/themeStore";
 import errorPopupHtml from "./overlay.html?asset";
@@ -91,8 +92,12 @@ const displayErrorPopup = (message: string): void => {
     .executeJavaScript(
       `(() => {
         document.body.dataset.overlayMode = "error";
-        document.querySelector(".error-title").textContent = ${JSON.stringify(title)};
-        document.querySelector("#error-message").textContent = ${JSON.stringify(message)};
+        document.documentElement.lang = ${JSON.stringify(getLocale())};
+        document.title = ${JSON.stringify(title)};
+        document.querySelector(".error-title").textContent = document.title;
+        const body = document.querySelector("#error-message");
+        body.textContent = ${JSON.stringify(message)};
+        body.scrollTop = 0;
         const closeBtn = document.getElementById("error-close");
         if (closeBtn) closeBtn.setAttribute("aria-label", ${JSON.stringify(closeLabel)});
       })()`,
@@ -211,7 +216,9 @@ export const syncErrorPopupLocale = (): void => {
   const closeLabel = buildErrorPopupCloseLabel();
   void errorPopupWindow.webContents.executeJavaScript(
     `(() => {
-      document.querySelector(".error-title").textContent = ${JSON.stringify(title)};
+      document.documentElement.lang = ${JSON.stringify(getLocale())};
+      document.title = ${JSON.stringify(title)};
+      document.querySelector(".error-title").textContent = document.title;
       const closeBtn = document.getElementById("error-close");
       if (closeBtn) closeBtn.setAttribute("aria-label", ${JSON.stringify(closeLabel)});
     })()`,

@@ -1,4 +1,5 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useState } from "react";
+import { TabList } from "./TabList";
 import { Button } from "./Button";
 import { ChatTranscript, type ChatTranscriptMetaItem } from "./ChatTranscript";
 import CopyButton from "./CopyButton";
@@ -34,9 +35,6 @@ export const HistorySessionDetailsModal: React.FC<
 > = ({ isOpen, sessionJson, onClose }) => {
   const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<HistorySessionDetailsTab>("json");
-  const tabRefs = useRef<
-    Partial<Record<HistorySessionDetailsTab, HTMLButtonElement>>
-  >({});
   const closeModal = useCallback(() => {
     setActiveTab("json");
     onClose();
@@ -51,14 +49,14 @@ export const HistorySessionDetailsModal: React.FC<
   const metaItems: ChatTranscriptMetaItem[] = chatMeta
     ? [
         {
-          term: t("common.promptTokens", { count: 0 }),
+          term: t("history.details.promptTokens.label"),
           description:
             chatMeta.promptTokens === null
               ? t("history.details.promptTokens.na")
               : t("common.promptTokens", { count: chatMeta.promptTokens }),
         },
         {
-          term: t("common.completionTokens", { count: 0 }),
+          term: t("history.details.completionTokens.label"),
           description:
             chatMeta.completionTokens === null
               ? t("history.details.completionTokens.na")
@@ -81,39 +79,19 @@ export const HistorySessionDetailsModal: React.FC<
       ]
     : [];
 
-  const selectTab = (tab: HistorySessionDetailsTab) => {
-    setActiveTab(tab);
-    tabRefs.current[tab]?.focus();
-  };
-
-  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
-    const currentIndex = HISTORY_SESSION_DETAILS_TABS.findIndex(
-      (tab) => tab.id === activeTab,
-    );
-    const lastIndex = HISTORY_SESSION_DETAILS_TABS.length - 1;
-    const indexByKey = new Map<string, number>([
-      ["ArrowLeft", currentIndex === 0 ? lastIndex : currentIndex - 1],
-      ["ArrowRight", currentIndex === lastIndex ? 0 : currentIndex + 1],
-      ["End", lastIndex],
-      ["Home", 0],
-    ]);
-    const nextIndex = indexByKey.get(event.key);
-    if (nextIndex === undefined) return;
-
-    event.preventDefault();
-    selectTab(HISTORY_SESSION_DETAILS_TABS[nextIndex].id);
-  };
-
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay-backdrop">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay window-no-drag">
       <div
         ref={modalRef}
-        className="flex h-[80vh] max-h-[80vh] w-2/3 max-w-3xl flex-col overflow-hidden rounded-lg bg-card p-6 shadow-xl"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="session-title"
+        className="flex h-[80vh] max-h-[80vh] w-2/3 max-w-3xl flex-col overflow-hidden surface-dialog"
       >
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="text-xl text-card-foreground">
+        <div className="mb-4 flex items-center justify-between gap-sm">
+          <h2 id="session-title" className="heading-2">
             {t("history.details.title")}
           </h2>
           {activeTab === "json" ? (
@@ -124,37 +102,29 @@ export const HistorySessionDetailsModal: React.FC<
             />
           ) : null}
         </div>
-        <div
-          className="mb-3 flex gap-1"
-          role="tablist"
-          aria-label={t("history.details.tabsAriaLabel")}
-          onKeyDown={handleTabKeyDown}
-        >
+        <TabList label={t("history.details.tabsAriaLabel")}>
           {HISTORY_SESSION_DETAILS_TABS.map((tab) => {
             const isActive = tab.id === activeTab;
             return (
               <Button
                 key={tab.id}
-                ref={(element) => {
-                  tabRefs.current[tab.id] = element;
-                }}
                 type="button"
-                variant={isActive ? "primary" : "ghost"}
+                variant="ghost"
                 role="tab"
                 id={`history-details-tab-${tab.id}`}
                 aria-selected={isActive}
                 aria-controls={`history-details-panel-${tab.id}`}
                 tabIndex={isActive ? 0 : -1}
-                onClick={() => selectTab(tab.id)}
-                className="rounded-md px-3 py-1 text-sm"
+                onClick={() => setActiveTab(tab.id)}
+                className="aria-selected:bg-accent aria-selected:text-foreground"
               >
                 {t(tab.labelKey)}
               </Button>
             );
           })}
-        </div>
+        </TabList>
         <div
-          className="min-h-0 flex-1 overflow-auto rounded-md bg-secondary p-3"
+          className="mt-sm min-h-0 flex-1 overflow-auto rounded-md bg-background p-sm"
           role="tabpanel"
           id={`history-details-panel-${activeTab}`}
           aria-labelledby={`history-details-tab-${activeTab}`}
@@ -162,7 +132,7 @@ export const HistorySessionDetailsModal: React.FC<
         >
           {activeTab === "json" ? (
             <pre
-              className="text-xs text-foreground whitespace-pre-wrap wrap-break-word"
+              className="text-caption text-foreground whitespace-pre-wrap wrap-break-word"
               aria-label={t("history.details.ariaLabel")}
             >
               {pretty}
@@ -181,7 +151,7 @@ export const HistorySessionDetailsModal: React.FC<
               })}
             />
           ) : (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-body-sm text-muted-foreground">
               {t("history.details.chatUnavailable")}
             </p>
           )}
@@ -191,7 +161,7 @@ export const HistorySessionDetailsModal: React.FC<
             type="button"
             variant="primary"
             onClick={closeModal}
-            className="rounded px-4 py-2"
+            className="rounded-md px-4 py-2"
             aria-label={t("history.details.closeAriaLabel")}
           >
             {t("common.close")}

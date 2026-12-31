@@ -11,6 +11,7 @@
  * may be "this endpoint reports no prices" (see the MONEY RULE in the OpenAI
  * parsers).
  */
+import { UsageCard } from "./UsageCard";
 import {
   ArcElement,
   BarController,
@@ -30,7 +31,11 @@ import {
   type ChartOptions,
   type TooltipItem,
 } from "chart.js";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
+import {
+  categoryToken,
+  useChartPalette,
+} from "~/renderer/analytics/chartPalette";
 import { Bar, Doughnut, Line } from "react-chartjs-2";
 import {
   costDonutSlices,
@@ -63,73 +68,13 @@ ChartJS.register(
   Legend,
 );
 
-const CHART_COLOR_VARS = [
-  "--chart-1",
-  "--chart-3",
-  "--chart-4",
-  "--chart-5",
-  "--chart-2",
-] as const;
-
-const FALLBACK_COLORS = [
-  "#6366f1",
-  "#ec4899",
-  "#14b8a6",
-  "#f59e0b",
-  "#8b5cf6",
-] as const;
-
 const CHART_HEIGHT_PX = 260;
 const EMBEDDED_CHART_HEIGHT_PX = 180;
 
-/** Resolve a CSS custom property to a color Chart.js can paint. */
-const readCssColor = (varName: string, fallback: string): string => {
-  if (!("document" in globalThis)) return fallback;
-  const value = getComputedStyle(document.documentElement)
-    .getPropertyValue(varName)
-    .trim();
-  return value.length > 0 ? value : fallback;
-};
-
-const paletteColor = (index: number, paletteTick: number): string => {
-  void paletteTick;
-  return readCssColor(
-    CHART_COLOR_VARS[index % CHART_COLOR_VARS.length],
-    FALLBACK_COLORS[index % FALLBACK_COLORS.length],
-  );
-};
-
-/** Bump when the theme changes so Chart.js re-reads the CSS color tokens. */
-const useThemePaletteTick = (): number => {
-  const [tick, setTick] = useState(0);
-
-  useEffect(() => {
-    const removeListener = window.electronAPI.onThemeChanged(() => {
-      setTick((current) => current + 1);
-    });
-    return removeListener;
-  }, []);
-
-  return tick;
-};
-
-const ChartFrame = ({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) => (
-  <div className="rounded-lg border border-card-control-border bg-card p-3">
-    <div className="mb-1 text-xs uppercase tracking-wide text-primary">
-      {title}
-    </div>
-    {children}
-  </div>
-);
-
 const EmptyNote = ({ text }: { text: string }) => (
-  <div className="py-6 text-center text-sm text-muted-foreground">{text}</div>
+  <div className="py-6 text-center text-body-sm text-muted-foreground">
+    {text}
+  </div>
 );
 
 export const UsageDailyCostChart = ({
@@ -137,7 +82,7 @@ export const UsageDailyCostChart = ({
 }: {
   points: UsageDailyPoint[];
 }) => {
-  const paletteTick = useThemePaletteTick();
+  const readCssColor = useChartPalette();
   const { t, formatDate, formatCurrency } = useI18n();
 
   const { data, options } = useMemo(() => {
@@ -153,7 +98,7 @@ export const UsageDailyCostChart = ({
         {
           label: t("usage.chart.dailyCost.datasetLabel"),
           data: series.costs,
-          backgroundColor: paletteColor(0, paletteTick),
+          backgroundColor: readCssColor(categoryToken(0), foreground),
           borderRadius: 2,
         },
       ],
@@ -207,18 +152,22 @@ export const UsageDailyCostChart = ({
     // `t`/`formatDate`/`formatCurrency` are REQUIRED deps: every label and
     // tooltip built here is locale-dependent, and all three change identity only
     // when the locale changes (they come from I18nProvider's own memo).
-  }, [points, paletteTick, t, formatDate, formatCurrency]);
+  }, [points, readCssColor, t, formatDate, formatCurrency]);
 
   return (
-    <ChartFrame title={t("usage.chart.dailyCost.title")}>
+    <UsageCard title={t("usage.chart.dailyCost.title")}>
       {hasCostData(points) ? (
         <div style={{ height: CHART_HEIGHT_PX }}>
-          <Bar data={data} options={options} />
+          <Bar
+            aria-label={t("usage.chart.dailyCost.title")}
+            data={data}
+            options={options}
+          />
         </div>
       ) : (
         <EmptyNote text={t("usage.chart.dailyCost.empty")} />
       )}
-    </ChartFrame>
+    </UsageCard>
   );
 };
 
@@ -227,7 +176,7 @@ export const UsageDailyTokenChart = ({
 }: {
   points: UsageDailyPoint[];
 }) => {
-  const paletteTick = useThemePaletteTick();
+  const readCssColor = useChartPalette();
   const { t, formatDate, formatNumber } = useI18n();
 
   const { data, options } = useMemo(() => {
@@ -243,16 +192,16 @@ export const UsageDailyTokenChart = ({
         {
           label: t("usage.chart.dailyTokens.input"),
           data: series.inputTokens,
-          borderColor: paletteColor(0, paletteTick),
-          backgroundColor: paletteColor(0, paletteTick),
+          borderColor: readCssColor(categoryToken(0), foreground),
+          backgroundColor: readCssColor(categoryToken(0), foreground),
           tension: 0.25,
           pointRadius: 2,
         },
         {
           label: t("usage.chart.dailyTokens.output"),
           data: series.outputTokens,
-          borderColor: paletteColor(1, paletteTick),
-          backgroundColor: paletteColor(1, paletteTick),
+          borderColor: readCssColor(categoryToken(1), foreground),
+          backgroundColor: readCssColor(categoryToken(1), foreground),
           tension: 0.25,
           pointRadius: 2,
         },
@@ -308,18 +257,22 @@ export const UsageDailyTokenChart = ({
     };
 
     return { data: chartData, options: chartOptions };
-  }, [points, paletteTick, t, formatDate, formatNumber]);
+  }, [points, readCssColor, t, formatDate, formatNumber]);
 
   return (
-    <ChartFrame title={t("usage.chart.dailyTokens.title")}>
+    <UsageCard title={t("usage.chart.dailyTokens.title")}>
       {hasTokenData(points) ? (
         <div style={{ height: CHART_HEIGHT_PX }}>
-          <Line data={data} options={options} />
+          <Line
+            aria-label={t("usage.chart.dailyTokens.title")}
+            data={data}
+            options={options}
+          />
         </div>
       ) : (
         <EmptyNote text={t("usage.chart.dailyTokens.empty")} />
       )}
-    </ChartFrame>
+    </UsageCard>
   );
 };
 
@@ -337,7 +290,7 @@ export const UsageCostShareChart = ({
   /** Skip the outer card frame — for charts nested inside another card. */
   embedded?: boolean;
 }) => {
-  const paletteTick = useThemePaletteTick();
+  const readCssColor = useChartPalette();
   const { t, formatCurrency, formatNumber } = useI18n();
 
   const { data, options, hasData } = useMemo(() => {
@@ -373,7 +326,7 @@ export const UsageCostShareChart = ({
           label: t(titleKey),
           data: labelled.map((slice) => slice.costUsd),
           backgroundColor: labelled.map((_, index) =>
-            paletteColor(index, paletteTick),
+            readCssColor(categoryToken(index), foreground),
           ),
           borderColor: card,
           borderWidth: 2,
@@ -417,13 +370,13 @@ export const UsageCostShareChart = ({
       options: chartOptions,
       hasData: labelled.length > 0,
     };
-  }, [slices, titleKey, paletteTick, t, formatCurrency, formatNumber]);
+  }, [slices, titleKey, readCssColor, t, formatCurrency, formatNumber]);
 
   const chartHeight = embedded ? EMBEDDED_CHART_HEIGHT_PX : CHART_HEIGHT_PX;
 
   const chartBody = hasData ? (
     <div style={{ height: chartHeight }}>
-      <Doughnut data={data} options={options} />
+      <Doughnut aria-label={t(titleKey)} data={data} options={options} />
     </div>
   ) : (
     <EmptyNote text={t("usage.chart.costShare.empty")} />
@@ -433,5 +386,5 @@ export const UsageCostShareChart = ({
     return chartBody;
   }
 
-  return <ChartFrame title={t(titleKey)}>{chartBody}</ChartFrame>;
+  return <UsageCard title={t(titleKey)}>{chartBody}</UsageCard>;
 };

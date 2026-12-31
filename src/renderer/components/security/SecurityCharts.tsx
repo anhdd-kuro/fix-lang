@@ -20,7 +20,11 @@ import {
   type ChartOptions,
   type TooltipItem,
 } from "chart.js";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
+import {
+  categoryToken,
+  useChartPalette,
+} from "~/renderer/analytics/chartPalette";
 import { Bar, Doughnut } from "react-chartjs-2";
 import { z } from "zod";
 import {
@@ -46,61 +50,8 @@ ChartJS.register(
   Tooltip,
 );
 
-const CHART_COLOR_VARS = [
-  "--chart-1",
-  "--chart-3",
-  "--chart-4",
-  "--chart-5",
-  "--success",
-  "--warning",
-  "--primary",
-  "--destructive",
-] as const;
-
-const FALLBACK_COLORS = [
-  "#6366f1",
-  "#ec4899",
-  "#14b8a6",
-  "#f59e0b",
-  "#22c55e",
-  "#f59e0b",
-  "#3b82f6",
-  "#ef4444",
-] as const;
-
 const DONUT_HEIGHT_PX = 240;
 const BAR_HEIGHT_PX = 220;
-
-const readCssColor = (varName: string, fallback: string): string => {
-  if (!("document" in globalThis)) {
-    return fallback;
-  }
-  const value = getComputedStyle(document.documentElement)
-    .getPropertyValue(varName)
-    .trim();
-  return value.length > 0 ? value : fallback;
-};
-
-const paletteColor = (index: number, paletteTick: number): string => {
-  void paletteTick;
-  return readCssColor(
-    CHART_COLOR_VARS[index % CHART_COLOR_VARS.length],
-    FALLBACK_COLORS[index % FALLBACK_COLORS.length],
-  );
-};
-
-const useThemePaletteTick = (): number => {
-  const [tick, setTick] = useState(0);
-
-  useEffect(() => {
-    const removeListener = window.electronAPI.onThemeChanged(() => {
-      setTick((current) => current + 1);
-    });
-    return removeListener;
-  }, []);
-
-  return tick;
-};
 
 const percentLabel = (
   value: number,
@@ -125,7 +76,7 @@ export const SecurityCharts = ({
   // Dashboard BrowserWindow is 1000px and the tab body has p-6, so the
   // content is ~952px. Tailwind `lg` is 1024px — `lg:grid-cols-2` never
   // activates there and the two donuts stack. Always two columns.
-  <div className="grid grid-cols-2 gap-3">
+  <div className="grid grid-cols-2 gap-sm">
     <GuardMixDonut
       cards={secretCards}
       titleKey={SECURITY_CHART_KEYS.secretTitle}
@@ -153,7 +104,7 @@ const GuardMixDonut = ({
   datasetKey,
   emptyKey,
 }: GuardMixDonutProps) => {
-  const paletteTick = useThemePaletteTick();
+  const readCssColor = useChartPalette();
   const { t, tm, formatNumber } = useI18n();
 
   const { data, options, slices } = useMemo(() => {
@@ -171,7 +122,7 @@ const GuardMixDonut = ({
           label: t(datasetKey),
           data: active.map((slice) => slice.value),
           backgroundColor: active.map((_, index) =>
-            paletteColor(index, paletteTick),
+            readCssColor(categoryToken(index), foreground),
           ),
           borderColor: card,
           borderWidth: 2,
@@ -213,7 +164,7 @@ const GuardMixDonut = ({
     };
 
     return { data: chartData, options: chartOptions, slices: active };
-  }, [cards, paletteTick, t, tm, formatNumber, datasetKey]);
+  }, [cards, readCssColor, t, tm, formatNumber, datasetKey]);
 
   const total = slices.reduce((sum, card) => sum + card.value, 0);
   const ariaLabel = tm(
@@ -238,16 +189,14 @@ const GuardMixDonut = ({
   );
 
   return (
-    <div className="min-w-0 rounded-lg border border-card-control-border bg-card p-4">
-      <div className="mb-1 text-xs uppercase tracking-wide text-muted-foreground">
-        {t(titleKey)}
-      </div>
+    <div className="min-w-0 surface-card p-md">
+      <div className="mb-1 heading-3">{t(titleKey)}</div>
       {slices.length > 0 ? (
         <div style={{ height: DONUT_HEIGHT_PX }} className="min-w-0">
           <Doughnut data={data} options={options} aria-label={ariaLabel} />
         </div>
       ) : (
-        <p className="py-6 text-center text-sm text-muted-foreground">
+        <p className="py-6 text-center text-body-sm text-muted-foreground">
           {t(emptyKey)}
         </p>
       )}
@@ -260,7 +209,7 @@ export const SecurityRulesBar = ({
 }: {
   rows: readonly SecurityRuleRow[];
 }) => {
-  const paletteTick = useThemePaletteTick();
+  const readCssColor = useChartPalette();
   const { t, tm, formatNumber } = useI18n();
 
   const { data, options } = useMemo(() => {
@@ -279,7 +228,7 @@ export const SecurityRulesBar = ({
         {
           label: t(SECURITY_CHART_KEYS.rulesDataset),
           data: rows.map((row) => row.count),
-          backgroundColor: paletteColor(0, paletteTick),
+          backgroundColor: readCssColor(categoryToken(0), foreground),
           borderRadius: 2,
         },
       ],
@@ -339,7 +288,7 @@ export const SecurityRulesBar = ({
     };
 
     return { data: chartData, options: chartOptions };
-  }, [rows, paletteTick, t, tm, formatNumber]);
+  }, [rows, readCssColor, t, tm, formatNumber]);
 
   const ariaLabel = tm(
     securityChartAriaLabel(

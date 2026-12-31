@@ -37,15 +37,15 @@ const GitHubProfileIcon = ({ className }: { className?: string }) => (
 const CommandBlock = ({ command }: { command: string }) => {
   const { t } = useI18n();
   return (
-    <div className="relative mt-1 rounded border border-control-border bg-secondary/60">
-      <pre className="overflow-x-auto whitespace-pre-wrap break-all px-2 py-1.5 pr-6 font-mono text-sm text-card-foreground">
+    <div className="relative mt-xs rounded-md bg-muted">
+      <pre className="overflow-x-auto px-xs py-1.5 pr-6 font-mono text-body-sm break-all whitespace-pre-wrap text-foreground">
         {command}
       </pre>
       <CopyButton
         value={command}
         label={t("settings.updates.copyCommand", { command })}
         size="sm"
-        className="absolute right-1 top-1"
+        className="absolute top-1 right-1"
       />
     </div>
   );
@@ -58,44 +58,32 @@ const CommandBlock = ({ command }: { command: string }) => {
  * content XSS-safe.
  */
 const releaseNotesComponents: Components = {
-  h1: ({ children }) => (
-    <h1 className="mt-2 text-sm font-semibold text-card-foreground">
-      {children}
-    </h1>
-  ),
-  h2: ({ children }) => (
-    <h2 className="mt-2 text-sm font-semibold text-card-foreground">
-      {children}
-    </h2>
-  ),
-  h3: ({ children }) => (
-    <h3 className="mt-2 text-sm font-semibold text-card-foreground">
-      {children}
-    </h3>
-  ),
+  h1: ({ children }) => <h1 className="mt-xs heading-4">{children}</h1>,
+  h2: ({ children }) => <h2 className="mt-xs heading-4">{children}</h2>,
+  h3: ({ children }) => <h3 className="mt-xs heading-4">{children}</h3>,
   p: ({ children }) => (
-    <p className="mt-1 text-sm text-muted-foreground">{children}</p>
+    <p className="mt-xxs text-body-sm text-muted-foreground">{children}</p>
   ),
   ul: ({ children }) => (
-    <ul className="mt-1 list-disc space-y-0.5 pl-4 text-sm text-muted-foreground">
+    <ul className="mt-xxs list-disc space-y-0.5 pl-4 text-body-sm text-muted-foreground">
       {children}
     </ul>
   ),
   ol: ({ children }) => (
-    <ol className="mt-1 list-decimal space-y-0.5 pl-4 text-sm text-muted-foreground">
+    <ol className="mt-xxs list-decimal space-y-0.5 pl-4 text-body-sm text-muted-foreground">
       {children}
     </ol>
   ),
   li: ({ children }) => (
-    <li className="text-sm text-muted-foreground">{children}</li>
+    <li className="text-body-sm text-muted-foreground">{children}</li>
   ),
   code: ({ children }) => (
-    <code className="rounded bg-secondary px-1 py-0.5 font-mono text-sm">
+    <code className="rounded-sm bg-muted px-xxs py-0.5 font-mono text-body-sm">
       {children}
     </code>
   ),
   strong: ({ children }) => (
-    <strong className="font-semibold text-card-foreground">{children}</strong>
+    <strong className="font-semibold text-foreground">{children}</strong>
   ),
   em: ({ children }) => <em className="italic">{children}</em>,
   a: ({ href, children }) => (
@@ -123,7 +111,7 @@ const releaseNotesComponents: Components = {
  * they want that version.
  */
 const ReleaseNotes = ({ notes }: { notes: string }) => (
-  <div className="mt-1 text-sm text-muted-foreground">
+  <div className="mt-xxs text-body-sm text-muted-foreground">
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
       components={releaseNotesComponents}
@@ -143,14 +131,7 @@ const updateApi = () => window.electronAPI;
 /** A resolved action that main reported as failed (`{ success: false }`). */
 const FailedActionResultSchema = z.object({ success: z.literal(false) });
 
-const BYTES_PER_MEGABYTE = 1024 * 1024;
-
-/**
- * Passed to `t()` as a pre-formatted string: it already carries a unit and one
- * decimal, and `t()` would otherwise re-format the bare number.
- */
-const formatMegabytes = (bytes: number): string =>
-  `${(bytes / BYTES_PER_MEGABYTE).toFixed(1)} MB`;
+const BYTES_PER_MEBIBYTE = 1024 * 1024;
 
 const displayVersion = (version: string | undefined): string =>
   version?.startsWith("v") ? version : `v${version ?? ""}`;
@@ -160,7 +141,9 @@ const displayVersion = (version: string | undefined): string =>
  * GitHub metadata; this component only renders safe state and opens releases.
  */
 export const SettingUpdates = () => {
-  const { t, tm } = useI18n();
+  const { t, tm, formatNumber } = useI18n();
+  const formatMebibytes = (bytes: number): string =>
+    `${formatNumber(bytes / BYTES_PER_MEBIBYTE, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MiB`;
   const [state, setState] = useState<UpdateState>(initialState);
   const [actionPending, setActionPending] = useState(false);
   // Locale-free descriptor for the ONE error message the mount effect below
@@ -262,16 +245,13 @@ export const SettingUpdates = () => {
 
   return (
     <section aria-labelledby="app-updates-heading">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-sm">
         <div className="min-w-0">
-          <h2
-            id="app-updates-heading"
-            className="text-base font-medium text-card-foreground"
-          >
+          <h2 id="app-updates-heading" className="heading-3">
             {t("settings.updates.title")}
           </h2>
           {state.currentVersion && (
-            <p className="mt-1 text-sm text-muted-foreground">
+            <p className="mt-xxs text-body-sm text-muted-foreground">
               {t("settings.updates.versionLabel", {
                 version: state.currentVersion,
               })}
@@ -284,7 +264,7 @@ export const SettingUpdates = () => {
             event.preventDefault();
             void window.electronAPI.openExternalLink(GITHUB_PROFILE_URL);
           }}
-          className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="shrink-0 rounded-md p-xxs text-muted-foreground transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           aria-label={t("settings.updates.githubLinkLabel")}
           title={t("settings.updates.githubLinkLabel")}
         >
@@ -294,7 +274,7 @@ export const SettingUpdates = () => {
 
       {state.phase === "unsupported" && (
         <p
-          className="mt-1 text-sm text-muted-foreground"
+          className="mt-xxs text-body-sm text-muted-foreground"
           role="status"
           aria-live="polite"
         >
@@ -304,7 +284,7 @@ export const SettingUpdates = () => {
 
       {state.phase === "idle" && (
         <>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-xxs text-body-sm text-muted-foreground">
             {t("settings.updates.idleDescription")}
           </p>
           <Button
@@ -315,9 +295,9 @@ export const SettingUpdates = () => {
               )
             }
             disabled={isBusy}
-            className="mt-2 rounded px-3 py-1.5 text-base"
+            className="mt-xs"
           >
-            {isBusy && <Spinner className="mr-2 inline size-4 align-[-2px]" />}
+            {isBusy && <Spinner className="inline size-4 align-[-2px]" />}
             {t("settings.updates.checkButton")}
           </Button>
         </>
@@ -326,14 +306,14 @@ export const SettingUpdates = () => {
       {state.phase === "checking" && (
         <>
           <p
-            className="mt-1 text-sm text-muted-foreground"
+            className="mt-xxs text-body-sm text-muted-foreground"
             role="status"
             aria-live="polite"
           >
             {t("settings.updates.checking")}
           </p>
-          <Button disabled className="mt-2 rounded px-3 py-1.5 text-base">
-            <Spinner className="mr-2 inline size-4 align-[-2px]" />
+          <Button disabled className="mt-xs">
+            <Spinner className="inline size-4 align-[-2px]" />
             {t("settings.updates.checkButton")}
           </Button>
         </>
@@ -342,7 +322,7 @@ export const SettingUpdates = () => {
       {state.phase === "up-to-date" && (
         <>
           <p
-            className="mt-1 text-sm text-success"
+            className="mt-xxs text-body-sm text-success-ink"
             role="status"
             aria-live="polite"
           >
@@ -352,14 +332,14 @@ export const SettingUpdates = () => {
               rather than as an offer, because the button would have nothing
               to do. */}
           {state.message && (
-            <p className="mt-1 text-sm text-muted-foreground">
+            <p className="mt-xxs text-body-sm text-muted-foreground">
               {tm(state.message)}
             </p>
           )}
           {state.message && state.releaseNotes && (
             <ReleaseNotes notes={state.releaseNotes} />
           )}
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="mt-xs flex flex-wrap gap-xs">
             <Button
               onClick={() =>
                 void run(
@@ -368,11 +348,8 @@ export const SettingUpdates = () => {
                 )
               }
               disabled={isBusy}
-              className="rounded px-3 py-1.5 text-base"
             >
-              {isBusy && (
-                <Spinner className="mr-2 inline size-4 align-[-2px]" />
-              )}
+              {isBusy && <Spinner className="inline size-4 align-[-2px]" />}
               {t("settings.updates.checkButton")}
             </Button>
             {/* Only alongside the tap-pending notice: main has pointed the
@@ -389,7 +366,6 @@ export const SettingUpdates = () => {
                   )
                 }
                 disabled={isBusy}
-                className="rounded px-3 py-1.5 text-base text-foreground"
               >
                 {t("settings.updates.downloadButton")}
               </Button>
@@ -401,7 +377,7 @@ export const SettingUpdates = () => {
       {state.phase === "available" && (
         <>
           <p
-            className="mt-1 text-sm text-success"
+            className="mt-xxs text-body-sm text-success-ink"
             role="status"
             aria-live="polite"
           >
@@ -412,12 +388,12 @@ export const SettingUpdates = () => {
           </p>
           {state.releaseNotes && <ReleaseNotes notes={state.releaseNotes} />}
           {state.canInstall ? (
-            <p className="mt-1 text-sm text-muted-foreground">
+            <p className="mt-xxs text-body-sm text-muted-foreground">
               {t("settings.updates.canInstallDescription")}
             </p>
           ) : (
             <>
-              <p className="mt-1 text-sm text-muted-foreground">
+              <p className="mt-xxs text-body-sm text-muted-foreground">
                 {t("settings.updates.installInstructions")}
               </p>
               <CommandBlock
@@ -427,7 +403,7 @@ export const SettingUpdates = () => {
               />
             </>
           )}
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="mt-xs flex flex-wrap gap-xs">
             {state.canInstall && (
               <Button
                 onClick={() =>
@@ -437,11 +413,8 @@ export const SettingUpdates = () => {
                   )
                 }
                 disabled={isBusy}
-                className="rounded px-3 py-1.5 text-base"
               >
-                {isBusy && (
-                  <Spinner className="mr-2 inline size-4 align-[-2px]" />
-                )}
+                {isBusy && <Spinner className="inline size-4 align-[-2px]" />}
                 {t("settings.updates.installNow")}
               </Button>
             )}
@@ -455,7 +428,6 @@ export const SettingUpdates = () => {
                   )
                 }
                 disabled={isBusy}
-                className="rounded px-3 py-1.5 text-base text-foreground"
                 aria-label={t("settings.updates.downloadButton")}
               >
                 {t("settings.updates.downloadButton")}
@@ -469,7 +441,6 @@ export const SettingUpdates = () => {
                   )
                 }
                 disabled={isBusy}
-                className="rounded px-3 py-1.5 text-base"
               >
                 {t("settings.updates.downloadButton")}
               </Button>
@@ -483,7 +454,6 @@ export const SettingUpdates = () => {
                 )
               }
               disabled={isBusy}
-              className="rounded px-3 py-1.5 text-base text-foreground"
             >
               {t("settings.updates.viewReleases")}
             </Button>
@@ -499,7 +469,6 @@ export const SettingUpdates = () => {
                 )
               }
               disabled={isBusy}
-              className="rounded px-3 py-1.5 text-base"
             >
               {t("settings.updates.checkButton")}
             </Button>
@@ -508,13 +477,13 @@ export const SettingUpdates = () => {
       )}
 
       {state.phase === "downloading" && (
-        <div className="mt-1">
+        <div className="mt-xxs">
           <p
-            className="text-sm text-muted-foreground"
+            className="text-body-sm text-muted-foreground"
             role="status"
             aria-live="polite"
           >
-            <Spinner className="mr-2 inline size-4 align-[-2px]" />
+            <Spinner className="inline size-4 align-[-2px]" />
             {downloadTotal === null ? (
               t("settings.updates.downloadingUnknownSize", {
                 version: latestVersion,
@@ -526,8 +495,8 @@ export const SettingUpdates = () => {
                 })}
                 <span className="text-primary">
                   {t("settings.updates.downloadingSize", {
-                    downloaded: formatMegabytes(downloadedBytes),
-                    total: formatMegabytes(downloadTotal),
+                    downloaded: formatMebibytes(downloadedBytes),
+                    total: formatMebibytes(downloadTotal),
                   })}
                 </span>
                 {t("settings.updates.downloadingDescriptionSuffix")}
@@ -544,10 +513,10 @@ export const SettingUpdates = () => {
             {...(downloadPercent === null
               ? {}
               : { "aria-valuenow": downloadPercent })}
-            className="mt-2 h-1.5 w-full overflow-hidden rounded bg-secondary"
+            className="mt-xs h-1.5 w-full overflow-hidden rounded-sm bg-muted"
           >
             <div
-              className="h-full rounded bg-primary transition-[width] duration-300"
+              className="h-full rounded-sm bg-primary transition-[width] duration-300"
               style={{ width: `${downloadPercent ?? 100}%` }}
             />
           </div>
@@ -556,11 +525,11 @@ export const SettingUpdates = () => {
 
       {state.phase === "installing" && (
         <p
-          className="mt-1 text-sm text-muted-foreground"
+          className="mt-xxs text-body-sm text-muted-foreground"
           role="status"
           aria-live="polite"
         >
-          <Spinner className="mr-2 inline size-4 align-[-2px]" />
+          <Spinner className="inline size-4 align-[-2px]" />
           {/* Reopened mid-upgrade: main sends the "still working" text so the
               default "quits and reopens" copy cannot contradict what is
               actually happening. */}
@@ -575,17 +544,18 @@ export const SettingUpdates = () => {
       {state.phase === "restart-required" && (
         <>
           <p
-            className="mt-1 text-sm text-success"
+            className="mt-xxs text-body-sm text-success-ink"
             role="status"
             aria-live="polite"
           >
             {state.message
               ? tm(state.message)
               : t("settings.updates.restartRequiredMessage", {
-                  targetVersion: latestVersion,
+                  targetVersion:
+                    state.availableVersion?.replace(/^v/, "") ?? "",
                 })}
           </p>
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="mt-xs flex flex-wrap gap-xs">
             <Button
               onClick={() =>
                 void run(
@@ -594,10 +564,9 @@ export const SettingUpdates = () => {
                 )
               }
               disabled={actionPending}
-              className="rounded px-3 py-1.5 text-base"
             >
               {actionPending && (
-                <Spinner className="mr-2 inline size-4 align-[-2px]" />
+                <Spinner className="inline size-4 align-[-2px]" />
               )}
               {t("settings.updates.restartButton")}
             </Button>
@@ -607,14 +576,17 @@ export const SettingUpdates = () => {
 
       {state.phase === "error" && (
         <>
-          <p className="mt-1 text-sm text-destructive" role="alert">
+          <p
+            className="mt-xxs text-body-sm text-destructive-foreground"
+            role="alert"
+          >
             {mountLoadError
               ? tm(mountLoadError)
               : state.message
                 ? tm(state.message)
                 : t("settings.updates.genericError")}
           </p>
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="mt-xs flex flex-wrap gap-xs">
             <Button
               onClick={() =>
                 void run(
@@ -623,7 +595,6 @@ export const SettingUpdates = () => {
                 )
               }
               disabled={isBusy}
-              className="rounded px-3 py-1.5 text-base"
             >
               {t("settings.updates.tryAgain")}
             </Button>
@@ -636,7 +607,6 @@ export const SettingUpdates = () => {
                 )
               }
               disabled={isBusy}
-              className="rounded px-3 py-1.5 text-base text-foreground"
               aria-label={t("settings.updates.viewReleases")}
             >
               {t("settings.updates.viewReleases")}
@@ -645,15 +615,13 @@ export const SettingUpdates = () => {
         </>
       )}
 
-      <div className="mt-4">
-        <h3 className="text-base font-medium text-card-foreground">
-          {t("settings.updates.howToTitle")}
-        </h3>
+      <div className="mt-md">
+        <h3 className="heading-3">{t("settings.updates.howToTitle")}</h3>
 
-        <h4 className="mt-2 text-sm font-semibold text-card-foreground">
+        <h4 className="mt-xs heading-4">
           {t("settings.updates.homebrewTitle")}
         </h4>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-xxs text-body-sm text-muted-foreground">
           {t("settings.updates.homebrewUpdateHint")}
         </p>
         <CommandBlock command="brew update && brew upgrade --cask fixlang" />
@@ -662,46 +630,44 @@ export const SettingUpdates = () => {
             (never translated — it's what the user's terminal actually shows)
             instead of interpolating it mid-sentence, so JA word order isn't
             forced to match the EN clause order. */}
-        <p className="mt-2 text-sm text-muted-foreground">
+        <p className="mt-xs text-body-sm text-muted-foreground">
           {t("settings.updates.tapMissingIntro")}
         </p>
-        <code className="mt-1 block rounded bg-secondary px-2 py-1 font-mono text-sm text-card-foreground">
+        <code className="mt-xxs block rounded-sm bg-muted px-xs py-xxs font-mono text-body-sm text-foreground">
           No Cask with this name exists
         </code>
-        <p className="mt-2 text-sm text-muted-foreground">
+        <p className="mt-xs text-body-sm text-muted-foreground">
           {t("settings.updates.tapMissingAction")}
         </p>
         <CommandBlock command="brew tap anhdd-kuro/tap" />
         <CommandBlock command="brew install --cask anhdd-kuro/tap/fixlang" />
-        <p className="mt-2 text-sm text-muted-foreground">
+        <p className="mt-xs text-body-sm text-muted-foreground">
           {t("settings.updates.adoptExistingIntro")}
         </p>
-        <code className="mt-1 block rounded bg-secondary px-2 py-1 font-mono text-sm text-card-foreground">
+        <code className="mt-xxs block rounded-sm bg-muted px-xs py-xxs font-mono text-body-sm text-foreground">
           --force
         </code>
         <CommandBlock command="brew install --cask --force anhdd-kuro/tap/fixlang" />
-        <p className="mt-2 text-sm text-muted-foreground">
+        <p className="mt-xs text-body-sm text-muted-foreground">
           {t("settings.updates.futureUpgrades")}
         </p>
         <CommandBlock command="brew upgrade --cask anhdd-kuro/tap/fixlang" />
 
-        <h4 className="mt-3 text-sm font-semibold text-card-foreground">
-          {t("settings.updates.manualTitle")}
-        </h4>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <h4 className="mt-sm heading-4">{t("settings.updates.manualTitle")}</h4>
+        <p className="mt-xxs text-body-sm text-muted-foreground">
           {t("settings.updates.manualInstructionsIntro")}
         </p>
-        <code className="mt-1 block rounded bg-secondary px-2 py-1 font-mono text-sm text-card-foreground">
+        <code className="mt-xxs block rounded-sm bg-muted px-xs py-xxs font-mono text-body-sm text-foreground">
           /Applications
         </code>
-        <p className="mt-2 text-sm text-muted-foreground">
+        <p className="mt-xs text-body-sm text-muted-foreground">
           {t("settings.updates.manualBlockedNotice")}
         </p>
         <CommandBlock
           command={'xattr -dr com.apple.quarantine "/Applications/FixLang.app"'}
         />
 
-        <p className="mt-2 text-sm text-muted-foreground">
+        <p className="mt-xs text-body-sm text-muted-foreground">
           {t("settings.updates.unsignedNotice")}
         </p>
       </div>

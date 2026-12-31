@@ -259,7 +259,7 @@ describe("showErrorNotification", () => {
     notificationState.failedListener?.({}, "Application is not code signed");
 
     expect(showErrorPopupMock).toHaveBeenCalledWith(
-      "Cannot connect to the AI provider.",
+      tEn("notifications.error.body"),
     );
   });
 
@@ -326,11 +326,6 @@ describe("showErrorNotification", () => {
         devMessage: "No profiles available.",
         messageKey: "notifications.error.noProfilesAvailable.body",
       },
-      {
-        description: "hotkey registration failed (checkShortcut)",
-        devMessage: "Shortcut false is not set in settings.",
-        messageKey: "notifications.error.hotkeyRegistrationFailed.body",
-      },
     ];
 
     it.each(cases)(
@@ -364,6 +359,24 @@ describe("showErrorNotification", () => {
           expect.objectContaining({ body: tJa(messageKey) }),
         );
         expect(tJa(messageKey)).not.toBe(tEn(messageKey));
+      },
+    );
+
+    it.each(["en", "ja"] as const)(
+      "names the failed shortcut in %s",
+      (locale) => {
+        localeStoreMocks.getLocale.mockReturnValue(locale);
+        const shortcut = "Control+Shift+A";
+        showErrorNotification(
+          new LocalizedError(
+            "Shortcut failed",
+            "notifications.error.hotkeyRegistrationFailed.body",
+            { shortcut },
+          ),
+        );
+        expect(notificationConstructorMock).toHaveBeenCalledWith(
+          expect.objectContaining({ body: expect.stringContaining(shortcut) }),
+        );
       },
     );
 
@@ -511,11 +524,31 @@ describe("showErrorNotification", () => {
       expect(showErrorPopupMock).not.toHaveBeenCalled();
     });
 
+    it("keeps raw provider details out of the desktop notification and fallback popup", () => {
+      localeStoreMocks.getLocale.mockReturnValue("ja");
+      const params = { provider: "OpenAI" };
+      const body = tJa("notifications.error.providerRequest.body", params);
+      notifyRequestError(
+        {},
+        new Error("Private request text and the API key"),
+        { key: "notifications.error.providerRequest.body", params },
+      );
+      expect(notificationConstructorMock).toHaveBeenCalledWith(
+        expect.objectContaining({ body }),
+      );
+      notificationState.failedListener?.({}, "Application is not code signed");
+      expect(showErrorPopupMock).toHaveBeenCalledWith(body);
+    });
+
     it("passes a caller fallback through for a non-Error value", () => {
-      notifyRequestError({}, "not an error", "Failed to reach the provider.");
+      notifyRequestError({}, "not an error", {
+        key: "notifications.error.chooseModel.body",
+      });
 
       expect(notificationConstructorMock).toHaveBeenCalledWith(
-        expect.objectContaining({ body: "Failed to reach the provider." }),
+        expect.objectContaining({
+          body: tEn("notifications.error.chooseModel.body"),
+        }),
       );
     });
 

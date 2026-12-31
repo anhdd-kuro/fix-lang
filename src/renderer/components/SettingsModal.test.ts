@@ -167,6 +167,30 @@ describe("SettingsModal", () => {
     expect(settingsTabIndex("security")).toBe(ids.indexOf("security"));
   });
 
+  it("moves focus and selection together in the vertical navigation", async () => {
+    await render();
+    const dialog = container.querySelector('[role="dialog"]');
+    expect(
+      dialog
+        ?.querySelector('[role="tablist"]')
+        ?.getAttribute("aria-orientation"),
+    ).toBe("vertical");
+    const profiles = tabNamed(tEn("settings.modal.tabs.profiles"));
+    const autocomplete = tabNamed(tEn("settings.modal.tabs.autocomplete"));
+    expect(document.activeElement).toBe(profiles);
+    await click(autocomplete);
+    await act(async () => {
+      autocomplete.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Home", bubbles: true }),
+      );
+    });
+    expect(document.activeElement).toBe(profiles);
+    expect(profiles.getAttribute("aria-selected")).toBe("true");
+    expect(dialog?.querySelector('[role="tabpanel"]')?.id).toBe(
+      "settings-profiles",
+    );
+  });
+
   it("renders a Combos tab button that is reachable from another tab", async () => {
     await render();
 
@@ -234,8 +258,9 @@ describe("SettingsModal", () => {
       tEn("settings.autocomplete.loading"),
     );
     expect(
-      [...panel.querySelectorAll("h2")].map((element) => element.textContent),
-    ).toContain(tEn("settings.autocomplete.heading"));
+      container.querySelector('[data-slot="settings-header-title"]')
+        ?.textContent,
+    ).toBe(tEn("settings.modal.tabs.autocomplete"));
 
     // The enable toggle: the real checkbox input, not just its label text.
     const toggleLabel = [...panel.querySelectorAll("label")].find(
@@ -244,13 +269,18 @@ describe("SettingsModal", () => {
     );
     expect(toggleLabel?.querySelector('input[type="checkbox"]')).toBeTruthy();
 
-    // The model picker: `ModelSelect` labels its control `#model-select`.
+    // The visible model label must point at the picker inside Settings.
     expect(
       [...panel.querySelectorAll("label")].map(
         (element) => element.textContent,
       ),
     ).toContain(tEn("settings.autocomplete.model.label"));
-    expect(panel.querySelector("#model-select")).toBeTruthy();
+    const model = panel.querySelector<HTMLInputElement>(
+      'input[id^="model-input-"]',
+    );
+    expect(model?.labels?.[0]?.textContent).toBe(
+      tEn("settings.autocomplete.model.label"),
+    );
 
     expect(panel.textContent).toContain(
       tEn("settings.autocomplete.privacy.typing"),

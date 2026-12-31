@@ -1,15 +1,9 @@
-/**
- * Shared themed text control. Chrome matches Settings → General → API key:
- * `rounded` + `border-control-border` + `bg-secondary` + `p-2` + `text-sm`.
- * Focus tokens match Button (`ring-ring` + offset). `outline-none` is always
- * on so Chromium's macOS orange UA outline cannot show.
- */
 import {
   forwardRef,
   type InputHTMLAttributes,
   type TextareaHTMLAttributes,
 } from "react";
-import { twMerge } from "tailwind-merge";
+import { cn } from "../controls/cn";
 
 /**
  * Keyboard focus ring shared by Input, Textarea, and native Select.
@@ -25,12 +19,17 @@ export const controlFocusClassName =
 export const controlFocusBoxShadow =
   "0 0 0 2px var(--background), 0 0 0 4px var(--ring)";
 
-/** Settings → General → API key chrome. Callers only add layout (`w-full`, `w-24`). */
-export const inputControlClassName = [
-  "rounded border border-control-border bg-secondary p-2 text-sm text-foreground placeholder:text-muted-foreground",
-  "disabled:cursor-not-allowed disabled:opacity-50",
+/** Shared field-control surface for native inputs, selects and textareas. */
+export const fieldControlClassName = [
+  "min-w-0 rounded-md border border-input bg-background px-sm text-body-sm text-foreground placeholder:text-placeholder",
+  "transition-colors enabled:hover:not-aria-invalid:border-ring contrast-more:border-control-edge aria-invalid:border-destructive disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none",
   controlFocusClassName,
 ].join(" ");
+
+export const inputControlClassName = cn(
+  fieldControlClassName,
+  "h-control py-xxs",
+);
 
 export type InputProps = InputHTMLAttributes<HTMLInputElement>;
 
@@ -40,7 +39,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
       {...props}
       ref={ref}
       type={type}
-      className={twMerge(inputControlClassName, className)}
+      data-slot="input"
+      className={cn(inputControlClassName, className)}
     />
   ),
 );
@@ -54,7 +54,8 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
     <textarea
       {...props}
       ref={ref}
-      className={twMerge(inputControlClassName, className)}
+      data-slot="textarea"
+      className={cn(fieldControlClassName, "py-xs", className)}
     />
   ),
 );

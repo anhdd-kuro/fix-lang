@@ -399,6 +399,7 @@ export type Profile = {
   settings: SettingsStore;
 };
 
+/** Settings inside one profile. The profile list and active ID live at the store root. */
 export type SettingsStore = {
   // Core API settings
   /** @deprecated Legacy plaintext value. It is scrubbed on import/export and migrated to safeStorage. */
@@ -441,10 +442,6 @@ export type SettingsStore = {
    * keystroke would fail.
    */
   settingsAutocomplete: AutocompleteSettings;
-
-  // Profiles
-  profiles: Profile[];
-  currentProfileId: string;
 
   // Legacy fields (for backward compatibility)
   customSystemPrompt: string;
@@ -1884,42 +1881,38 @@ export const updateProfileSetting = <K extends keyof SettingsStore>(
  * defaults. apiKey / models are intentionally empty here — callers that
  * preserve them (e.g. profile reset) overwrite those fields afterwards.
  */
-const buildDefaultProfileSettings = (): SettingsStore =>
-  // SAFETY: the only `SettingsStore` fields left out are `profiles` and
-  // `currentProfileId`, which belong to the top-level store, are absent from
-  // the per-profile schema node, and are never read off a profile's settings.
-  ({
-    apiKey: "",
-    models: [],
-    selectedModel: "",
-    enabledProviders: [],
-    providerEndpoints: {},
-    openaiProjectId: "",
-    customSystemPrompt: "",
-    customUserPrompt: "",
-    tone: "",
-    settingsCorrect: getDefaultCorrectionSettings(),
-    settingsSummarize: {
-      minLength: 0,
-      maxLength: 0,
-      model: "",
-      targetLanguage: DEFAULT_LANGUAGE,
-    },
-    settingsPromptGen: {
-      minLength: 50,
-      maxLength: 150,
-      batchCount: 5,
-      nsfw: true,
-      context: "",
-      autoCopy: false,
-      model: "",
-    },
-    settingsAutocomplete: {
-      enabled: false,
-      model: AUTOCOMPLETE_INHERIT_ASK_MODEL,
-      dailyCostCapUsd: DEFAULT_DAILY_COST_CAP_USD,
-    },
-  }) as SettingsStore;
+const buildDefaultProfileSettings = (): SettingsStore => ({
+  apiKey: "",
+  models: [],
+  selectedModel: "",
+  enabledProviders: [],
+  providerEndpoints: {},
+  openaiProjectId: "",
+  customSystemPrompt: "",
+  customUserPrompt: "",
+  tone: "",
+  settingsCorrect: getDefaultCorrectionSettings(),
+  settingsSummarize: {
+    minLength: 0,
+    maxLength: 0,
+    model: "",
+    targetLanguage: DEFAULT_LANGUAGE,
+  },
+  settingsPromptGen: {
+    minLength: 50,
+    maxLength: 150,
+    batchCount: 5,
+    nsfw: true,
+    context: "",
+    autoCopy: false,
+    model: "",
+  },
+  settingsAutocomplete: {
+    enabled: false,
+    model: AUTOCOMPLETE_INHERIT_ASK_MODEL,
+    dailyCostCapUsd: DEFAULT_DAILY_COST_CAP_USD,
+  },
+});
 
 /**
  * Resets the active profile's settings to defaults. Must preserve `apiKey`,

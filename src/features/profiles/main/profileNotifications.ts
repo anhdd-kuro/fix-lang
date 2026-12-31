@@ -29,7 +29,9 @@ export const buildProfileNotification = (
   name: string,
 ): NotificationPayload => ({
   title: mainT(`notifications.profile.${kind}.title`),
-  body: mainT(`notifications.profile.${kind}.body`, { name }),
+  body: name.trim()
+    ? mainT(`notifications.profile.${kind}.body`, { name })
+    : "",
 });
 
 /**

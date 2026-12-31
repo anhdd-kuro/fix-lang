@@ -39,7 +39,7 @@ export const STAT_CARD_KEYS = {
   favoriteModel: "overview.stat.favoriteModel",
 } as const satisfies Record<string, MessageKey>;
 
-const dateFromDayKey = (dayKey: string): Date => {
+export const dateFromDayKey = (dayKey: string): Date => {
   const [year, month, day] = dayKey.split("-").map(Number);
   return new Date(year, month - 1, day);
 };

@@ -31,10 +31,10 @@ const group = (container: HTMLElement): HTMLElement => {
 describe("SegmentedControl", () => {
   let container: HTMLDivElement;
   let root: Root;
-  let onChange: ReturnType<typeof vi.fn>;
+  let onChange: ReturnType<typeof vi.fn<(value: string) => void>>;
 
   const mount = async (value: "a" | "b" = "a") => {
-    onChange = vi.fn();
+    onChange = vi.fn<(value: string) => void>();
     await act(async () => {
       root.render(
         createElement(SegmentedControl, {
@@ -83,6 +83,11 @@ describe("SegmentedControl", () => {
       .map((b) => b.textContent);
 
     expect(pressed).toEqual(["Beta"]);
+    const [inactive, active] = buttons(container);
+    expect(inactive.classList).toContain("text-muted-foreground");
+    expect(active.classList).toContain("bg-primary");
+    expect(active.classList).toContain("text-primary-foreground");
+    expect(active.classList).toContain("min-h-control-xs");
   });
 
   it("requests a change when an inactive option is clicked", async () => {

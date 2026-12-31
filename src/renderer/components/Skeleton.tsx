@@ -11,7 +11,7 @@ type SkeletonProps = {
 
 export const Skeleton = ({ className }: SkeletonProps) => (
   <div
-    className={twJoin("animate-pulse rounded bg-muted/60", className)}
+    className={twJoin("animate-pulse rounded-md bg-muted/60", className)}
     aria-hidden="true"
   />
 );
@@ -23,10 +23,7 @@ type SkeletonCardProps = {
 
 export const SkeletonCard = ({ rows = 2, className }: SkeletonCardProps) => (
   <div
-    className={twJoin(
-      "rounded-lg border border-card-control-border bg-card p-3",
-      className,
-    )}
+    className={twJoin("rounded-lg border border-border bg-card p-3", className)}
   >
     <Skeleton className="mb-2 h-3 w-24" />
     {Array.from({ length: rows }).map((_, i) => (

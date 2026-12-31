@@ -4,7 +4,7 @@ import { colord, extend } from "colord";
 import a11yPlugin from "colord/plugins/a11y";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { THEME_IDS } from "~/features/theme/store/themeIds";
+import { THEME_IDS } from "~/features/theme/store/themeIds.generated";
 
 type ButtonElement = {
   opening: string;
@@ -107,11 +107,13 @@ const consumers = [
     file: "src/renderer/components/HistoryPanel.tsx",
     elementIndex: 0,
     resolvedType: "button",
-    resolvedVariant: '{activeFilter === null ? "primary" : "secondary"}',
+    resolvedVariant: '{activeFilter === null ? "primary" : "ghost"}',
     attributes: {
-      variant: '{activeFilter === null ? "primary" : "secondary"}',
+      "aria-pressed": "{activeFilter === null}",
+      size: '"xs"',
+      variant: '{activeFilter === null ? "primary" : "ghost"}',
       onClick: "{() => setActiveFilter(null)}",
-      className: '"px-2 py-0.5 text-xs rounded-sm"',
+      className: '"max-w-full wrap-anywhere"',
     },
   },
   {
@@ -119,12 +121,14 @@ const consumers = [
     file: "src/renderer/components/HistoryPanel.tsx",
     elementIndex: 1,
     resolvedType: "button",
-    resolvedVariant: '{activeFilter === name ? "primary" : "secondary"}',
+    resolvedVariant: '{activeFilter === name ? "primary" : "ghost"}',
     attributes: {
       key: "{name}",
-      variant: '{activeFilter === name ? "primary" : "secondary"}',
+      "aria-pressed": "{activeFilter === name}",
+      size: '"xs"',
+      variant: '{activeFilter === name ? "primary" : "ghost"}',
       onClick: "{() => setActiveFilter(toggleFilter(activeFilter, name))}",
-      className: '"px-2 py-0.5 text-xs rounded-sm"',
+      className: '"max-w-full wrap-anywhere"',
     },
   },
   {
@@ -137,7 +141,6 @@ const consumers = [
       type: '"button"',
       onClick: "{handleApply}",
       disabled: "{!pendingCombo || !!fieldError}",
-      className: '"px-3 py-1.5 text-xs font-semibold rounded"',
     },
   },
   {
@@ -148,7 +151,7 @@ const consumers = [
     resolvedVariant: '"primary"',
     attributes: {
       type: '"button"',
-      className: '"ml-auto px-2 py-1.5 text-xs font-semibold rounded-lg"',
+      className: '"ml-auto px-2 py-1.5 text-caption font-semibold rounded-lg"',
       onClick: "{() => onChange([])}",
     },
   },
@@ -164,10 +167,11 @@ const consumers = [
       type: '"button"',
       lang: "{option.lang}",
       "aria-pressed": "{isActive}",
+      size: '{size === "sm" ? "xs" : "default"}',
       disabled: "{option.disabled}",
       onClick: "{() => { if (isActive) return; onChange(option.value); }}",
       className:
-        '{twJoin("rounded-md font-medium whitespace-nowrap", SIZE_CLASSES[size], equalWidth && "flex-1", isActive ? "shadow" : "text-muted-foreground hover:text-foreground",)}',
+        '{twJoin("whitespace-nowrap", equalWidth && "flex-1", isActive ? "hover:bg-primary active:bg-primary" : "text-muted-foreground hover:text-foreground",)}',
     },
   },
   {
@@ -178,8 +182,8 @@ const consumers = [
     resolvedVariant: '"destructive"',
     attributes: {
       variant: '"destructive"',
+      "aria-describedby": '"logs-scope"',
       onClick: "{() => void handleClear()}",
-      className: '"rounded-md px-3 py-1.5 text-sm"',
     },
   },
   {
@@ -190,8 +194,8 @@ const consumers = [
     resolvedVariant: '"secondary"',
     attributes: {
       variant: '"secondary"',
+      "aria-describedby": '"logs-scope"',
       onClick: "{() => void handleCopy()}",
-      className: '"rounded-md px-3 py-1.5 text-sm"',
     },
   },
   {
@@ -202,8 +206,8 @@ const consumers = [
     resolvedVariant: '"primary"',
     attributes: {
       variant: '"primary"',
+      "aria-describedby": '"logs-scope"',
       onClick: "{() => void handleExport()}",
-      className: '"rounded-md px-3 py-1.5 text-sm"',
     },
   },
   {
@@ -216,8 +220,8 @@ const consumers = [
       variant: '"ghost"',
       "aria-label": '{t("models.select.refetch")}',
       title: '{t("models.select.refetch")}',
-      className:
-        '{twJoin("rounded leading-none", compact ? "px-2.5 py-2 text-lg" : "px-2.5 py-1.5 text-base",)}',
+      size: '"icon"',
+      className: '"shrink-0 text-muted-foreground"',
       onClick: "{() => fetchModels(true)}",
       disabled: "{modelsLoading}",
     },
@@ -232,7 +236,7 @@ const consumers = [
       variant: '"ghost"',
       "aria-label": '{t("models.select.resetToDefault")}',
       title: '{t("models.select.resetToDefault")}',
-      className: '"px-2 py-1 rounded"',
+      className: '"shrink-0 px-xs"',
       onClick:
         '{async () => { if (window.electronAPI?.setFeatureModel) { try { await window.electronAPI.setFeatureModel(featureId, ""); setSavedFeatureModel(""); setSelectedModel(""); if (onChange) onChange(""); } catch (err) { console.error("Error resetting to default model:", err); } } }}',
       disabled: "{!savedFeatureModel}",
@@ -246,8 +250,10 @@ const consumers = [
     resolvedVariant: '"ghost"',
     attributes: {
       variant: '"ghost"',
+      "aria-expanded": "{expanded}",
       onClick: "{() => setExpanded((v) => !v)}",
-      className: '"mt-1 w-full rounded-md px-2 py-1.5 text-xs text-primary"',
+      className:
+        '"mt-1 w-full rounded-md px-2 py-1.5 text-caption text-primary"',
     },
   },
   {
@@ -265,7 +271,7 @@ const consumers = [
       "aria-controls": "{isOpen ? listId : undefined}",
       onClick: "{() => setIsOpen((open) => !open)}",
       className:
-        '{twMerge(selectControlClassName, "flex w-full items-center justify-between gap-2",)}',
+        '{cn(selectControlClassName, "flex w-full items-center justify-between gap-xs font-normal hover:bg-background aria-expanded:border-ring aria-expanded:bg-background",)}',
     },
   },
   {
@@ -276,7 +282,6 @@ const consumers = [
     resolvedVariant: '"primary"',
     attributes: {
       onClick: "{onOpenSettings}",
-      className: '"rounded px-3 py-1.5 text-sm"',
     },
   },
   {
@@ -289,7 +294,7 @@ const consumers = [
       variant: '"secondary"',
       onClick: "{debouncedRefresh}",
       disabled: "{loading}",
-      className: '"ml-auto rounded-sm px-2 py-0.5 text-xs"',
+      className: '"ml-auto rounded-sm px-2 py-0.5 text-caption"',
     },
   },
   {
@@ -301,9 +306,10 @@ const consumers = [
     attributes: {
       type: '"button"',
       variant: '"ghost"',
+      size: '"icon-xs"',
       onClick: '{() => { setInputValue(""); onSearch(""); }}',
       className:
-        '"absolute right-2 top-1/2 transform -translate-y-1/2 text-muted-foreground hover:text-foreground"',
+        '"absolute right-xxs top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"',
       "aria-label": '{t("common.searchInput.clearAriaLabel")}',
     },
   },
@@ -312,24 +318,29 @@ const consumers = [
     file: "src/renderer/components/SettingAppearance.tsx",
     elementIndex: 0,
     resolvedType: "button",
-    resolvedVariant: '{isSelected ? "primary" : "outline"}',
+    resolvedVariant: '"ghost"',
     attributes: {
       key: "{preset.id}",
+      size: '"custom"',
       type: '"button"',
-      variant: '{isSelected ? "primary" : "outline"}',
+      variant: '"ghost"',
       role: '"radio"',
       "aria-checked": "{isSelected}",
-      "aria-label": "{preset.label}",
       disabled: "{isLoading}",
       onClick: "{() => { void handleSelect(preset.id); }}",
       style: "{{ maxWidth: THEME_CARD_MAX }}",
       className:
-        '{twJoin("group mx-auto flex w-full min-w-0 flex-col rounded-lg border text-left", isSelected ? "border-ring ring-2 ring-ring ring-offset-2 ring-offset-background" : "border-card-control-border hover:border-primary/50 hover:bg-accent/40",)}',
+        '{twJoin("group mx-auto flex w-full min-w-0 flex-col overflow-hidden rounded-md text-left", isSelected ? "bg-accent ring-2 ring-ring" : "bg-muted hover:bg-accent",)}',
     },
   },
 ] as const satisfies readonly ConsumerContract[];
 
-const contractsByFile = Map.groupBy(consumers, ({ file }) => file);
+const contractsByFile = new Map<string, ConsumerContract[]>();
+for (const consumer of consumers) {
+  const contracts = contractsByFile.get(consumer.file) ?? [];
+  contracts.push(consumer);
+  contractsByFile.set(consumer.file, contracts);
+}
 const cardFiles = [...contractsByFile.keys()];
 
 extend([a11yPlugin]);
@@ -413,7 +424,7 @@ describe("Card 05 Button consumer contracts", () => {
     }
   });
 
-  it("uses the readable primary foreground for selected theme-card descendants in all 149 themes", () => {
+  it("preserves readable primary action labels for all legacy theme colors", () => {
     const generatedDir = path.join(
       process.cwd(),
       "src/renderer/themes/generated",
@@ -430,8 +441,8 @@ describe("Card 05 Button consumer contracts", () => {
         /\s--primary-foreground:\s*([^;]+);/,
       )?.[1];
 
-      expect(primary, file).toBeDefined();
-      expect(primaryForeground, file).toBeDefined();
+      if (!primary || !primaryForeground)
+        throw new Error(`Missing primary color pair in ${file}`);
       ratios.push(colord(primaryForeground).contrast(colord(primary)));
     }
 

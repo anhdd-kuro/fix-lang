@@ -707,7 +707,7 @@ export const createUpdateService = (
           startedAt: now(),
           // Recorded so the next launch can tell "the upgrade landed" from
           // "some other copy of FixLang opened instead".
-          appPath,
+          appPath: appPath ?? "",
         });
       } catch (error) {
         // The upgrade still runs; only the outcome report is lost.

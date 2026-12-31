@@ -14,6 +14,7 @@ export const FONT_SIZE_IDS = Object.freeze([
 export type FontSizeId = (typeof FONT_SIZE_IDS)[number];
 
 export const FONT_FAMILY_IDS = Object.freeze([
+  "lexend",
   "system",
   "mono",
   "serif",
@@ -29,7 +30,7 @@ export type AppearanceTypography = {
 };
 
 export const DEFAULT_FONT_SIZE: FontSizeId = "md";
-export const DEFAULT_FONT_FAMILY: FontFamilyId = "system";
+export const DEFAULT_FONT_FAMILY: FontFamilyId = "lexend";
 
 export const DEFAULT_CUSTOM_FONT_SIZE = "14px";
 export const DEFAULT_CUSTOM_FONT_FAMILY =
@@ -54,6 +55,7 @@ export const FONT_SIZE_PX: Readonly<
 export const FONT_FAMILY_STACKS: Readonly<
   Record<Exclude<FontFamilyId, "custom">, string>
 > = Object.freeze({
+  lexend: '"Lexend Variable", "LINE Seed JP", "Hiragino Sans", sans-serif',
   system: DEFAULT_CUSTOM_FONT_FAMILY,
   mono: 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace',
   serif: 'ui-serif, "New York", "Iowan Old Style", "Times New Roman", serif',

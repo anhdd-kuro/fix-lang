@@ -33,7 +33,7 @@ const stepLabelKey = (
   step: ReasoningEffortSliderStep,
 ):
   | "settings.correction.reasoning.none"
-  | `settings.correction.reasoning.step.${ReasoningEffortSliderStep}` => {
+  | `settings.correction.reasoning.step.${Exclude<ReasoningEffortSliderStep, "none">}` => {
   if (step === "none") return "settings.correction.reasoning.none";
   return `settings.correction.reasoning.step.${step}`;
 };
@@ -56,12 +56,12 @@ export const ReasoningEffortSlider: React.FC<ReasoningEffortSliderProps> = ({
     (value === undefined || value === "provider-default");
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        <div className="flex items-center gap-1.5">
+    <div data-slot="slider" className="flex flex-col">
+      <div className="flex items-center justify-between gap-xs text-caption text-muted-foreground">
+        <div className="flex items-center gap-xxs">
           <span
             id={`${labelId}-label`}
-            className="font-medium text-card-foreground"
+            className="text-body-sm font-medium text-card-foreground"
           >
             {label ?? t("settings.correction.reasoning.label")}
           </span>
@@ -75,23 +75,19 @@ export const ReasoningEffortSlider: React.FC<ReasoningEffortSliderProps> = ({
           </span>
         ) : null}
       </div>
-      <div className="relative h-8">
+      <div className="relative flex h-control items-center has-disabled:opacity-50">
         <div
-          className="absolute left-0 right-0 top-1/2 h-2 -translate-y-1/2 rounded-full bg-secondary"
+          data-slot="slider-track"
           aria-hidden="true"
-        />
-        <div
-          className="pointer-events-none absolute left-0 right-0 top-1/2 flex -translate-y-1/2 justify-between px-0.5"
-          aria-hidden="true"
+          className="h-1 w-full overflow-hidden rounded-sm bg-muted"
         >
-          {REASONING_EFFORT_SLIDER_STEPS.map((step, index) => (
-            <span
-              key={step}
-              className={`h-1.5 w-1.5 rounded-full ${
-                index === stepIndex ? "bg-primary" : "bg-muted-foreground/50"
-              }`}
-            />
-          ))}
+          <div
+            data-slot="slider-range"
+            className="h-full bg-primary"
+            style={{
+              width: `${(stepIndex / (REASONING_EFFORT_SLIDER_STEPS.length - 1)) * 100}%`,
+            }}
+          />
         </div>
         <input
           type="range"
@@ -108,10 +104,10 @@ export const ReasoningEffortSlider: React.FC<ReasoningEffortSliderProps> = ({
           onChange={(event) => {
             onChange(stepIndexToReasoningEffort(Number(event.target.value)));
           }}
-          className={`reasoning-effort-slider absolute inset-0 z-10 h-8 w-full cursor-pointer appearance-none bg-transparent disabled:cursor-not-allowed disabled:opacity-50 ${controlFocusClassName}`}
+          className={`absolute inset-0 h-control w-full cursor-pointer appearance-none rounded-md bg-transparent disabled:cursor-not-allowed [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-md [&::-webkit-slider-thumb]:border [&::-webkit-slider-thumb]:border-ring [&::-webkit-slider-thumb]:bg-background hover:[&::-webkit-slider-thumb]:bg-muted ${controlFocusClassName}`}
         />
       </div>
-      <div className="relative h-4 text-xxs leading-none" aria-hidden="true">
+      <div className="relative min-h-5 text-caption" aria-hidden="true">
         {REASONING_EFFORT_SLIDER_STEPS.map((step, index) => (
           <span
             key={step}
@@ -135,36 +131,6 @@ export const ReasoningEffortSlider: React.FC<ReasoningEffortSliderProps> = ({
           </span>
         ))}
       </div>
-      <style>{`
-        .reasoning-effort-slider::-webkit-slider-runnable-track {
-          height: 0.5rem;
-          background: transparent;
-          border: none;
-        }
-        .reasoning-effort-slider::-webkit-slider-thumb {
-          -webkit-appearance: none;
-          appearance: none;
-          width: 0.625rem;
-          height: 1.25rem;
-          margin-top: -0.375rem;
-          border-radius: 9999px;
-          background: var(--color-muted-foreground, #c4c4c4);
-          border: none;
-          box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-background, #000) 40%, transparent);
-        }
-        .reasoning-effort-slider::-moz-range-track {
-          height: 0.5rem;
-          background: transparent;
-          border: none;
-        }
-        .reasoning-effort-slider::-moz-range-thumb {
-          width: 0.625rem;
-          height: 1.25rem;
-          border-radius: 9999px;
-          background: var(--color-muted-foreground, #c4c4c4);
-          border: none;
-        }
-      `}</style>
     </div>
   );
 };

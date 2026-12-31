@@ -8,8 +8,9 @@
  * `ariaLabel`) arrives already resolved through `t()`, matching
  * `SearchableSelect.tsx`. All selection state stays with the caller.
  */
+import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { twMerge } from "tailwind-merge";
+import { cn } from "../controls/cn";
 import { Button } from "../Button";
 import { Checkbox } from "../Checkbox";
 import { selectControlClassName } from "../Select";
@@ -92,7 +93,7 @@ export const MultiSelect = ({
   }, [isOpen]);
 
   return (
-    <div ref={rootRef} className={twMerge("relative", className)}>
+    <div ref={rootRef} className={cn("relative", className)}>
       <Button
         ref={triggerRef}
         variant="outline"
@@ -101,24 +102,16 @@ export const MultiSelect = ({
         aria-haspopup="true"
         aria-controls={isOpen ? listId : undefined}
         onClick={() => setIsOpen((open) => !open)}
-        className={twMerge(
+        className={cn(
           selectControlClassName,
-          "flex w-full items-center justify-between gap-2",
+          "flex w-full items-center justify-between gap-xs font-normal hover:bg-background aria-expanded:border-ring aria-expanded:bg-background",
         )}
       >
         <span className="truncate">{triggerLabel}</span>
-        <svg
+        <ChevronDown
           aria-hidden="true"
-          viewBox="0 0 12 12"
-          className="size-3 shrink-0 text-muted-foreground"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.5}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M3 4.5 6 7.5 9 4.5" />
-        </svg>
+          className="size-4 shrink-0 text-muted-foreground"
+        />
       </Button>
 
       {isOpen ? (
@@ -126,7 +119,7 @@ export const MultiSelect = ({
           id={listId}
           role="group"
           aria-label={ariaLabel}
-          className="absolute right-0 z-20 mt-1 flex min-w-full flex-col gap-1 rounded-md border border-card-control-border bg-popover p-2 text-popover-foreground shadow-lg"
+          className="absolute right-0 z-20 mt-xxs flex min-w-full flex-col surface-popup p-xxs"
         >
           {options.map((option) => (
             <Checkbox
@@ -136,8 +129,8 @@ export const MultiSelect = ({
                 onChange(toggleSelection(options, selected, option.value))
               }
               label={option.label}
-              className={twMerge(
-                "w-full rounded px-1 py-0.5 whitespace-nowrap",
+              className={cn(
+                "min-h-control w-full rounded-md px-xs whitespace-nowrap",
                 selectOptionHoverClassName,
               )}
             />

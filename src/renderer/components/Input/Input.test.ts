@@ -19,14 +19,14 @@ const focusTokens = [
 ] as const;
 
 const apiKeyChrome = [
-  "rounded",
+  "rounded-md",
   "border",
-  "border-control-border",
-  "bg-secondary",
-  "p-2",
-  "text-sm",
+  "border-input",
+  "bg-background",
+  "px-sm",
+  "text-body-sm",
   "text-foreground",
-  "placeholder:text-muted-foreground",
+  "placeholder:text-placeholder",
 ] as const;
 
 describe("Input", () => {
@@ -43,7 +43,7 @@ describe("Input", () => {
     for (const token of apiKeyChrome) {
       expect(inputControlClassName).toContain(token);
     }
-    expect(inputControlClassName).not.toContain("rounded-md");
+    expect(inputControlClassName).toContain("h-control");
     expect(inputControlClassName).not.toContain("bg-input");
     expect(inputControlClassName).not.toContain("px-3");
   });
@@ -59,8 +59,8 @@ describe("Input", () => {
       createElement(Input, { "aria-label": "Name", placeholder: "Name" }),
     );
 
-    expect(markup).toContain("border-control-border");
-    expect(markup).toContain("bg-secondary");
+    expect(markup).toContain("border-input");
+    expect(markup).toContain("bg-background");
     expect(markup).toContain("focus-visible:ring-ring");
     expect(markup).toContain("outline-none");
     expect(markup).not.toContain("ring-primary");
@@ -78,7 +78,7 @@ describe("Input", () => {
     expect(markup).toContain("h-10");
     expect(markup).toContain("bg-card");
     expect(markup).toContain("px-8");
-    expect(markup).not.toContain("bg-secondary");
+    expect(markup).not.toContain("bg-background");
     expect(markup).toContain("focus-visible:ring-ring");
   });
 
@@ -105,8 +105,10 @@ describe("Textarea", () => {
     );
 
     expect(markup).toContain("<textarea");
-    expect(markup).toContain("border-control-border");
-    expect(markup).toContain("bg-secondary");
+    expect(markup).not.toContain("h-control");
+    expect(markup).toContain("py-xs");
+    expect(markup).toContain("border-input");
+    expect(markup).toContain("bg-background");
     expect(markup).toContain("focus-visible:ring-ring");
     expect(markup).toContain("outline-none");
     expect(markup).not.toContain("ring-primary");

@@ -90,7 +90,11 @@ describe("LogsPanel", () => {
 
     const status = () =>
       container.querySelector('[role="status"][aria-live="polite"]');
-    expect(status()?.textContent).toBe("Failed to load logs: disk read failed");
+    expect(status()?.textContent).toBe(
+      "Couldn’t load logs. Reopen the Logs tab to try again.",
+    );
+    expect(container.textContent).not.toContain("disk read failed");
+    expect(container.textContent).not.toContain("No logs to display.");
     expect(queryLogs).toHaveBeenCalledTimes(1);
 
     await act(async () => {
@@ -99,7 +103,7 @@ describe("LogsPanel", () => {
     await waitForUi();
 
     expect(status()?.textContent).toBe(
-      "ログの読み込みに失敗しました: disk read failed",
+      "ログを読み込めませんでした。ログタブを開き直してください。",
     );
     // Switching locale must NOT re-run `loadInitialPage` — that is the whole
     // point of keeping `t` out of its dependency array.
@@ -149,7 +153,7 @@ describe("LogsPanel", () => {
 
     // Open the level dropdown and check "Warn".
     const trigger = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Log level"]',
+      'button[aria-label="Log level: All levels"]',
     );
     expect(trigger?.textContent).toContain("All levels");
     await act(async () => {
@@ -167,5 +171,9 @@ describe("LogsPanel", () => {
       expect.objectContaining({ levels: ["warn"] }),
     );
     expect(trigger?.textContent).toContain("Warn");
+    expect(trigger?.getAttribute("aria-label")).toBe("Log level: Warn");
+    expect(container.textContent).toContain("No logs match these filters.");
+    expect(container.textContent).toContain("resets Security counts");
+    expect(container.textContent).toContain("Export all (.txt)…");
   });
 });

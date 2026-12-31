@@ -12,6 +12,7 @@
  * The provisioning key never reaches this component — only key-free parsed
  * view-models arrive via the combined IPC.
  */
+import { UsageCard } from "./UsageCard";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { twJoin } from "tailwind-merge";
 import { useOpenRouterAnalytics } from "../../hooks/useOpenRouterAnalytics";
@@ -56,18 +57,15 @@ const Card = ({
   t: Translator;
   children: React.ReactNode;
 }) => (
-  <div className="rounded-lg border border-card-control-border bg-card p-3">
-    <div className="mb-1 text-xs uppercase tracking-wide text-primary">
-      {title}
-    </div>
+  <UsageCard title={title}>
     {result.ok ? (
       children
     ) : (
-      <div className="text-sm text-muted-foreground">
+      <div role="status" className="text-body-sm text-muted-foreground">
         {openRouterDegradedMessage(result.reason, t)}
       </div>
     )}
-  </div>
+  </UsageCard>
 );
 
 export const OpenRouterUsagePanel = ({
@@ -95,17 +93,12 @@ export const OpenRouterUsagePanel = ({
   if (hasKey === false) {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
-        <div className="max-w-xs rounded-lg border border-card-control-border bg-card px-6 py-8 text-center">
-          <h2 className="mb-2 text-lg font-semibold text-primary">
-            OpenRouter
-          </h2>
-          <p className="mb-3 text-sm text-muted-foreground">
+        <div className="max-w-xs surface-card px-6 py-8 text-center">
+          <h2 className="mb-2 heading-3">OpenRouter</h2>
+          <p className="mb-3 text-body-sm text-muted-foreground">
             {t("models.openrouter.emptyState.description")}
           </p>
-          <Button
-            onClick={onOpenSettings}
-            className="rounded px-3 py-1.5 text-sm"
-          >
+          <Button onClick={onOpenSettings}>
             {t("models.openrouter.emptyState.openSettings")}
           </Button>
         </div>
@@ -128,8 +121,8 @@ export const OpenRouterUsagePanel = ({
   );
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-y-auto p-1">
-      <div className="flex items-center gap-2">
+    <div className="flex h-full flex-col gap-sm overflow-y-auto p-1">
+      <div className="flex items-center gap-xs">
         <SegmentedControl
           value={range}
           onChange={setRange}
@@ -143,7 +136,7 @@ export const OpenRouterUsagePanel = ({
           variant="secondary"
           onClick={debouncedRefresh}
           disabled={loading}
-          className="ml-auto rounded-sm px-2 py-0.5 text-xs"
+          className="ml-auto rounded-sm px-2 py-0.5 text-caption"
         >
           {loading ? t("models.openrouter.refreshing") : t("common.refresh")}
         </Button>
@@ -159,16 +152,16 @@ export const OpenRouterUsagePanel = ({
           <div>
             <div
               className={twJoin(
-                "text-xl font-semibold tabular-nums",
+                "text-title tabular-nums",
                 credits.data.lowBalance
-                  ? "text-destructive"
+                  ? "text-destructive-foreground"
                   : "text-foreground",
               )}
             >
               {formatOpenRouterUsd(credits.data.availableUsd)}
             </div>
             {credits.data.lowBalance && (
-              <div className="mt-0.5 text-xs text-destructive">
+              <div className="mt-0.5 text-caption text-destructive-foreground">
                 {t("models.openrouter.credits.lowBalance")}
               </div>
             )}
@@ -183,7 +176,7 @@ export const OpenRouterUsagePanel = ({
         t={t}
       >
         {keyUsage?.ok && (
-          <div className="text-sm text-card-foreground">
+          <div className="text-body-sm text-card-foreground">
             <div>
               {t("models.openrouter.keyUsage.used")}{" "}
               <span className="tabular-nums">
@@ -210,12 +203,12 @@ export const OpenRouterUsagePanel = ({
         t={t}
       >
         {activity?.ok && (
-          <div className="flex gap-6 text-sm text-card-foreground">
+          <div className="flex gap-6 text-body-sm text-card-foreground">
             <div>
-              <div className="text-xs text-muted-foreground">
+              <div className="text-caption text-muted-foreground">
                 {t("usage.columns.inputTokens")}
               </div>
-              <div className="text-xl font-semibold tabular-nums text-foreground">
+              <div className="text-title tabular-nums text-foreground">
                 {formatNumber(
                   activity.data.rows.reduce(
                     (sum, row) => sum + row.promptTokens,
@@ -225,10 +218,10 @@ export const OpenRouterUsagePanel = ({
               </div>
             </div>
             <div>
-              <div className="text-xs text-muted-foreground">
+              <div className="text-caption text-muted-foreground">
                 {t("usage.columns.outputTokens")}
               </div>
-              <div className="text-xl font-semibold tabular-nums text-foreground">
+              <div className="text-title tabular-nums text-foreground">
                 {formatNumber(
                   activity.data.rows.reduce(
                     (sum, row) => sum + row.completionTokens,
@@ -238,10 +231,10 @@ export const OpenRouterUsagePanel = ({
               </div>
             </div>
             <div>
-              <div className="text-xs text-muted-foreground">
+              <div className="text-caption text-muted-foreground">
                 {t("models.openrouter.activity.columns.requests")}
               </div>
-              <div className="text-xl font-semibold tabular-nums text-foreground">
+              <div className="text-title tabular-nums text-foreground">
                 {formatNumber(
                   activity.data.rows.reduce(
                     (sum, row) => sum + row.requests,
@@ -262,13 +255,13 @@ export const OpenRouterUsagePanel = ({
       >
         {activity?.ok &&
           (activity.data.rows.length === 0 ? (
-            <div className="text-sm text-muted-foreground">
+            <div className="text-body-sm text-muted-foreground">
               {t("models.openrouter.activity.empty")}
             </div>
           ) : (
-            <table className="w-full text-sm">
+            <table className="w-full text-body-sm">
               <thead>
-                <tr className="text-left text-xs uppercase tracking-wide text-muted-foreground">
+                <tr className="table-header-text bg-muted text-left text-foreground">
                   <th className="py-1 pr-2 font-medium">
                     {t("models.openrouter.activity.columns.model")}
                   </th>
@@ -288,10 +281,7 @@ export const OpenRouterUsagePanel = ({
               </thead>
               <tbody>
                 {activity.data.rows.map((row) => (
-                  <tr
-                    key={row.model}
-                    className="border-t border-card-control-border"
-                  >
+                  <tr key={row.model} className="border-t border-border">
                     <td
                       className="py-1 pr-2 text-foreground max-w-40 truncate"
                       title={row.model}
@@ -324,23 +314,21 @@ export const OpenRouterUsagePanel = ({
         t={t}
       >
         {enabledKeys?.ok && (
-          <div className="flex flex-col gap-2">
-            <div className="text-xl font-semibold tabular-nums text-foreground">
-              {enabledKeys.data.enabledCount}
-              <span className="ml-1 text-xs text-muted-foreground">
-                {t("models.openrouter.enabledKeys.of", {
-                  total: enabledKeys.data.totalCount,
-                })}
-              </span>
+          <div className="flex flex-col gap-xs">
+            <div className="text-title tabular-nums text-foreground">
+              {t("models.openrouter.enabledKeys.of", {
+                count: enabledKeys.data.enabledCount,
+                total: enabledKeys.data.totalCount,
+              })}
             </div>
             {enabledKeys.data.keys.length === 0 ? (
-              <div className="text-sm text-muted-foreground">
+              <div className="text-body-sm text-muted-foreground">
                 {t("models.openrouter.enabledKeys.empty")}
               </div>
             ) : (
-              <table className="w-full text-sm">
+              <table className="w-full text-body-sm">
                 <thead>
-                  <tr className="text-left text-xs uppercase tracking-wide text-muted-foreground">
+                  <tr className="table-header-text bg-muted text-left text-foreground">
                     <th className="py-1 pr-2 font-medium">
                       {t("models.openrouter.enabledKeys.columns.name")}
                     </th>
@@ -356,7 +344,7 @@ export const OpenRouterUsagePanel = ({
                   {enabledKeys.data.keys.map((key, index) => (
                     <tr
                       key={`${key.name}-${index}`}
-                      className="border-t border-card-control-border"
+                      className="border-t border-border"
                     >
                       <td
                         className="py-1 pr-2 text-foreground max-w-48 truncate"

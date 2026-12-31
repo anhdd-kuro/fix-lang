@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Button } from "./Button";
+import { useI18n } from "../i18n/useI18n";
 import type { ReactNode } from "react";
 
 type TooltipProps = {
@@ -30,6 +32,8 @@ const Tooltip: React.FC<TooltipProps> = ({
   className = "",
   portal = false,
 }) => {
+  const { t } = useI18n();
+  const tooltipId = React.useId();
   const anchorRef = useRef<HTMLDivElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
   const hoverRef = useRef(false);
@@ -119,15 +123,23 @@ const Tooltip: React.FC<TooltipProps> = ({
   }, [clearCloseTimer]);
 
   const defaultActivator = (
-    <div className="size-4 rounded-full bg-secondary flex items-center justify-center text-card-foreground border border-control-border">
-      <span className="text-xs">?</span>
-    </div>
+    <Button
+      variant="ghost"
+      size="custom"
+      aria-label={t("common.showHelp")}
+      aria-describedby={tooltipId}
+      className="size-4 rounded-full bg-muted flex items-center justify-center text-card-foreground border border-input"
+    >
+      <span aria-hidden="true" className="text-caption">
+        ?
+      </span>
+    </Button>
   );
 
-  const popupClassName = `py-2 px-4 ${width} max-w-xs bg-card border border-card-control-border rounded shadow-lg text-card-foreground h-max`;
+  const popupClassName = `py-2 px-4 ${width} max-w-xs rounded-md bg-foreground text-background shadow-popup h-max`;
 
   const popupContent = (
-    <pre className="text-xs whitespace-pre-wrap wrap-break-word">
+    <pre className="text-caption whitespace-pre-wrap wrap-break-word">
       {tooltipText.trim()}
     </pre>
   );
@@ -154,6 +166,7 @@ const Tooltip: React.FC<TooltipProps> = ({
               left: portalPos.left,
               zIndex: 9999,
             }}
+            id={tooltipId}
             role="tooltip"
             onMouseEnter={handlePopupEnter}
             onMouseLeave={handlePopupLeave}
@@ -164,6 +177,8 @@ const Tooltip: React.FC<TooltipProps> = ({
         )
       ) : (
         <div
+          role="tooltip"
+          id={tooltipId}
           className={`absolute left-0 mt-2 ${popupClassName} z-10 hidden group-hover:block group-focus-within:block`}
         >
           {popupContent}

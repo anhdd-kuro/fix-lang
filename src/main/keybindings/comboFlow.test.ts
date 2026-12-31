@@ -90,6 +90,11 @@ const makeResult = (
   ...overrides,
 });
 
+const makeEchoFixGrammar = () =>
+  vi.fn<RunComboDependencies["fixGrammar"]>(async (text) =>
+    makeResult({ correctedText: text }),
+  );
+
 type MakeDepsOverrides = Partial<RunComboDependencies> & {
   settings?: CorrectionSettings;
 };
@@ -306,9 +311,7 @@ describe("runCombo — E4: source-app context reaches step 1 only", () => {
         makeStep("summarize"),
       ],
     });
-    const fixGrammar = vi.fn(async (text: string) =>
-      makeResult({ correctedText: text }),
-    );
+    const fixGrammar = makeEchoFixGrammar();
     const deps = makeDeps({ fixGrammar });
 
     await runCombo({ combo, input: "start", activeAppName: "Slack" }, deps);
@@ -334,9 +337,7 @@ describe("runCombo — E4: source-app context reaches step 1 only", () => {
     const combo = makeCombo({
       steps: [makeStep("correction"), makeStep("translate")],
     });
-    const fixGrammar = vi.fn(async (text: string) =>
-      makeResult({ correctedText: text }),
-    );
+    const fixGrammar = makeEchoFixGrammar();
     const deps = makeDeps({ fixGrammar });
 
     await runCombo({ combo, input: "start" }, deps);
@@ -358,9 +359,7 @@ describe("runCombo — user metadata reaches every non-Ask step", () => {
         makeStep("summarize"),
       ],
     });
-    const fixGrammar = vi.fn(async (text: string) =>
-      makeResult({ correctedText: text }),
-    );
+    const fixGrammar = makeEchoFixGrammar();
     const deps = makeDeps({ fixGrammar });
 
     await runCombo(
@@ -392,9 +391,7 @@ describe("runCombo — user metadata reaches every non-Ask step", () => {
         makeStep("correction"),
       ],
     });
-    const fixGrammar = vi.fn(async (text: string) =>
-      makeResult({ correctedText: text }),
-    );
+    const fixGrammar = makeEchoFixGrammar();
     const deps = makeDeps({
       settings: makeSettings({
         presets: [
@@ -428,9 +425,7 @@ describe("runCombo — user metadata reaches every non-Ask step", () => {
     const combo = makeCombo({
       steps: [makeStep("correction"), makeStep("translate")],
     });
-    const fixGrammar = vi.fn(async (text: string) =>
-      makeResult({ correctedText: text }),
-    );
+    const fixGrammar = makeEchoFixGrammar();
     const deps = makeDeps({ fixGrammar });
 
     await runCombo({ combo, input: "start", activeAppName: "Slack" }, deps);
@@ -604,9 +599,7 @@ describe("runCombo — D4: a requiresInput step never opens the Ask window", () 
 
   it("appends the full userMetadata block to a requiresInput step, not locale alone", async () => {
     const combo = askCombo();
-    const fixGrammar = vi.fn(async (text: string) =>
-      makeResult({ correctedText: text }),
-    );
+    const fixGrammar = makeEchoFixGrammar();
     const deps = makeDeps({
       settings: askSettings(),
       fixGrammar,
@@ -629,9 +622,7 @@ describe("runCombo — D4: a requiresInput step never opens the Ask window", () 
   });
 
   it("composes the frozen inlineInput through the real Ask contract, not a bare concatenation", async () => {
-    const fixGrammar = vi.fn(async (text: string) =>
-      makeResult({ correctedText: text }),
-    );
+    const fixGrammar = makeEchoFixGrammar();
     const deps = makeDeps({
       settings: askSettings(),
       fixGrammar,
@@ -662,9 +653,7 @@ describe("runCombo — D4: a requiresInput step never opens the Ask window", () 
   });
 
   it("gives a first-step Ask no source-app context, exactly as the Ask hotkey path does not", async () => {
-    const fixGrammar = vi.fn(async (text: string) =>
-      makeResult({ correctedText: text }),
-    );
+    const fixGrammar = makeEchoFixGrammar();
     const deps = makeDeps({ settings: askSettings(), fixGrammar });
 
     await runCombo(

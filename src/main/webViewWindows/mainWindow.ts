@@ -5,6 +5,7 @@
  */
 import path from "node:path";
 import { app, BrowserWindow } from "electron";
+import { hiddenTitleBar } from "./windowChrome";
 import { attachThemeSync } from "./attachThemeSync";
 import appIcon from "../../../resources/icon.ico?asset";
 import type { BrowserWindowConstructorOptions } from "electron";
@@ -37,7 +38,10 @@ export const createMainWindow = (
     return mainWindow;
   }
   const win = new BrowserWindow({
-    width: 1000,
+    ...hiddenTitleBar,
+    width: 1080,
+    minWidth: 760,
+    minHeight: 540,
     height: 900,
     icon: appIcon,
     webPreferences: {

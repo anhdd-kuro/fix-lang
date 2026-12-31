@@ -61,6 +61,7 @@ export const SearchInput: React.FC<SearchInputProps> = ({
   return (
     <div className={`relative ${className}`}>
       <Input
+        id="history-search"
         type="text"
         value={inputValue}
         onChange={handleChange}
@@ -80,7 +81,7 @@ export const SearchInput: React.FC<SearchInputProps> = ({
         </datalist>
       )}
       <svg
-        className="absolute left-2.5 top-1/2 transform -translate-y-1/2 text-muted-foreground size-4"
+        className="pointer-events-none absolute left-xs top-1/2 -translate-y-1/2 text-muted-foreground size-4"
         fill="none"
         viewBox="0 0 24 24"
         stroke="currentColor"
@@ -96,11 +97,12 @@ export const SearchInput: React.FC<SearchInputProps> = ({
         <Button
           type="button"
           variant="ghost"
+          size="icon-xs"
           onClick={() => {
             setInputValue("");
             onSearch("");
           }}
-          className="absolute right-2 top-1/2 transform -translate-y-1/2 text-muted-foreground hover:text-foreground"
+          className="absolute right-xxs top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
           aria-label={t("common.searchInput.clearAriaLabel")}
         >
           <svg

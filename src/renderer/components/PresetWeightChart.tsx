@@ -20,7 +20,12 @@ import {
   type ChartOptions,
   type TooltipItem,
 } from "chart.js";
-import { useEffect, useMemo, useState } from "react";
+import { dateFromDayKey } from "./tokenActivityView";
+import { useMemo } from "react";
+import {
+  categoryToken,
+  useChartPalette,
+} from "~/renderer/analytics/chartPalette";
 import { Bar, Doughnut } from "react-chartjs-2";
 import {
   CHART_TITLE_KEYS,
@@ -52,76 +57,14 @@ type PresetWeightChartProps = {
   overTime: PresetCountsOverTime;
 };
 
-/** Theme chart tokens — cycles by preset rank (matches ModelsPanel markers). */
-const CHART_COLOR_VARS = [
-  "--chart-1",
-  "--chart-3",
-  "--chart-4",
-  "--chart-5",
-  "--chart-2",
-] as const;
-
-const FALLBACK_COLORS = [
-  "#6366f1",
-  "#ec4899",
-  "#14b8a6",
-  "#f59e0b",
-  "#8b5cf6",
-] as const;
-
 const DONUT_HEIGHT_PX = 280;
 const OVER_TIME_HEIGHT_PX = 280;
-
-/**
- * Resolve a CSS custom property to a concrete color Chart.js can paint.
- * Falls back when the variable is unset (SSR / missing theme).
- */
-const readCssColor = (varName: string, fallback: string): string => {
-  if (!("document" in globalThis)) {
-    return fallback;
-  }
-  const value = getComputedStyle(document.documentElement)
-    .getPropertyValue(varName)
-    .trim();
-  return value.length > 0 ? value : fallback;
-};
-
-const paletteColor = (index: number, paletteTick: number): string => {
-  void paletteTick;
-  return readCssColor(
-    CHART_COLOR_VARS[index % CHART_COLOR_VARS.length],
-    FALLBACK_COLORS[index % FALLBACK_COLORS.length],
-  );
-};
-
-/** Parses a dense local-day key ("YYYY-MM-DD") into a local `Date` — never round-trip through the ISO string (see spec.i18n-dashboard.md §5.3 trap 7). */
-const dateFromDayKey = (dayKey: string): Date => {
-  const [year, month, day] = dayKey.split("-").map(Number);
-  return new Date(year, month - 1, day);
-};
-
-/**
- * Bump when the active theme changes so Chart.js re-reads CSS color tokens.
- * Avoids a second `useTheme()` IPC subscription (App already owns that).
- */
-const useThemePaletteTick = (): number => {
-  const [tick, setTick] = useState(0);
-
-  useEffect(() => {
-    const removeListener = window.electronAPI.onThemeChanged(() => {
-      setTick((current) => current + 1);
-    });
-    return removeListener;
-  }, []);
-
-  return tick;
-};
 
 export const PresetWeightChart = ({
   weights,
   overTime,
 }: PresetWeightChartProps) => {
-  const paletteTick = useThemePaletteTick();
+  const readCssColor = useChartPalette();
   const { t, tl, tm, formatDate, formatNumber } = useI18n();
 
   const { donutData, donutOptions, overTimeData, overTimeOptions } =
@@ -132,7 +75,7 @@ export const PresetWeightChart = ({
       const card = readCssColor("--card", "#ffffff");
 
       const colors = weights.map((_, index) =>
-        paletteColor(index, paletteTick),
+        readCssColor(categoryToken(index), foreground),
       );
       const percents = weights.map((row) => weightPercent(row.weight));
       const dayLabels = overTime.days.map((dayKey) =>
@@ -201,7 +144,7 @@ export const PresetWeightChart = ({
         (series, index) => ({
           label: tl(series.presetLabel),
           data: series.counts,
-          backgroundColor: paletteColor(index, paletteTick),
+          backgroundColor: readCssColor(categoryToken(index), foreground),
           stack: "presets",
           borderRadius: 2,
         }),
@@ -302,17 +245,17 @@ export const PresetWeightChart = ({
       // mounted — switching the app language would leave every legend/title/
       // tooltip stuck in the old language until `weights`/`overTime` next
       // changed. See spec.i18n-dashboard.md §5.3 trap 2 (the single biggest
-      // risk in this chunk) — `paletteTick` already exists in this array for
+      // risk in this chunk) — `readCssColor` already exists in this array for
       // the exact same reason (theme changes with no data change). Because all
       // five are locale-stable, this memo only actually rebuilds on a real
       // locale/theme/data change — an unrelated re-render (e.g. a
       // `ResizeObserver` tick from `useElementWidth` elsewhere in the tree)
       // does NOT rebuild it.
-    }, [weights, overTime, paletteTick, t, tl, tm, formatDate, formatNumber]);
+    }, [weights, overTime, readCssColor, t, tl, tm, formatDate, formatNumber]);
 
   if (weights.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">
+      <p className="rounded-lg bg-card py-lg text-center text-body-sm text-muted-foreground">
         {t("charts.presetShare.empty")}
       </p>
     );
@@ -321,15 +264,29 @@ export const PresetWeightChart = ({
   const hasActivity = overTime.totalsByDay.some((count) => count > 0);
 
   return (
-    <div className="grid gap-6 md:grid-cols-2">
-      <div style={{ height: DONUT_HEIGHT_PX }} className="min-w-0">
-        <Doughnut data={donutData} options={donutOptions} />
+    <div className="grid gap-sm @2xl:grid-cols-2">
+      <div
+        style={{ height: DONUT_HEIGHT_PX }}
+        className="surface-card min-w-0 p-md"
+      >
+        <Doughnut
+          aria-label={t(CHART_TITLE_KEYS.presetShare)}
+          data={donutData}
+          options={donutOptions}
+        />
       </div>
-      <div style={{ height: OVER_TIME_HEIGHT_PX }} className="min-w-0">
+      <div
+        style={{ height: OVER_TIME_HEIGHT_PX }}
+        className="surface-card min-w-0 p-md"
+      >
         {hasActivity ? (
-          <Bar data={overTimeData} options={overTimeOptions} />
+          <Bar
+            aria-label={t(CHART_TITLE_KEYS.correctionsOverTime)}
+            data={overTimeData}
+            options={overTimeOptions}
+          />
         ) : (
-          <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+          <div className="flex h-full items-center justify-center text-body-sm text-muted-foreground">
             {t("charts.correctionsOverTime.empty")}
           </div>
         )}

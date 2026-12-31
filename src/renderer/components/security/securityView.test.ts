@@ -335,20 +335,30 @@ describe("SECRET_GUARD_LIMITATION_KEYS", () => {
    * claim of the original has to survive the re-chunking, so the ones a
    * reword is most tempted to soften are pinned by content, not by count.
    */
-  it("still makes every claim the single paragraph made", () => {
+  it("explains what detection, masking, confirmation and autocomplete can miss", () => {
     const body = SECRET_GUARD_LIMITATION_KEYS.map(
       (key) => EN_CATALOG[key as keyof typeof EN_CATALOG],
     ).join(" ");
 
-    expect(body).toContain("This is a pattern check, not a guarantee.");
-    expect(body).toContain("will miss a secret that does not look like one");
-    expect(body).toContain("sometimes flag things that are not secrets");
-    expect(body).toContain("is never masked in part");
-    expect(body).toContain("falls back to the confirm dialog");
-    expect(body).toContain("It only checks text FixLang is about to send");
-    expect(body).toContain("It cannot un-send.");
-    expect(body).toContain("saved to your local history on this machine");
-    expect(body).toContain("Inline autocomplete cannot ask you anything");
-    expect(body).toContain("a credential you are part-way through typing");
+    expect(body).toContain("The guard checks patterns.");
+    expect(body).toContain("It can miss secrets or flag ordinary text.");
+    expect(body).toContain(
+      "If a match can’t be fully masked, FixLang asks before sending.",
+    );
+    expect(body).toContain(
+      "Send anyway sends all values in the request unmasked",
+    );
+    expect(body).toContain("Only text prepared for a request is checked.");
+    expect(body).toContain("Sent text can’t be recalled.");
+    expect(body).toContain("unmasked text can also be saved in local history");
+    expect(body).toContain(
+      "a match in your text or attached context skips the request.",
+    );
+    expect(body).toContain(
+      "Matches in request metadata are redacted if possible.",
+    );
+    expect(body).toContain(
+      "Incomplete secrets may be sent before the guard recognizes them.",
+    );
   });
 });

@@ -16,35 +16,16 @@ import {
   rememberAskSession,
   type AutocompleteAskSession,
 } from "~/features/autocomplete/main/service";
+import { hiddenTitleBar } from "./windowChrome";
 import { attachThemeSync } from "./attachThemeSync";
 import { clampToWorkArea } from "./cursorPlacement";
 import { buildAskInputWindowTitle } from "./windowTitles";
 import type { AskInputPayload } from "~/features/ask/shared/ask";
 
-/**
- * 620, up from 520. Width only: the question box gets a longer line, which is
- * what a 100px widening buys, and nothing in the height budget below moves with
- * it. `minWidth` stays 420 — a user may still drag it narrow.
- */
+// The renderer owns the full window height, including the draggable header.
+// The scrollable request details yield to the composer and wrapping footer.
 const WINDOW_WIDTH = 620;
-
-/**
- * One framed height. The renderer keeps every read-only block inside a single
- * scrollable chat column, so attached context no longer reserves a fixed card
- * outside it.
- *
- * FRAMED size, not content size: macOS takes its 32px title bar out and the
- * renderer's `h-screen` is 32 less. Measured —
- * `BrowserWindow({height: 200}).getContentSize()` reports 168. The page
- * budget (see `<main>` in `src/renderer/AskInputWindow/index.tsx`):
- *
- *   24 (`p-3`) + 300 (`min-h-75` chat scroll floor) + 8 (`gap-2`)
- *   + 16 (footer) = 348 page + 32 = 380
- */
 const WINDOW_HEIGHT = 380;
-
-const resolveWindowHeight = (_payload: AskInputPayload): number =>
-  WINDOW_HEIGHT;
 
 /** Called with the submitted question text. */
 export type AskInputSubmitHandler = (question: string) => void;
@@ -109,12 +90,10 @@ const createAskInputWindow = (): BrowserWindow => {
 
   rendererReady = false;
   inputWindow = new BrowserWindow({
+    ...hiddenTitleBar,
     width: WINDOW_WIDTH,
     height: WINDOW_HEIGHT,
     minWidth: 420,
-    // The shorter of the two heights, so a user drag can never squeeze the
-    // window below the textarea's own 300px floor and put the placeholder back
-    // under the bottom edge of the card.
     minHeight: WINDOW_HEIGHT,
     show: false,
     skipTaskbar: true,
@@ -295,18 +274,14 @@ export const showAskInputWindow = (
   // before the window is revealed, because the first keystroke can dispatch a
   // suggestion the moment it is.
   syncAskAutocompleteSession(win, payload);
-  // Resized before positioning, and the SAME height feeds the clamp — passing
-  // a constant there would place the taller window as if it were the short one
-  // and run it off the bottom of the screen.
-  const height = resolveWindowHeight(payload);
-  win.setSize(WINDOW_WIDTH, height);
+  win.setSize(WINDOW_WIDTH, WINDOW_HEIGHT);
   const cursor = screen.getCursorScreenPoint();
   const workArea = screen.getDisplayNearestPoint(cursor).workArea;
   const { x, y } = clampToWorkArea({
     cursor,
     workArea,
     width: WINDOW_WIDTH,
-    height,
+    height: WINDOW_HEIGHT,
   });
 
   win.setPosition(x, y, false);

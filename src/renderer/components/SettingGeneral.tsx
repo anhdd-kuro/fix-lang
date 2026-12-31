@@ -1,3 +1,4 @@
+import { SettingsSection } from "./SettingsSection";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   messageLabel,
@@ -371,7 +372,11 @@ export const SettingGeneral: React.FC = () => {
             },
             // Read BEFORE the refresh below, which zeroes these.
             {
-              apiKeySet: providerStates[provider]?.apiKeySet ?? false,
+              apiKeySet: Boolean(
+                providerStates[provider]?.apiKeySet ||
+                providerStates[provider]?.accessKeySet ||
+                providerStates[provider]?.secretKeySet,
+              ),
               provisioningKeySet:
                 providerStates[provider]?.provisioningKeySet ?? false,
             },
@@ -454,14 +459,15 @@ export const SettingGeneral: React.FC = () => {
     return (
       <div
         key={provider}
-        className="rounded border border-card-control-border p-3"
+        data-slot="provider-card"
+        className="rounded-md bg-muted p-md"
       >
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm font-medium text-card-foreground">
+        <div className="flex items-center justify-between gap-xs">
+          <span className="text-body-sm font-medium text-foreground">
             {name}
           </span>
           <span
-            className={`text-xs ${card.connected ? "text-success" : "text-muted-foreground"}`}
+            className={`text-caption ${card.connected ? "text-success-ink" : "text-muted-foreground"}`}
             role="status"
           >
             {card.connected
@@ -471,7 +477,7 @@ export const SettingGeneral: React.FC = () => {
         </div>
 
         {card.connected && (
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="mt-xxs text-caption text-muted-foreground">
             {t("settings.general.providers.card.modelCount", {
               count: card.modelCount,
             })}
@@ -494,11 +500,11 @@ export const SettingGeneral: React.FC = () => {
                 : "settings.general.providers.lmstudio.port";
             const endpoint = typedEndpoints[provider];
             return (
-              <div className="mt-2 grid grid-cols-2 gap-2">
+              <div className="mt-xs grid grid-cols-2 gap-xs">
                 <div>
                   <label
                     htmlFor={`${provider}-host`}
-                    className="block text-xs font-medium text-card-foreground mb-1"
+                    className="mb-xxs block text-caption font-medium text-foreground"
                   >
                     {t(hostKey)}
                   </label>
@@ -524,7 +530,7 @@ export const SettingGeneral: React.FC = () => {
                 <div>
                   <label
                     htmlFor={`${provider}-port`}
-                    className="block text-xs font-medium text-card-foreground mb-1"
+                    className="mb-xxs block text-caption font-medium text-foreground"
                   >
                     {t(portKey)}
                   </label>
@@ -552,10 +558,10 @@ export const SettingGeneral: React.FC = () => {
           })()}
 
         {provider === "bedrock" && (
-          <div className="mt-2">
+          <div className="mt-xs">
             <label
               htmlFor="bedrock-region"
-              className="block text-xs font-medium text-card-foreground mb-1"
+              className="mb-xxs block text-caption font-medium text-foreground"
             >
               {t("settings.general.providers.bedrock.region")}
             </label>
@@ -580,10 +586,10 @@ export const SettingGeneral: React.FC = () => {
         )}
 
         {card.supportsApiKey ? (
-          <div className="mt-2">
+          <div className="mt-xs">
             <label
               htmlFor={`api-key-${provider}`}
-              className="block text-xs font-medium text-card-foreground mb-1"
+              className="mb-xxs block text-caption font-medium text-foreground"
             >
               {provider === "bedrock"
                 ? t("settings.general.providers.bedrock.accessKeyId")
@@ -592,7 +598,7 @@ export const SettingGeneral: React.FC = () => {
                   : t("settings.general.providers.lmstudio.apiKeyOptional")}
             </label>
             <p
-              className={`text-xs mb-1 ${(provider === "bedrock" ? card.apiKeySet || (providerStates[provider]?.accessKeySet ?? false) : card.apiKeySet) ? "text-success" : "text-muted-foreground"}`}
+              className={`mb-xxs text-caption ${(provider === "bedrock" ? card.apiKeySet || (providerStates[provider]?.accessKeySet ?? false) : card.apiKeySet) ? "text-success-ink" : "text-muted-foreground"}`}
               role="status"
             >
               {(
@@ -613,35 +619,41 @@ export const SettingGeneral: React.FC = () => {
                 setTypedKey(provider, "apiKey", event.target.value)
               }
               placeholder={
-                card.apiKeySet
+                card.apiKeySet || providerStates[provider]?.accessKeySet
                   ? t("settings.general.secret.placeholderReplace")
-                  : t("settings.general.apiKey.placeholderNew", {
-                      provider: name,
-                    })
+                  : provider === "bedrock"
+                    ? t(
+                        "settings.general.providers.bedrock.accessKeyPlaceholder",
+                      )
+                    : t("settings.general.apiKey.placeholderNew", {
+                        provider: name,
+                      })
               }
               aria-label={
-                card.requiresApiKey
-                  ? t("settings.general.apiKey.label", { provider: name })
-                  : t("settings.general.providers.lmstudio.apiKeyOptional")
+                provider === "bedrock"
+                  ? t("settings.general.providers.bedrock.accessKeyId")
+                  : card.requiresApiKey
+                    ? t("settings.general.apiKey.label", { provider: name })
+                    : t("settings.general.providers.lmstudio.apiKeyOptional")
               }
             />
           </div>
         ) : provider === "ollama" ? null : (
-          <p className="mt-2 text-xs text-muted-foreground">
+          <p className="mt-xs text-caption text-muted-foreground">
             {t("settings.general.providers.lmstudio.hint")}
           </p>
         )}
 
         {provider === "bedrock" && (
-          <div className="mt-2">
+          <div className="mt-xs">
             <label
               htmlFor="bedrock-secret-key"
-              className="block text-xs font-medium text-card-foreground mb-1"
+              className="mb-xxs block text-caption font-medium text-foreground"
             >
               {t("settings.general.providers.bedrock.secretAccessKey")}
             </label>
             <p
-              className={`text-xs mb-1 ${providerStates[provider]?.secretKeySet ? "text-success" : "text-muted-foreground"}`}
+              className={`mb-xxs text-caption ${providerStates[provider]?.secretKeySet ? "text-success-ink" : "text-muted-foreground"}`}
               role="status"
             >
               {providerStates[provider]?.secretKeySet
@@ -668,7 +680,7 @@ export const SettingGeneral: React.FC = () => {
         )}
 
         {(provider === "lmstudio" || provider === "ollama") && (
-          <p className="mt-2 text-xs text-muted-foreground">
+          <p className="mt-xs text-caption text-muted-foreground">
             {t(
               provider === "ollama"
                 ? "settings.general.providers.ollama.hint"
@@ -678,15 +690,15 @@ export const SettingGeneral: React.FC = () => {
         )}
 
         {card.supportsProvisioningKey && adminKeyMessages && (
-          <div className="mt-2">
+          <div className="mt-xs">
             <label
               htmlFor={`provisioning-key-${provider}`}
-              className="block text-xs font-medium text-card-foreground mb-1"
+              className="mb-xxs block text-caption font-medium text-foreground"
             >
               {t(adminKeyMessages.label)}
             </label>
             <p
-              className={`text-xs mb-1 ${card.provisioningKeySet ? "text-success" : "text-muted-foreground"}`}
+              className={`mb-xxs text-caption ${card.provisioningKeySet ? "text-success-ink" : "text-muted-foreground"}`}
               role="status"
             >
               {card.provisioningKeySet
@@ -722,7 +734,7 @@ export const SettingGeneral: React.FC = () => {
                   adminKeyMessages.helpUrl,
                 );
               }}
-              className="mt-1 inline-block text-xs text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="mt-xxs inline-block text-caption text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               {t(adminKeyMessages.help)}
             </a>
@@ -732,10 +744,10 @@ export const SettingGeneral: React.FC = () => {
         {/* OpenAI only, and directly under the admin key it depends on: the key
             is organization-scoped, so nothing in it names a project. */}
         {provider === "openai" && (
-          <div className="mt-2">
+          <div className="mt-xs">
             <label
               htmlFor="openai-project-id"
-              className="block text-xs font-medium text-card-foreground mb-1"
+              className="mb-xxs block text-caption font-medium text-foreground"
             >
               {t("settings.general.providers.openai.projectId.label")}
             </label>
@@ -761,11 +773,14 @@ export const SettingGeneral: React.FC = () => {
             {/* Shown while typing, not only after a rejected Connect: the id is
                 pasted, and a wrong paste is silent until spend reads as $0. */}
             {isMalformedOpenAIProjectId(typedOpenAIProjectId ?? "") ? (
-              <p className="mt-1 text-xs text-destructive" role="status">
+              <p
+                className="mt-xxs text-caption text-destructive-foreground"
+                role="status"
+              >
                 {t("settings.general.providers.openai.projectId.invalid")}
               </p>
             ) : (
-              <p className="mt-1 text-xs text-muted-foreground">
+              <p className="mt-xxs text-caption text-muted-foreground">
                 {t("settings.general.providers.openai.projectId.hint")}
               </p>
             )}
@@ -777,19 +792,18 @@ export const SettingGeneral: React.FC = () => {
                   OPENAI_PROJECT_SETTINGS_URL,
                 );
               }}
-              className="mt-1 inline-block text-xs text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="mt-xxs inline-block text-caption text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               {t("settings.general.providers.openai.projectId.help")}
             </a>
           </div>
         )}
 
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-md flex flex-wrap justify-end gap-xs">
           <Button
             type="button"
             onClick={() => void handleConnect(provider)}
             disabled={busy || !card.canConnect}
-            className="rounded px-3 py-1.5 text-sm disabled:opacity-50"
           >
             {busy
               ? t("settings.general.providers.card.testing")
@@ -803,7 +817,6 @@ export const SettingGeneral: React.FC = () => {
               onClick={() => setConfirmDisconnect(provider)}
               disabled={busy}
               variant="destructive"
-              className="rounded px-3 py-1.5 text-sm disabled:opacity-50"
             >
               {t("settings.general.providers.card.disconnect")}
             </Button>
@@ -814,29 +827,39 @@ export const SettingGeneral: React.FC = () => {
           <div
             role="alertdialog"
             aria-labelledby={`disconnect-title-${provider}`}
-            className="mt-2 rounded border border-destructive/50 bg-destructive/10 p-2"
+            className="mt-xs rounded-md bg-tint-destructive p-xs"
           >
             <p
               id={`disconnect-title-${provider}`}
-              className="text-xs font-semibold text-destructive"
+              className="text-caption font-semibold text-destructive-foreground"
             >
               {t("settings.general.providers.disconnect.warning.title", {
                 provider: name,
               })}
             </p>
-            {/* Gated on a key actually being on disk, not on the provider
-                merely supporting one. */}
-            {(card.apiKeySet || card.provisioningKeySet) && (
-              <p className="mt-1 text-xs text-card-foreground">
-                {t("settings.general.providers.disconnect.warning.key")}
+            <p className="mt-xxs text-caption text-foreground">
+              {t("settings.general.providers.disconnect.warning.impact")}
+            </p>
+            {provider === "openai" && (
+              <p className="mt-xxs text-caption text-foreground">
+                {t("settings.general.providers.disconnect.warning.project")}
               </p>
             )}
-            <div className="mt-2 flex gap-2">
+            {/* Gated on a key actually being on disk, not on the provider
+                merely supporting one. */}
+            {(card.apiKeySet ||
+              card.provisioningKeySet ||
+              providerStates[provider]?.accessKeySet ||
+              providerStates[provider]?.secretKeySet) && (
+              <p className="mt-xxs text-caption text-foreground">
+                {t("settings.general.providers.disconnect.warning.savedKeys")}
+              </p>
+            )}
+            <div className="mt-xs flex gap-xs">
               <Button
                 type="button"
                 onClick={() => void handleDisconnect(provider)}
                 variant="destructive"
-                className="rounded px-3 py-1 text-xs font-semibold"
               >
                 {t("settings.general.providers.card.disconnect")}
               </Button>
@@ -844,7 +867,6 @@ export const SettingGeneral: React.FC = () => {
                 type="button"
                 onClick={() => setConfirmDisconnect(null)}
                 variant="outline"
-                className="rounded border-card-control-border px-3 py-1 text-xs text-card-foreground"
               >
                 {t("common.cancel")}
               </Button>
@@ -853,17 +875,17 @@ export const SettingGeneral: React.FC = () => {
         )}
 
         {disconnectReport?.provider === provider && (
-          <div
-            className="mt-2 rounded border border-control-border bg-secondary p-2"
-            role="status"
-          >
-            <p className="text-xs font-semibold text-card-foreground">
-              {t("settings.general.providers.disconnect.warning.title", {
+          <div className="mt-xs rounded-md bg-background p-sm" role="status">
+            <p className="text-caption font-semibold text-foreground">
+              {t("settings.general.providers.disconnect.warning.done", {
                 provider: name,
               })}
             </p>
             {disconnectReport.lines.map((line) => (
-              <p key={line.key} className="mt-1 text-xs text-muted-foreground">
+              <p
+                key={line.key}
+                className="mt-xxs text-caption text-muted-foreground"
+              >
                 {tm(line)}
               </p>
             ))}
@@ -872,7 +894,7 @@ export const SettingGeneral: React.FC = () => {
 
         {status && (
           <p
-            className={`mt-2 text-xs ${status.isError ? "text-destructive" : "text-success"}`}
+            className={`mt-xs text-caption ${status.isError ? "text-destructive-foreground" : "text-success-ink"}`}
             role={status.isError ? "alert" : "status"}
           >
             {status.note
@@ -885,69 +907,57 @@ export const SettingGeneral: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-lg">
       {/* Interface language — global, applies to every window instantly. */}
-      <section className="mb-4">
-        <h2 className="text-sm font-medium text-card-foreground">
-          {t("settings.general.language.title")}
-        </h2>
-        <p className="mt-1 text-xs text-muted-foreground">
+      <SettingsSection title={t("settings.general.language.title")}>
+        <p className="text-body-sm text-muted-foreground">
           {t("settings.general.language.description")}
         </p>
-        <div className="mt-3">
+        <div>
           <LanguageTabs size="md" className="w-full" />
         </div>
-      </section>
+      </SettingsSection>
 
-      <section className="mb-4">
-        <h2 className="text-sm font-medium text-card-foreground">
-          {t("settings.general.correctionOutput.title")}
-        </h2>
-        <p className="mt-1 text-xs text-muted-foreground">
+      <SettingsSection title={t("settings.general.correctionOutput.title")}>
+        <p className="text-body-sm text-muted-foreground">
           {t("settings.general.correctionOutput.description")}
         </p>
-        <div className="mt-3">
+        <div>
           <OutputModeTabs size="md" className="w-full" showSaveStatus />
         </div>
-      </section>
+      </SettingsSection>
 
-      <section className="mb-4">
-        <h2 className="text-sm font-medium text-card-foreground">
-          {t("settings.general.reasoning.title")}
-        </h2>
-        <p className="mt-1 text-xs text-muted-foreground">
+      <SettingsSection title={t("settings.general.reasoning.title")}>
+        <p className="text-body-sm text-muted-foreground">
           {t("settings.general.reasoning.description")}
         </p>
-        <div className="mt-3">
+        <div>
           <ReasoningEffortSlider
             value={defaultReasoningEffort}
             onChange={(effort) => void handleDefaultReasoningChange(effort)}
             disabled={savingReasoning}
           />
         </div>
-      </section>
+      </SettingsSection>
 
-      <section className="mb-4">
+      <SettingsSection>
         <ModelSelect
           saveOnChange
           showAdditionalInfo
           labelKey="settings.general.defaultModel.label"
           descriptionKey="settings.general.defaultModel.description"
         />
-      </section>
+      </SettingsSection>
 
-      <section className="mb-4">
-        <h2 className="text-sm font-medium text-card-foreground">
-          {t("settings.general.providers.title")}
-        </h2>
-        <p className="mt-1 text-xs text-muted-foreground">
+      <SettingsSection title={t("settings.general.providers.title")}>
+        <p className="text-body-sm text-muted-foreground">
           {t("settings.general.providers.description")}
         </p>
-        <div className="mt-3 flex flex-col gap-3">
+        <div className="flex flex-col gap-sm">
           <ProviderTabs
             value={activeProvider}
             onChange={setActiveProvider}
-            className="w-full overflow-x-auto"
+            className="w-full"
           />
           {(() => {
             const card = cards.find(
@@ -956,27 +966,26 @@ export const SettingGeneral: React.FC = () => {
             return card ? renderProviderCard(card) : null;
           })()}
         </div>
-      </section>
+      </SettingsSection>
 
       {/* Reset to defaults */}
-      <div className="mt-2 border-t border-card-control-border pt-4">
+      <div className="flex flex-col items-start gap-xs">
         <Button
           type="button"
           onClick={() => void handleResetDefaults()}
           variant="destructive"
-          className="w-full rounded px-4 py-2 text-sm font-semibold"
         >
           {t("settings.general.reset.button")}
         </Button>
         {resetStatus && (
           <p
-            className={`text-xs mt-1 ${resetIsError ? "text-destructive" : "text-success"}`}
+            className={`mt-xxs text-caption ${resetIsError ? "text-destructive-foreground" : "text-success-ink"}`}
             role="status"
           >
             {resolveStatus(resetStatus)}
           </p>
         )}
-        <p className="text-xs text-muted-foreground mt-1">
+        <p className="text-body-sm text-muted-foreground">
           {t("settings.general.reset.description")}
         </p>
       </div>

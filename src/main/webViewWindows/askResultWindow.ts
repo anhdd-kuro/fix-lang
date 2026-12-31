@@ -12,6 +12,7 @@
  */
 import path from "node:path";
 import { app, BrowserWindow, ipcMain, screen } from "electron";
+import { hiddenTitleBar } from "./windowChrome";
 import { attachThemeSync } from "./attachThemeSync";
 import { clampToWorkArea } from "./cursorPlacement";
 import { buildAskResultWindowTitle } from "./windowTitles";
@@ -85,6 +86,7 @@ const evictOldestIfAtCapacity = (): void => {
 
 const createAskResultWindow = (): BrowserWindow => {
   const win = new BrowserWindow({
+    ...hiddenTitleBar,
     width: WINDOW_WIDTH,
     height: WINDOW_HEIGHT,
     minWidth: 420,

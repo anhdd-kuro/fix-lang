@@ -17,6 +17,7 @@ import React, { useEffect, useState } from "react";
 import { twJoin } from "tailwind-merge";
 import { selectProjectSpend } from "./trayProviderSummaryView";
 import { Button } from "../../components/Button";
+import { TabList } from "../../components/TabList";
 import {
   formatOpenRouterUsd,
   openRouterDegradedMessage,
@@ -53,14 +54,18 @@ const SummaryLine: React.FC<{
   children: React.ReactNode;
 }> = ({ label, children }) => (
   <>
-    <div className="text-xs text-muted-foreground">{label}</div>
+    <div className="text-caption text-muted-foreground">{label}</div>
     {children}
   </>
 );
 
 const MutedMessage: React.FC<{ children: React.ReactNode }> = ({
   children,
-}) => <span className="text-sm text-muted-foreground">{children}</span>;
+}) => (
+  <span className="text-body-sm font-normal text-muted-foreground">
+    {children}
+  </span>
+);
 
 const Figure: React.FC<{ emphasize?: boolean; children: React.ReactNode }> = ({
   emphasize = false,
@@ -68,8 +73,8 @@ const Figure: React.FC<{ emphasize?: boolean; children: React.ReactNode }> = ({
 }) => (
   <span
     className={twJoin(
-      "text-lg font-semibold tabular-nums",
-      emphasize ? "text-destructive" : "text-foreground",
+      "text-title font-medium tabular-nums",
+      emphasize ? "text-destructive-foreground" : "text-foreground",
     )}
   >
     {children}
@@ -94,12 +99,12 @@ const OpenRouterCreditBody: React.FC<BodyProps> = ({ label }) => {
 
   return (
     <SummaryLine label={label}>
-      <div className="flex items-baseline gap-2">
+      <div className="flex flex-wrap items-baseline gap-xs">
         <Figure emphasize={credits.data.lowBalance}>
           {formatOpenRouterUsd(credits.data.availableUsd)}
         </Figure>
         {credits.data.lowBalance && (
-          <span className="text-xs text-destructive">
+          <span className="text-caption text-destructive-foreground">
             {t("tray.credit.lowBalance")}
           </span>
         )}
@@ -142,7 +147,7 @@ const OpenAIProjectSpendBody: React.FC<BodyProps> = ({ label }) => {
         <Figure>{formatOpenRouterUsd(spend.costUsd)}</Figure>
         {/* Falls back to the raw id: an unresolved name still identifies the
             project, where a blank line would leave the figure unattributed. */}
-        <span className="truncate text-xs text-muted-foreground">
+        <span className="truncate text-caption text-muted-foreground">
           {spend.name ?? projectId}
         </span>
       </div>
@@ -152,7 +157,8 @@ const OpenAIProjectSpendBody: React.FC<BodyProps> = ({ label }) => {
 
 export const TrayProviderSummary: React.FC = () => {
   const { t } = useI18n();
-  const [subTabs, setSubTabs] = useState<UsageSubTab[]>([]);
+  const [tabs, setTabs] = useState<UsageSubTab[] | "failed" | null>(null);
+  const subTabs = Array.isArray(tabs) ? tabs : [];
   const [chosenProvider, setChosenProvider] = useState<ProviderId | null>(null);
 
   useEffect(() => {
@@ -161,12 +167,10 @@ export const TrayProviderSummary: React.FC = () => {
     const load = (): void => {
       void Promise.resolve(window.electronAPI.getProviderStates?.())
         .then((states) => {
-          if (mounted) setSubTabs(buildUsageSubTabs(states ?? {}));
+          if (mounted) setTabs(buildUsageSubTabs(states ?? {}));
         })
         .catch(() => {
-          // No provider states means no tabs; the empty state below says what
-          // to do, and a thrown IPC must not blank the whole tray.
-          if (mounted) setSubTabs([]);
+          if (mounted) setTabs("failed");
         });
     };
 
@@ -183,46 +187,48 @@ export const TrayProviderSummary: React.FC = () => {
   // `resolveActiveUsageProvider` already drops a choice whose tab disappeared.
   const activeProvider = resolveActiveUsageProvider(subTabs, chosenProvider);
 
+  const activeTab = subTabs.find((tab) => tab.provider === activeProvider);
+  const openUsageLabel = activeTab
+    ? t("tray.providers.openUsage", { provider: t(activeTab.labelKey) })
+    : undefined;
   return (
-    <div className="rounded-lg border border-card-control-border bg-card px-3 py-2">
-      <div className="mb-1 text-xs uppercase tracking-wide text-muted-foreground">
-        {t("tray.providers.title")}
-      </div>
+    <div className="flex flex-col gap-xs rounded-lg bg-card p-sm">
+      <div className="heading-4">{t("tray.providers.title")}</div>
 
       {activeProvider === null ? (
-        <MutedMessage>{t("tray.providers.empty")}</MutedMessage>
+        <div role="status">
+          <MutedMessage>
+            {tabs === null
+              ? t("common.loading")
+              : tabs === "failed"
+                ? t("tray.providers.failed")
+                : t("tray.providers.empty")}
+          </MutedMessage>
+        </div>
       ) : (
         <>
-          <div
-            className="mb-1.5 flex gap-1"
-            role="tablist"
-            aria-label={t("tray.providers.tabsAriaLabel")}
-          >
+          <TabList label={t("tray.providers.tabsAriaLabel")}>
             {subTabs.map((tab) => {
               const isActive = tab.provider === activeProvider;
               return (
                 <Button
                   key={tab.provider}
                   type="button"
-                  variant={isActive ? "primary" : "ghost"}
+                  variant="ghost"
+                  size="sm"
                   role="tab"
                   id={`tray-provider-tab-${tab.provider}`}
                   aria-selected={isActive}
                   aria-controls={`tray-provider-panel-${tab.provider}`}
                   tabIndex={isActive ? 0 : -1}
                   onClick={() => setChosenProvider(tab.provider)}
-                  className={twJoin(
-                    "rounded-md px-2 py-0.5 text-xs font-medium",
-                    isActive
-                      ? "shadow"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
+                  className="text-muted-foreground hover:text-foreground aria-selected:bg-accent aria-selected:text-foreground"
                 >
                   {t(tab.labelKey)}
                 </Button>
               );
             })}
-          </div>
+          </TabList>
 
           {/* The panel is the `tabpanel`, not the button inside it: a `role` on
               the button would strip the semantics that make it activatable. */}
@@ -234,9 +240,11 @@ export const TrayProviderSummary: React.FC = () => {
             <Button
               type="button"
               variant="ghost"
+              title={openUsageLabel}
               onClick={() => openUsageTab(activeProvider)}
-              className="-mx-1 w-full rounded-md px-1 py-0.5 text-left hover:bg-accent"
+              className="flex w-full flex-col items-stretch gap-xxs rounded-md p-xs text-left"
             >
+              <span className="sr-only">{openUsageLabel}</span>
               {activeProvider === "openrouter" && (
                 <OpenRouterCreditBody
                   label={t("tray.providers.openrouter.creditLabel")}

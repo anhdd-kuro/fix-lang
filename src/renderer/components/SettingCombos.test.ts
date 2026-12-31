@@ -38,6 +38,7 @@ const correctionSettings = (): CorrectionSettings => ({
   // what these tests are about (the tab strip, not `validateCombo`).
   combos: [
     {
+      schemaVersion: 1,
       id: "combo-a",
       name: "First combo",
       hotkey: "",
@@ -47,6 +48,7 @@ const correctionSettings = (): CorrectionSettings => ({
       ],
     },
     {
+      schemaVersion: 1,
       id: "combo-b",
       name: "",
       hotkey: "",
@@ -113,11 +115,27 @@ describe("SettingCombos tab strip", () => {
     await waitForUi();
   };
 
+  it("names the save action and each step removal for the visible combo", async () => {
+    await render();
+    expect(container.querySelector('button[type="submit"]')?.textContent).toBe(
+      "Save combos",
+    );
+    for (const number of [1, 2]) {
+      expect(
+        container.querySelector(
+          'button[aria-label="Remove step ' + number + '"]',
+        ),
+      ).not.toBeNull();
+    }
+  });
+
   it("labels a named combo by its name and an unnamed one by its number", async () => {
     await render();
 
     const [named, unnamed] = tabs();
     expect(named.textContent).toBe("First combo");
+    expect(named.classList.contains("bg-fill")).toBe(true);
+    expect(unnamed.classList.contains("bg-fill")).toBe(false);
     // `startsWith`, not equality: an unnamed combo also fails name validation,
     // so its tab carries the error marker asserted separately below.
     expect(unnamed.textContent?.startsWith("Combo 2")).toBe(true);

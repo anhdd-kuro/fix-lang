@@ -55,104 +55,79 @@ const components: Components = {
   blockquote: ({ node: _node, children, ...props }) => (
     <blockquote
       {...props}
-      className="border-l-2 border-border pl-3 text-muted-foreground"
+      className="flex flex-col gap-xs border-s-2 border-border ps-sm text-muted-foreground"
     >
       {children}
     </blockquote>
   ),
-  code: ({ node: _node, className, children, ...props }) => {
-    const isFenced = className?.startsWith("language-") === true;
-    return isFenced ? (
-      <code {...props} className={className}>
-        {children}
-      </code>
-    ) : (
-      <code
-        {...props}
-        className="rounded bg-secondary px-1 py-0.5 text-[0.9em] text-secondary-foreground"
-      >
-        {children}
-      </code>
-    );
-  },
-  h1: ({ node: _node, children, ...props }) => (
-    <h1 {...props} className="text-lg font-semibold text-foreground">
-      {children}
-    </h1>
+  code: ({ node: _node, className, ...props }) => (
+    <code
+      {...props}
+      className={`rounded-xs bg-muted p-xxs font-mono text-mono ${className ?? ""}`}
+    />
   ),
-  h2: ({ node: _node, children, ...props }) => (
-    <h2 {...props} className="text-base font-semibold text-foreground">
-      {children}
-    </h2>
-  ),
-  h3: ({ node: _node, children, ...props }) => (
-    <h3 {...props} className="text-sm font-semibold text-foreground">
-      {children}
-    </h3>
-  ),
+  h1: ({ node: _node, ...props }) => <h1 className="heading-2" {...props} />,
+  h2: ({ node: _node, ...props }) => <h2 className="heading-3" {...props} />,
+  h3: ({ node: _node, ...props }) => <h3 className="heading-3" {...props} />,
+  h4: ({ node: _node, ...props }) => <h4 className="heading-4" {...props} />,
+  h5: ({ node: _node, ...props }) => <h5 className="heading-4" {...props} />,
+  h6: ({ node: _node, ...props }) => <h6 className="heading-4" {...props} />,
   hr: ({ node: _node, ...props }) => (
     <hr {...props} className="border-border" />
   ),
   // Renders nothing at all — see the file header. Not styled-and-kept: an
   // `<img>` that reaches the DOM has already made the request.
   img: () => null,
-  li: ({ node: _node, children, ...props }) => (
-    <li {...props} className="text-foreground">
-      {children}
-    </li>
+  li: ({ node: _node, ...props }) => (
+    <li className="[&>p+*]:pt-xs" {...props} />
   ),
   ol: ({ node: _node, children, ...props }) => (
-    <ol {...props} className="list-decimal space-y-1 pl-5">
+    <ol {...props} className="list-decimal space-y-xxs ps-lg">
       {children}
     </ol>
-  ),
-  p: ({ node: _node, children, ...props }) => (
-    <p {...props} className="leading-relaxed text-foreground">
-      {children}
-    </p>
   ),
   pre: ({ node: _node, children, ...props }) => (
     <pre
       {...props}
-      className="overflow-x-auto rounded-md border border-border bg-secondary p-3 text-sm text-secondary-foreground"
+      className="overflow-x-auto rounded-md bg-muted p-sm [&_code]:bg-transparent [&_code]:p-0"
     >
       {children}
     </pre>
   ),
   strong: ({ node: _node, children, ...props }) => (
-    <strong {...props} className="font-semibold text-foreground">
+    <strong {...props} className="font-medium text-foreground">
       {children}
     </strong>
   ),
   table: ({ node: _node, children, ...props }) => (
     <div className="overflow-x-auto">
-      <table {...props} className="w-full border-collapse text-sm">
+      <table {...props} className="w-full border-collapse text-body-sm">
         {children}
       </table>
     </div>
   ),
   td: ({ node: _node, children, ...props }) => (
-    <td {...props} className="border border-border px-2 py-1 text-foreground">
+    <td {...props} className="border border-border px-xs py-xxs align-top">
       {children}
     </td>
   ),
   th: ({ node: _node, children, ...props }) => (
     <th
       {...props}
-      className="border border-border bg-secondary px-2 py-1 text-left font-semibold text-secondary-foreground"
+      className="border border-border bg-muted px-xs py-xxs text-left font-medium"
     >
       {children}
     </th>
   ),
   ul: ({ node: _node, children, ...props }) => (
-    <ul {...props} className="list-disc space-y-1 pl-5">
+    <ul {...props} className="list-disc space-y-xxs ps-lg">
       {children}
     </ul>
   ),
 };
 
 export const MarkdownView = ({ markdown }: { markdown: string }) => (
-  <div className="flex flex-col gap-3 text-sm">
+  <div className="flex min-w-0 flex-col gap-sm text-body wrap-anywhere [&_table]:wrap-break-word [&_td_a]:wrap-anywhere">
     <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
       {markdown}
     </ReactMarkdown>

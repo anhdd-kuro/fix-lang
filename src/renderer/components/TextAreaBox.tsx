@@ -8,6 +8,7 @@ export const TextAreaBox = ({
   value,
   onChange,
   textCount,
+  kind,
   className,
   placeholder,
   rows,
@@ -17,6 +18,7 @@ export const TextAreaBox = ({
   label: string;
   value: string;
   textCount?: number | null;
+  kind: "original" | "result";
   onChange?: (value: string) => void;
   className?: string;
   placeholder?: string;
@@ -25,70 +27,60 @@ export const TextAreaBox = ({
   model?: string;
 }) => {
   const id = useId();
+  const original = kind === "original";
   const { t } = useI18n();
 
+  const tokens =
+    textCount == null
+      ? t(
+          original
+            ? "history.details.promptTokens.na"
+            : "history.details.completionTokens.na",
+        )
+      : t(original ? "common.promptTokens" : "common.completionTokens", {
+          count: textCount,
+        });
   return (
-    <div className={`relative flex flex-col text-xs md:text-base ${className}`}>
+    <div className={`surface-card stack-xs min-h-48 p-sm ${className}`}>
       <div className="flex justify-between items-center">
-        <label
-          htmlFor={id}
-          className="block text-muted-foreground mb-1 font-bold"
-        >
+        <label htmlFor={id} className="heading-3">
           {label}
         </label>
         <CopyButton
           value={value}
-          label={t("common.textAreaBox.copyResultText")}
+          label={t(
+            original
+              ? "common.textAreaBox.copyOriginalText"
+              : "common.textAreaBox.copyResultText",
+          )}
         />
       </div>
       <Textarea
         id={id}
         rows={rows ?? 4}
-        className="mt-2 w-full flex-1 resize-none"
+        className="w-full flex-1 resize-none"
         placeholder={placeholder}
         value={value}
         readOnly={readOnly}
         aria-label={label}
         onChange={(e) => onChange?.(e.target.value)}
       />
-      <div className="flex justify-between items-center text-xs text-muted-foreground">
-        {model && <p>{t("common.modelLabel", { model })}</p>}
+      <div className="flex justify-between items-center text-caption text-muted-foreground">
+        {model && (
+          <p className="min-w-0 wrap-anywhere">
+            {t("common.modelLabel", { model })}
+          </p>
+        )}
 
-        {/* Prompt token count display for original text */}
-        <TextCount
-          count={textCount}
-          className="text-shadow-white ml-auto"
-          aria-live="polite"
-          aria-label={t("common.textAreaBox.promptTokensAriaLabel")}
-          titleAttribute={t("common.textAreaBox.promptTokensTitle")}
-        />
+        <span
+          className="ml-auto shrink-0"
+          title={
+            original ? t("common.textAreaBox.promptTokensTitle") : undefined
+          }
+        >
+          {tokens}
+        </span>
       </div>
     </div>
-  );
-};
-
-const TextCount = ({
-  count,
-  className,
-  label,
-  titleAttribute,
-}: {
-  count: number | null | undefined;
-  className?: string;
-  label?: string;
-  titleAttribute?: string;
-}) => {
-  const { t } = useI18n();
-  const resolvedLabel = label ?? t("common.textAreaBox.tokensUsedLabel");
-
-  return (
-    <span
-      className={`text-xs text-muted-foreground p-1 rounded cursor-help ${className}`}
-      aria-live="polite"
-      aria-label={t("common.textAreaBox.textLengthAriaLabel")}
-      title={titleAttribute}
-    >
-      {resolvedLabel} {count ?? 0}
-    </span>
   );
 };

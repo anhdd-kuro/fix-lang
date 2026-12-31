@@ -7,6 +7,7 @@
 import { resolveOllamaEndpoint } from "~/features/providers/shared/ollamaEndpoint";
 import { getProviderEndpoint } from "~/features/providers/store/apiStore";
 import { getLocalModels } from "~/main/llm/models/discover";
+import { msg } from "~/features/i18n/shared/message";
 import { notifyRequestError } from "~/main/notifications/error";
 import { createOllamaClient } from "./client";
 import type { ChatResponse, Options } from "ollama";
@@ -154,7 +155,7 @@ export const makeLocalAIRequest = async (options: AIRequestOptions) => {
     notifyRequestError(
       options,
       error,
-      "The local AI request failed. Please try again.",
+      msg("notifications.error.providerRequest.body", { provider: "Ollama" }),
     );
     throw error;
   }

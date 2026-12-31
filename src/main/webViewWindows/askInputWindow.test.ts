@@ -81,7 +81,7 @@ vi.mock("electron", () => ({
 }));
 
 const WINDOW_WIDTH = 620;
-// Framed heights, mirroring `askInputWindow.ts`. Repeated rather than imported
+// Window height, mirroring `askInputWindow.ts`. Repeated rather than imported
 // so a silent edit there has to be acknowledged here too.
 const WINDOW_HEIGHT = 380;
 
@@ -109,12 +109,7 @@ describe("askInputWindow", () => {
     electronMocks.getCursorScreenPoint.mockReturnValue({ x: 100, y: 100 });
   });
 
-  // The context card is a fixed 200px block the page either carries or does
-  // not, so the window is one of two heights rather than one height with slack
-  // in it. Both are FRAMED sizes — no `useContentSize` — and macOS takes its
-  // 32px title bar out of each, which is what the renderer's height budget is
-  // written against.
-  describe("sizing the window to whether a context is attached", () => {
+  describe("window sizing with and without context", () => {
     it("opens tall enough for the context card when the payload carries one", async () => {
       const { showAskInputWindow } = await loadModule();
 
@@ -126,7 +121,7 @@ describe("askInputWindow", () => {
       );
     });
 
-    it("opens at the shorter height when nothing was selected", async () => {
+    it("opens at the same height when nothing was selected", async () => {
       const { showAskInputWindow } = await loadModule();
 
       showAskInputWindow(PAYLOAD_WITHOUT_CONTEXT, {
@@ -140,7 +135,7 @@ describe("askInputWindow", () => {
       );
     });
 
-    it("resizes a reused window back down when the next ask has no context", async () => {
+    it("resets the reused window size when the next ask has no context", async () => {
       const { showAskInputWindow } = await loadModule();
       showAskInputWindow(PAYLOAD, { onSubmit: vi.fn(), onCancel: vi.fn() });
 
@@ -155,7 +150,7 @@ describe("askInputWindow", () => {
       );
     });
 
-    it("constructs the window at the shorter height and refuses to be dragged below it", async () => {
+    it("constructs the window at the default height and refuses to be dragged below it", async () => {
       const { showAskInputWindow } = await loadModule();
       const { BrowserWindow } = await import("electron");
 
@@ -166,15 +161,13 @@ describe("askInputWindow", () => {
           width: WINDOW_WIDTH,
           height: WINDOW_HEIGHT,
           minHeight: WINDOW_HEIGHT,
+          titleBarStyle: "hidden",
+          trafficLightPosition: { x: 16, y: 13 },
         }),
       );
     });
 
-    // The clamp must be handed the height actually in use. Fed a constant, the
-    // tall window is positioned as if it were the short one and runs off the
-    // bottom of the screen — so the cursor sits low enough here that the two
-    // heights produce different answers.
-    it("clamps the tall window against its own height, not the short one", async () => {
+    it("clamps the window with a selection", async () => {
       const { showAskInputWindow } = await loadModule();
       electronMocks.getCursorScreenPoint.mockReturnValue({ x: 100, y: 1000 });
 
@@ -187,7 +180,7 @@ describe("askInputWindow", () => {
       );
     });
 
-    it("clamps the short window against the short height", async () => {
+    it("clamps the window without a selection", async () => {
       const { showAskInputWindow } = await loadModule();
       electronMocks.getCursorScreenPoint.mockReturnValue({ x: 100, y: 1000 });
 

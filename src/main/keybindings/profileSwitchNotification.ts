@@ -18,5 +18,7 @@ export const buildProfileSwitchHotkeyNotification = (
   name: string,
 ): NotificationPayload => ({
   title: mainT("notifications.profile.switched.title"),
-  body: mainT("notifications.profile.switchedByHotkey.body", { name }),
+  body: name.trim()
+    ? mainT("notifications.profile.switchedByHotkey.body", { name })
+    : "",
 });

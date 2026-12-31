@@ -1,44 +1,7 @@
 /**
- * @file ChatTranscript.tsx
- * @description The one transcript renderer. Extracted verbatim from the
- * `View as chat` tab of `HistorySessionDetailsModal.tsx`, which was its only
- * consumer, so the Ask AI windows could show a request the SAME way the history
- * modal shows a stored one — one look for "here is a conversation", wherever it
- * is being shown.
- *
- * Because it was extracted rather than rewritten, the DOM it produces for the
- * history modal is byte-for-byte what that file used to inline: the optional
- * `<dl>` meta strip, then an `<ol>` whose `system` entries are `<details>` folds
- * under an uppercase `<summary>` and whose remaining entries are bubbles —
- * `user` right and `bg-primary`, everything else left and bordered — each under
- * an uppercase `<h3>` role label.
- *
- * WHAT ACTUALLY GUARDS THAT SHAPE is `ChatTranscript.test.ts` plus
- * `AskResultWindow/index.test.ts` — not, as this file long claimed, the history
- * modal's own tests. `HistorySessionDetailsModal.test.ts` reads the chat tab
- * through `textContent` only, and `<div><h3>` yields the same text as
- * `<details><summary>`, so it stays green through exactly the change it was
- * cited as proving. Verified by flipping the default: those two files go red,
- * the modal's seven tests do not. Pin structure where structure matters.
- *
- * That is also why `unfoldSystemMessages` is a prop and not a fix: the one
- * consumer whose system text is the content, not the background, opts in — see
- * the prop's own comment.
- *
- * TWO THINGS ARE DELIBERATELY THE CALLER'S:
- *
- * - The role LABEL. This component never translates, because the labels differ
- *   per consumer (`System` / `User` / `Assistant` in history; `Selected text` /
- *   `Question` / `Answer` in Ask), and a component that owned them would need a
- *   key map that every new consumer has to be added to.
- * - How a message's CONTENT renders, per message, via `renderContent`. History
- *   renders every message as plain text in a `<pre>`; the Ask result's answer is
- *   GFM markdown through `MarkdownView` and must stay that way. Hardcoding
- *   either one here would force the other consumer to render its text wrong.
- *
- * The default body is plain text through React's own escaping — never
- * `dangerouslySetInnerHTML`. Everything this renders is untrusted: model output,
- * or text the user selected in some other app.
+ * Shared by Ask and History. Callers own translated labels and can supply
+ * a renderer for answers. Everything else stays plain text, including the
+ * selection and the exact prompts sent to the provider.
  */
 import type { ReactNode } from "react";
 
@@ -82,25 +45,7 @@ type ChatTranscriptProps = {
   /** Names the `<ol>` for assistive tech; translated by the caller. */
   ariaLabel: string;
   meta?: readonly ChatTranscriptMetaItem[];
-  /**
-   * Renders `system` entries as an already-open card — same border, same
-   * padding, uppercase label as a plain `<h3>` — instead of a `<details>` fold.
-   *
-   * OPT-IN, AND IT HAS TO STAY THAT WAY. The history modal and the Ask result
-   * popup are both showing a stored conversation whose system prompt is
-   * background the reader scrolled past: folded is right there. The Ask INPUT
-   * window is the one consumer where the system text IS the content — its
-   * transparency panel exists only to show what is about to leave the machine,
-   * and a fold inside a panel the user already opened means two clicks to read
-   * the one thing they asked for.
-   *
-   * Flipping this default is caught by `ChatTranscript.test.ts` and
-   * `AskResultWindow/index.test.ts`, and by NEITHER of the history modal's tests
-   * — see the file header for why that is not the guard it looks like.
-   *
-   * Also drops the summary's trailing ` …`, which said "there is more, click
-   * me" — a promise nothing here can keep once the body is already visible.
-   */
+  /** Show system text immediately when a consumer needs the full prompt. */
   unfoldSystemMessages?: boolean;
 };
 
@@ -114,12 +59,10 @@ const messageBody = (
     <pre className={fallbackClassName}>{message.content}</pre>
   );
 
-const SYSTEM_CARD_CLASS =
-  "rounded-md border border-card-control-border bg-card p-3";
-const SYSTEM_LABEL_CLASS =
-  "text-xs font-medium uppercase tracking-wide text-muted-foreground";
+const SYSTEM_CARD_CLASS = "rounded-md bg-card px-sm py-xs";
+const SYSTEM_LABEL_CLASS = "text-body-sm font-medium text-foreground";
 const SYSTEM_BODY_CLASS =
-  "mt-2 text-sm text-foreground whitespace-pre-wrap break-words";
+  "mt-xs font-mono text-mono text-foreground whitespace-pre-wrap wrap-anywhere";
 
 export const ChatTranscript = ({
   messages,
@@ -127,9 +70,9 @@ export const ChatTranscript = ({
   meta,
   unfoldSystemMessages = false,
 }: ChatTranscriptProps) => (
-  <div className="flex flex-col gap-3">
+  <div className="flex min-w-0 flex-col gap-xs">
     {meta && meta.length > 0 ? (
-      <dl className="flex flex-wrap gap-x-4 gap-y-1 rounded-md border border-card-control-border bg-card px-3 py-2 text-xs text-muted-foreground">
+      <dl className="flex flex-wrap gap-x-md gap-y-xxs text-caption text-muted-foreground tabular-nums">
         {meta.map((item) => (
           <div key={item.term}>
             <dt className="sr-only">{item.term}</dt>
@@ -138,7 +81,7 @@ export const ChatTranscript = ({
         ))}
       </dl>
     ) : null}
-    <ol className="flex flex-col gap-3" aria-label={ariaLabel}>
+    <ol className="flex min-w-0 flex-col gap-xs" aria-label={ariaLabel}>
       {messages.map((message, index) => {
         const sectionAttribute = message.sectionId
           ? { "data-chat-section": message.sectionId }
@@ -154,7 +97,9 @@ export const ChatTranscript = ({
                 </div>
               ) : (
                 <details className={SYSTEM_CARD_CLASS}>
-                  <summary className={`cursor-pointer ${SYSTEM_LABEL_CLASS}`}>
+                  <summary
+                    className={`cursor-pointer rounded-xs marker:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring ${SYSTEM_LABEL_CLASS}`}
+                  >
                     {message.label} …
                   </summary>
                   {messageBody(message, SYSTEM_BODY_CLASS)}
@@ -172,16 +117,19 @@ export const ChatTranscript = ({
             {...sectionAttribute}
           >
             <div
-              className={`max-w-[80%] rounded-lg p-3 ${
+              className={
                 isUser
-                  ? "bg-primary text-primary-foreground"
-                  : "border border-card-control-border bg-card text-card-foreground"
-              }`}
+                  ? "max-w-[80%] min-w-0 rounded-lg bg-muted p-sm"
+                  : "w-full min-w-0 py-xs"
+              }
             >
-              <h3 className="mb-1 text-xs font-medium uppercase tracking-wide opacity-70">
+              <h3 className="mb-xxs text-caption font-medium text-muted-foreground">
                 {message.label}
               </h3>
-              {messageBody(message, "text-sm whitespace-pre-wrap break-words")}
+              {messageBody(
+                message,
+                "font-sans text-body whitespace-pre-wrap wrap-anywhere",
+              )}
             </div>
           </li>
         );

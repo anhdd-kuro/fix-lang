@@ -134,6 +134,7 @@ describe("open menu", () => {
 
   const open = async (
     options: SearchableSelectProps<SearchableOption>["options"],
+    value: SearchableOption | null = null,
   ): Promise<HTMLDivElement> => {
     container = document.createElement("div");
     document.body.append(container);
@@ -144,7 +145,7 @@ describe("open menu", () => {
       mounted.render(
         createElement(SearchableSelect, {
           options,
-          value: null,
+          value,
           onChange: () => undefined,
           noOptionsMessage: "No options",
           placeholder: "Select...",
@@ -175,8 +176,32 @@ describe("open menu", () => {
     const style = getComputedStyle(focused as HTMLElement);
     // react-select's `optionCSS` would put #DEEBFF here and inherit the text
     // colour, which is what made a themed foreground unreadable on hover.
-    expect(style.backgroundColor).toBe("var(--secondary)");
-    expect(style.color).toBe("var(--secondary-foreground)");
+    expect(style.backgroundColor).toBe("var(--muted)");
+    expect(style.color).toBe("var(--foreground)");
+  });
+
+  it("marks selection and keyboard focus independently", async () => {
+    const first = option("correction", "Correction");
+    const second = option("summarize", "Summarize");
+    const target = await open([first, second], first);
+    await act(async () => {
+      target
+        .querySelector("input")
+        ?.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+        );
+    });
+    const [selected, focused] = target.querySelectorAll('[role="option"]');
+    expect(
+      selected.querySelector('[data-slot="combobox-check"]'),
+    ).not.toBeNull();
+    expect(
+      selected.querySelector('[data-slot="combobox-highlight-marker"]'),
+    ).toBeNull();
+    expect(focused.querySelector('[data-slot="combobox-check"]')).toBeNull();
+    expect(
+      focused.querySelector('[data-slot="combobox-highlight-marker"]'),
+    ).not.toBeNull();
   });
 
   it("leaves an unfocused row transparent so the menu colour shows through", async () => {

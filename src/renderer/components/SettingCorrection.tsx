@@ -1,3 +1,4 @@
+import { Card, CardContent, CardHeader, CardTitle } from "./Card";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   CAVEMAN_MODE_OPTION_KEY,
@@ -70,8 +71,6 @@ const PRESET_OUTPUT_MODES = [
 /**
  * Read-only hotkey chips for the preset list. Matches `HotkeyChips` in
  * `UserGuidePanel` / `KeyBinding` so Settings and the guide share one look.
- * On a selected (primary) card, chips inherit the button foreground so they
- * stay readable and do not fight the primary text color.
  */
 const PresetHotkeyChips = ({
   hotkey,
@@ -86,7 +85,7 @@ const PresetHotkeyChips = ({
   if (keys.length === 0) {
     return (
       <span
-        className={`mt-1 block truncate text-xs ${
+        className={`mt-xxs block truncate text-caption ${
           selected ? "text-inherit opacity-80" : "text-muted-foreground"
         }`}
       >
@@ -95,15 +94,15 @@ const PresetHotkeyChips = ({
     );
   }
   return (
-    <ul className="mt-1 inline-flex flex-wrap items-center gap-1">
+    <ul className="mt-xxs inline-flex flex-wrap items-center gap-xxs">
       {/* Index-keyed: a combo can repeat a token; a duplicate React key would drop a chip. */}
       {keys.map((key, index) => (
         <li
           key={`${String(index)}-${key}`}
-          className={`inline-block rounded-lg border px-1.5 py-0.5 text-2xs font-semibold ${
+          className={`inline-block rounded-xs border px-xxs text-caption font-medium ${
             selected
-              ? "border-primary-foreground/35 bg-primary-foreground/15 text-inherit"
-              : "border-control-border bg-muted text-foreground"
+              ? "border-border bg-background text-foreground"
+              : "border-border bg-muted text-foreground"
           }`}
         >
           {key}
@@ -210,9 +209,9 @@ const buildDefaultSettings = (): CorrectionSettings => ({
   selectedPresetId: DEFAULT_CORRECTION_PRESET_ID,
 });
 
-const makeCustomPreset = (count: number): CorrectionPreset => ({
+const makeCustomPreset = (name: string): CorrectionPreset => ({
   id: `custom-${Date.now()}`,
-  name: `Custom preset ${count}`,
+  name,
   hotkey: "",
   systemPrompt: DEFAULT_CUSTOM_PROMPT.trim(),
   model: "", // empty = inherit the global default model
@@ -367,7 +366,11 @@ export const SettingCorrection: React.FC = () => {
   };
 
   const handleAddPreset = () => {
-    const nextPreset = makeCustomPreset(correctionSettings.presets.length + 1);
+    const nextPreset = makeCustomPreset(
+      t("settings.correction.customName", {
+        number: correctionSettings.presets.length + 1,
+      }),
+    );
 
     setCorrectionSettings((current) => ({
       ...current,
@@ -397,7 +400,7 @@ export const SettingCorrection: React.FC = () => {
     const duplicatedPreset: CorrectionPreset = {
       ...activePresetWithoutOptions,
       id: `custom-${Date.now()}`,
-      name: `${activePreset.name} Copy`,
+      name: t("settings.correction.copyName", { name: activePreset.name }),
       hotkey: "",
       isBuiltIn: false,
       systemPrompt: withPresetOptions(activePreset.systemPrompt, activePreset),
@@ -521,7 +524,7 @@ export const SettingCorrection: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="p-8 text-center text-card-foreground">
+      <div className="p-xl text-center text-foreground">
         {t("settings.correction.loading")}
       </div>
     );
@@ -529,7 +532,7 @@ export const SettingCorrection: React.FC = () => {
 
   if (!activePreset) {
     return (
-      <div className="p-8 text-center text-card-foreground">
+      <div className="p-xl text-center text-foreground">
         {t("settings.correction.noPresets")}
       </div>
     );
@@ -540,356 +543,357 @@ export const SettingCorrection: React.FC = () => {
   const activePresetOptions = presetOptionDefinitions(activePreset.id);
 
   return (
-    <form onSubmit={handleSave} className="flex flex-col gap-6">
-      <div className="rounded-lg border border-card-control-border bg-card/60 p-4 text-sm text-card-foreground">
+    <form onSubmit={handleSave} className="flex flex-col gap-lg">
+      <div className="text-body-sm text-muted-foreground">
         {t("settings.correction.hotkeyInfo")}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-[280px_minmax(0,1fr)]">
-        <aside className="rounded-lg border border-card-control-border bg-card/70 p-3">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-semibold text-foreground">
-                {t("settings.correction.presetsHeading")}
-              </h3>
-              <p className="text-xs text-muted-foreground">
-                {t("settings.correction.presetsHint")}
-              </p>
-            </div>
-            <Button
-              onClick={handleAddPreset}
-              className="h-9 rounded-md px-3 py-0 text-xs font-semibold"
-            >
-              {t("settings.correction.addPreset")}
-            </Button>
-          </div>
+      <div className="grid items-start gap-md @2xl:grid-cols-[14rem_minmax(0,1fr)]">
+        <aside className="min-w-0">
+          <Card size="sm">
+            <CardHeader>
+              <CardTitle>
+                <h3>{t("settings.correction.presetsHeading")}</h3>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="mb-sm flex flex-wrap items-center justify-between gap-xs">
+                <div>
+                  <p className="text-caption text-muted-foreground">
+                    {t("settings.correction.presetsHint")}
+                  </p>
+                </div>
+                <Button onClick={handleAddPreset} variant="outline" size="sm">
+                  {t("settings.correction.addPreset")}
+                </Button>
+              </div>
 
-          <ul className="flex flex-col gap-2">
-            {correctionSettings.presets.map((preset) => {
-              const isSelected = preset.id === activePreset.id;
+              <ul className="grid max-h-60 grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-xxs overflow-auto p-xxs @2xl:max-h-none @2xl:grid-cols-1">
+                {correctionSettings.presets.map((preset) => {
+                  const isSelected = preset.id === activePreset.id;
 
-              return (
-                <li key={preset.id}>
-                  <Button
-                    type="button"
-                    variant={isSelected ? "primary" : "outline"}
-                    onClick={() =>
-                      setCorrectionSettings((current) => ({
-                        ...current,
-                        selectedPresetId: preset.id,
-                      }))
-                    }
-                    className={`w-full rounded-lg border px-3 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none ${
-                      isSelected
-                        ? "border-primary"
-                        : "border-card-control-border bg-background/40 hover:border-ring hover:bg-card"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p
-                          title={preset.name}
-                          className={`truncate text-sm font-medium ${
-                            isSelected ? "text-inherit" : "text-foreground"
-                          }`}
-                        >
-                          {preset.name}
-                        </p>
+                  return (
+                    <li key={preset.id}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="custom"
+                        aria-pressed={isSelected}
+                        onClick={() =>
+                          setCorrectionSettings((current) => ({
+                            ...current,
+                            selectedPresetId: preset.id,
+                          }))
+                        }
+                        className={`w-full rounded-md p-xs text-left ${isSelected ? "bg-accent hover:bg-accent" : "hover:bg-muted"}`}
+                      >
+                        <div className="flex items-center gap-xxs">
+                          <span
+                            title={preset.name}
+                            className="min-w-0 flex-1 truncate text-body-sm font-medium"
+                          >
+                            {preset.name}
+                          </span>
+                          <span className="shrink-0 rounded-sm bg-muted px-xxs text-caption whitespace-nowrap text-muted-foreground">
+                            {preset.isBuiltIn
+                              ? t("settings.correction.badge.builtIn")
+                              : t("settings.correction.badge.custom")}
+                          </span>
+                        </div>
                         <PresetHotkeyChips
                           hotkey={preset.hotkey}
                           selected={isSelected}
                           emptyLabel={t("settings.correction.noHotkeyAssigned")}
                         />
-                      </div>
-                      <span className="shrink-0 whitespace-nowrap rounded-full bg-secondary px-2 py-1 text-xxs text-card-foreground">
-                        {preset.isBuiltIn
-                          ? t("settings.correction.badge.builtIn")
-                          : t("settings.correction.badge.custom")}
-                      </span>
-                    </div>
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </CardContent>
+          </Card>
         </aside>
 
-        <section className="rounded-lg border border-card-control-border bg-card/70 p-4">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="text-base font-semibold text-foreground">
-                {activePreset.name}
-              </h3>
-              <p className="text-sm text-muted-foreground">
-                {t("settings.correction.configureHint")}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleDuplicatePreset}
-                className="h-9 rounded-md border border-card-control-border px-3 text-xs font-semibold text-card-foreground transition-colors hover:border-ring hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
-              >
-                {t("settings.correction.duplicate")}
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                onClick={handleResetBuiltIn}
-                disabled={!activePreset.isBuiltIn}
-                className="h-9 rounded-md border border-card-control-border px-3 text-xs font-semibold transition-colors hover:border-ring disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
-              >
-                {t("settings.correction.resetBuiltIn")}
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                onClick={handleDeletePreset}
-                disabled={activePreset.isBuiltIn}
-                className="h-9 rounded-md border border-destructive/50 px-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive motion-reduce:transition-none"
-              >
-                {t("common.delete")}
-              </Button>
-            </div>
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="flex flex-col gap-2">
-              <label
-                htmlFor="preset-name"
-                className="text-sm text-card-foreground"
-              >
-                {t("settings.correction.presetName")}
-              </label>
-              <Input
-                id="preset-name"
-                type="text"
-                value={activePreset.name}
-                onChange={(event) =>
-                  updatePreset(activePreset.id, { name: event.target.value })
-                }
-                className="w-full"
-              />
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <label
-                htmlFor="preset-hotkey"
-                className="text-sm text-card-foreground"
-              >
-                {t("settings.correction.hotkeyLabel")}
-              </label>
-              <Input
-                id="preset-hotkey"
-                type="text"
-                value={activePreset.hotkey}
-                onKeyDown={(event) => {
-                  if (event.key === "Backspace" || event.key === "Delete") {
-                    event.preventDefault();
-                    updatePreset(activePreset.id, { hotkey: "" });
-                    return;
-                  }
-
-                  updatePreset(activePreset.id, {
-                    hotkey: captureHotkey(event),
-                  });
-                }}
-                placeholder={t("settings.hotkeys.pressShortcut")}
-                readOnly
-                className="w-full"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => updatePreset(activePreset.id, { hotkey: "" })}
-                className="self-start rounded-md border border-card-control-border px-3 py-2 text-xs font-semibold text-card-foreground transition-colors hover:border-ring hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
-              >
-                {t("settings.correction.clearHotkey")}
-              </Button>
-              <p className="text-xs text-muted-foreground">
-                {t("settings.correction.hotkeyHint")}
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-4">
-            <ModelSelect
-              persistSelection={false}
-              selectedModelId={activePreset.model}
-              onChange={(modelId) =>
-                updatePreset(activePreset.id, { model: modelId })
-              }
-            />
-          </div>
-
-          <div className="mt-4 flex flex-col gap-2">
-            <ReasoningEffortSlider
-              value={activePreset.reasoning}
-              inheritFrom={globalReasoningEffort}
-              onChange={(reasoning) =>
-                updatePreset(activePreset.id, { reasoning })
-              }
-            />
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="ghost"
-                className="rounded-md px-2 py-1 text-xs text-primary"
-                onClick={() =>
-                  updatePreset(activePreset.id, {
-                    reasoning: "provider-default",
-                  })
-                }
-              >
-                {t("settings.correction.reasoning.useGlobal")}
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {t("settings.correction.reasoning.hint")}
-            </p>
-          </div>
-
-          <div className="mt-4 grid gap-4 md:grid-cols-2">
-            <div className="flex flex-col gap-2">
-              <label
-                htmlFor={PRESET_OUTPUT_MODE_FIELD_ID}
-                className="text-sm text-card-foreground"
-              >
-                {t("settings.correction.outputMode.label")}
-              </label>
-              <SearchableSelect<PresetOutputModeOption>
-                id={PRESET_OUTPUT_MODE_CONTROL_ID}
-                inputId={PRESET_OUTPUT_MODE_FIELD_ID}
-                className="w-full text-sm"
-                value={selectedOutputModeOption}
-                options={outputModeOptions}
-                noOptionsMessage={t("common.select.noOptions")}
-                onChange={(option) => {
-                  if (option) {
-                    updatePreset(activePreset.id, { outputMode: option.value });
-                  }
-                }}
-              />
-              <p className="text-xs text-muted-foreground">
-                {t("settings.correction.outputMode.hint")}
-              </p>
-            </div>
-
-            {activePreset.requiresInput && (
-              <div className="flex flex-col gap-2">
-                <span aria-hidden="true" className="hidden h-5 md:block" />
-                <Checkbox
-                  name="preset-markdown-output"
-                  checked={activePreset.markdownOutput ?? false}
-                  onChange={(markdownOutput) =>
-                    updatePreset(activePreset.id, { markdownOutput })
-                  }
-                  label={t("settings.correction.markdownOutput.label")}
-                  className="text-card-foreground md:h-10"
-                />
-                <p className="text-xs text-muted-foreground">
-                  {t("settings.correction.markdownOutput.hint")}
+        <Card size="sm" className="@container/editor min-w-0 overflow-visible">
+          <CardHeader>
+            <CardTitle>
+              <h3 className="wrap-anywhere">{activePreset.name}</h3>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="mb-md flex flex-wrap items-center justify-between gap-sm">
+              <div>
+                <p className="text-body-sm text-muted-foreground">
+                  {t("settings.correction.configureHint")}
                 </p>
               </div>
-            )}
-          </div>
 
-          {/*
+              <div className="flex flex-wrap gap-xs">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleDuplicatePreset}
+                  size="sm"
+                >
+                  {t("settings.correction.duplicate")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  onClick={handleResetBuiltIn}
+                  disabled={!activePreset.isBuiltIn}
+                  size="sm"
+                >
+                  {t("settings.correction.resetBuiltIn")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  onClick={handleDeletePreset}
+                  disabled={activePreset.isBuiltIn}
+                  size="sm"
+                >
+                  {t("common.delete")}
+                </Button>
+              </div>
+            </div>
+
+            <div className="grid gap-md @md/editor:grid-cols-2">
+              <div className="flex flex-col gap-xs">
+                <label
+                  htmlFor="preset-name"
+                  className="text-body-sm text-foreground"
+                >
+                  {t("settings.correction.presetName")}
+                </label>
+                <Input
+                  id="preset-name"
+                  type="text"
+                  value={activePreset.name}
+                  onChange={(event) =>
+                    updatePreset(activePreset.id, { name: event.target.value })
+                  }
+                  className="w-full"
+                />
+              </div>
+
+              <div className="flex flex-col gap-xs">
+                <label
+                  htmlFor="preset-hotkey"
+                  className="text-body-sm text-foreground"
+                >
+                  {t("settings.correction.hotkeyLabel")}
+                </label>
+                <Input
+                  id="preset-hotkey"
+                  type="text"
+                  value={activePreset.hotkey}
+                  onKeyDown={(event) => {
+                    if (event.key === "Backspace" || event.key === "Delete") {
+                      event.preventDefault();
+                      updatePreset(activePreset.id, { hotkey: "" });
+                      return;
+                    }
+
+                    updatePreset(activePreset.id, {
+                      hotkey: captureHotkey(event),
+                    });
+                  }}
+                  placeholder={t("settings.hotkeys.pressShortcut")}
+                  readOnly
+                  className="w-full"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => updatePreset(activePreset.id, { hotkey: "" })}
+                  size="sm"
+                  className="self-start"
+                >
+                  {t("settings.correction.clearHotkey")}
+                </Button>
+                <p className="text-caption text-muted-foreground">
+                  {t("settings.correction.hotkeyHint")}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-md">
+              <ModelSelect
+                persistSelection={false}
+                selectedModelId={activePreset.model}
+                onChange={(modelId) =>
+                  updatePreset(activePreset.id, { model: modelId })
+                }
+              />
+            </div>
+
+            <div className="mt-md flex flex-col gap-xs">
+              <ReasoningEffortSlider
+                value={activePreset.reasoning}
+                inheritFrom={globalReasoningEffort}
+                onChange={(reasoning) =>
+                  updatePreset(activePreset.id, { reasoning })
+                }
+              />
+              <div className="flex flex-wrap items-center gap-xs">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="text-muted-foreground"
+                  onClick={() =>
+                    updatePreset(activePreset.id, {
+                      reasoning: "provider-default",
+                    })
+                  }
+                >
+                  {t("settings.correction.reasoning.useGlobal")}
+                </Button>
+              </div>
+              <p className="text-caption text-muted-foreground">
+                {t("settings.correction.reasoning.hint")}
+              </p>
+            </div>
+
+            <div className="mt-md grid gap-md @md/editor:grid-cols-2">
+              <div className="flex flex-col gap-xs">
+                <label
+                  htmlFor={PRESET_OUTPUT_MODE_FIELD_ID}
+                  className="text-body-sm text-foreground"
+                >
+                  {t("settings.correction.outputMode.label")}
+                </label>
+                <SearchableSelect<PresetOutputModeOption>
+                  id={PRESET_OUTPUT_MODE_CONTROL_ID}
+                  inputId={PRESET_OUTPUT_MODE_FIELD_ID}
+                  className="w-full text-body-sm"
+                  value={selectedOutputModeOption}
+                  options={outputModeOptions}
+                  noOptionsMessage={t("common.select.noOptions")}
+                  onChange={(option) => {
+                    if (option) {
+                      updatePreset(activePreset.id, {
+                        outputMode: option.value,
+                      });
+                    }
+                  }}
+                />
+                <p className="text-caption text-muted-foreground">
+                  {t("settings.correction.outputMode.hint")}
+                </p>
+              </div>
+
+              {activePreset.requiresInput && (
+                <div className="flex flex-col gap-xs">
+                  <span
+                    aria-hidden="true"
+                    className="hidden h-5 @md/editor:block"
+                  />
+                  <Checkbox
+                    name="preset-markdown-output"
+                    checked={activePreset.markdownOutput ?? false}
+                    onChange={(markdownOutput) =>
+                      updatePreset(activePreset.id, { markdownOutput })
+                    }
+                    label={t("settings.correction.markdownOutput.label")}
+                    className="text-foreground @md/editor:h-control"
+                  />
+                  <p className="text-caption text-muted-foreground">
+                    {t("settings.correction.markdownOutput.hint")}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/*
             Preset-scoped options, rendered from what the preset DECLARES in
             `presetOptions.ts` — never from its id. A preset that declares
             nothing renders nothing here, and a future preset that declares an
             option gets its control with no change to this file.
           */}
-          {activePresetOptions.length > 0 && (
-            <div className="mt-4 grid gap-4 md:grid-cols-2">
-              {activePresetOptions.map((option) => {
-                const fieldId = `preset-option-${option.key}`;
-                const controlId = `preset-option-${option.key}-control`;
-                const choiceOptions: PresetOptionChoice[] = option.choices.map(
-                  (choice) => ({
-                    value: choice.value,
-                    label: t(choice.labelKey),
-                  }),
-                );
-                const resolvedValue = resolvePresetOptionValue(
-                  activePreset,
-                  option.key,
-                );
-                const selectedChoiceOption =
-                  choiceOptions.find(
-                    (choiceOption) => choiceOption.value === resolvedValue,
-                  ) ?? null;
+            {activePresetOptions.length > 0 && (
+              <div className="mt-md grid gap-md @md/editor:grid-cols-2">
+                {activePresetOptions.map((option) => {
+                  const fieldId = `preset-option-${option.key}`;
+                  const controlId = `preset-option-${option.key}-control`;
+                  const choiceOptions: PresetOptionChoice[] =
+                    option.choices.map((choice) => ({
+                      value: choice.value,
+                      label: t(choice.labelKey),
+                    }));
+                  const resolvedValue = resolvePresetOptionValue(
+                    activePreset,
+                    option.key,
+                  );
+                  const selectedChoiceOption =
+                    choiceOptions.find(
+                      (choiceOption) => choiceOption.value === resolvedValue,
+                    ) ?? null;
 
-                return (
-                  <div key={option.key} className="flex flex-col gap-2">
-                    <label
-                      htmlFor={fieldId}
-                      className="text-sm text-card-foreground"
-                    >
-                      {t(option.labelKey)}
-                    </label>
-                    <SearchableSelect<PresetOptionChoice>
-                      id={controlId}
-                      inputId={fieldId}
-                      className="w-full text-sm"
-                      value={selectedChoiceOption}
-                      options={choiceOptions}
-                      noOptionsMessage={t("common.select.noOptions")}
-                      onChange={(choiceOption) => {
-                        if (choiceOption) {
-                          updatePresetOption(
-                            activePreset.id,
-                            option.key,
-                            choiceOption.value,
-                          );
-                        }
-                      }}
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      {t(option.hintKey)}
-                    </p>
-                  </div>
-                );
-              })}
+                  return (
+                    <div key={option.key} className="flex flex-col gap-xs">
+                      <label
+                        htmlFor={fieldId}
+                        className="text-body-sm text-foreground"
+                      >
+                        {t(option.labelKey)}
+                      </label>
+                      <SearchableSelect<PresetOptionChoice>
+                        id={controlId}
+                        inputId={fieldId}
+                        className="w-full text-body-sm"
+                        value={selectedChoiceOption}
+                        options={choiceOptions}
+                        noOptionsMessage={t("common.select.noOptions")}
+                        onChange={(choiceOption) => {
+                          if (choiceOption) {
+                            updatePresetOption(
+                              activePreset.id,
+                              option.key,
+                              choiceOption.value,
+                            );
+                          }
+                        }}
+                      />
+                      <p className="text-caption text-muted-foreground">
+                        {t(option.hintKey)}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="mt-md flex flex-col gap-xs">
+              <label
+                htmlFor="system-prompt"
+                className="text-body-sm text-foreground"
+              >
+                {t("settings.correction.systemPrompt")}
+              </label>
+              <Textarea
+                id="system-prompt"
+                value={activePreset.systemPrompt}
+                onChange={(event) =>
+                  updatePreset(activePreset.id, {
+                    systemPrompt: event.target.value,
+                  })
+                }
+                rows={16}
+                className="min-h-72 w-full"
+              />
             </div>
-          )}
-
-          <div className="mt-4 flex flex-col gap-2">
-            <label
-              htmlFor="system-prompt"
-              className="text-sm text-card-foreground"
-            >
-              {t("settings.correction.systemPrompt")}
-            </label>
-            <Textarea
-              id="system-prompt"
-              value={activePreset.systemPrompt}
-              onChange={(event) =>
-                updatePreset(activePreset.id, {
-                  systemPrompt: event.target.value,
-                })
-              }
-              rows={16}
-              className="min-h-72 w-full"
-            />
-          </div>
-        </section>
+          </CardContent>
+        </Card>
       </div>
 
-      <div className="flex items-center justify-end gap-3">
-        <Button
-          type="submit"
-          className="h-10 rounded-md px-4 py-0 text-sm font-semibold"
-        >
-          {t("settings.correction.savePresets")}
-        </Button>
+      <div className="flex items-center justify-end gap-sm">
+        <Button type="submit">{t("settings.correction.savePresets")}</Button>
       </div>
 
       {status && (
         <p
-          className={`text-sm ${statusIsError ? "text-destructive" : "text-success"}`}
+          className={`text-body-sm ${statusIsError ? "text-destructive-foreground" : "text-success-ink"}`}
           role="status"
         >
           {resolveStatus(status, t, tm, tl)}

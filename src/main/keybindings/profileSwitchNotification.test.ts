@@ -21,6 +21,13 @@ const tJa = createTranslator("ja");
 describe("buildProfileSwitchHotkeyNotification", () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it("uses the title alone if the profile name is unavailable", () => {
+    localeStoreMocks.getLocale.mockReturnValue("ja");
+    const payload = buildProfileSwitchHotkeyNotification("   ");
+    expect(payload.title).not.toBe("");
+    expect(payload.body).toBe("");
+  });
+
   it("builds the English payload with the profile name interpolated", () => {
     localeStoreMocks.getLocale.mockReturnValue("en");
 

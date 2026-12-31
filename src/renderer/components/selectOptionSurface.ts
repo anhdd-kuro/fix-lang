@@ -23,32 +23,18 @@ export type SelectOptionSurface = {
   color: string;
 };
 
-/**
- * One table, because these used to be maintained apart and only `ModelSelect`
- * had one: react-select's `optionCSS` hardcodes `colors.primary25` (#DEEBFF)
- * for the focused row and merely inherits the text colour, so every select on
- * the default `Option` painted the theme's own foreground on a light blue
- * nothing in the theme chose.
- *
- * **Each background carries its own foreground token, never the ambient one.**
- * The 149 generated themes define those in pairs, and mixing them is its own
- * bug: `foreground` over `secondary` drops below 3:1 in 36 themes and is
- * *identical* in `tc-night-owl-light` (both `#403f53`), while `foreground` over
- * `primary` fails in 123. The paired tokens below clear 4.5:1 in all 149.
- */
+// Keep the current selection visible as keyboard or pointer focus moves.
 const OPTION_SURFACES = {
-  selected: {
-    className: "bg-primary text-primary-foreground",
-    backgroundColor: "var(--primary)",
-    color: "var(--primary-foreground)",
-  },
   focused: {
-    className: "bg-secondary text-secondary-foreground",
-    backgroundColor: "var(--secondary)",
-    color: "var(--secondary-foreground)",
+    className: "bg-muted text-foreground",
+    backgroundColor: "var(--muted)",
+    color: "var(--foreground)",
   },
-  // Transparent so the menu's own `popover` background shows through, which is
-  // what makes `popover-foreground` the correct text token for a resting row.
+  selected: {
+    className: "bg-accent text-accent-foreground",
+    backgroundColor: "var(--accent)",
+    color: "var(--accent-foreground)",
+  },
   resting: {
     className: "bg-transparent text-popover-foreground",
     backgroundColor: "transparent",
@@ -66,19 +52,6 @@ export const selectOptionSurface = ({
       ? OPTION_SURFACES.focused
       : OPTION_SURFACES.resting;
 
-/**
- * The disabled row, in both representations. Its background is flat rather than
- * the selected/focused one: a stored value can point AT a disabled option (an
- * unavailable model), and painting that row `primary` while muting its text
- * puts `muted-foreground` on a saturated fill and also claims a row is pickable
- * when it is not.
- *
- * The muted text is deliberate and stays: the row is an inactive control, which
- * WCAG 1.4.3 exempts from the 4.5:1 floor, and dimming is the only thing that
- * says "not selectable" on the default `Option` (`ModelSelect`'s own renderer
- * adds italics). `selectContrast.test.ts` records what that costs — 2.02:1 in
- * `slack-ochin` — rather than asserting a floor it is exempt from.
- */
 const DISABLED_OPTION_SURFACE: SelectOptionSurface = {
   className: "bg-transparent text-muted-foreground",
   backgroundColor: "transparent",
@@ -102,7 +75,7 @@ export const selectOptionClassName = (state: SelectOptionState): string =>
  * stay in step.
  */
 export const selectOptionHoverClassName =
-  "hover:bg-secondary hover:text-secondary-foreground";
+  "hover:bg-muted hover:text-foreground";
 
 /** react-select `styles.option`, themed. */
 export const selectOptionStyle = (
@@ -114,10 +87,17 @@ export const selectOptionStyle = (
     : selectOptionSurface(state);
   const pressed = state.isDisabled
     ? DISABLED_OPTION_SURFACE
-    : selectOptionSurface({ ...state, isFocused: true });
+    : OPTION_SURFACES.selected;
 
   return {
     ...base,
+    position: "relative",
+    display: "flex",
+    alignItems: "center",
+    minHeight: "var(--spacing-control)",
+    borderRadius: "var(--radius)",
+    padding:
+      "var(--spacing-xxs) var(--spacing-xl) var(--spacing-xxs) var(--spacing-sm)",
     backgroundColor: surface.backgroundColor,
     color: surface.color,
     cursor: state.isDisabled ? "not-allowed" : "pointer",
@@ -140,9 +120,9 @@ export const withThemeColors = (base: Theme): Theme => ({
   colors: {
     ...base.colors,
     primary: "var(--primary)",
-    primary75: "var(--secondary)",
-    primary50: "var(--secondary)",
-    primary25: "var(--secondary)",
+    primary75: "var(--accent)",
+    primary50: "var(--accent)",
+    primary25: "var(--accent)",
     neutral0: "var(--popover)",
     danger: "var(--destructive)",
   },

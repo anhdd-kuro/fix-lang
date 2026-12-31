@@ -64,6 +64,10 @@ type ElectronApiMock = {
   submitAskInput: ReturnType<typeof vi.fn>;
   cancelAskInput: ReturnType<typeof vi.fn>;
   getTheme: ReturnType<typeof vi.fn>;
+  getAppearanceTypography: ReturnType<typeof vi.fn>;
+  setAppearanceFontSize: ReturnType<typeof vi.fn>;
+  setAppearanceFontFamily: ReturnType<typeof vi.fn>;
+  onAppearanceTypographyChanged: ReturnType<typeof vi.fn>;
   onThemeChanged: ReturnType<typeof vi.fn>;
   setTheme: ReturnType<typeof vi.fn>;
   getLocale: ReturnType<typeof vi.fn>;
@@ -555,6 +559,12 @@ describe("AskInputWindow", () => {
 
       expect(paintedGhost()).toBe(" world");
       expect(acceptHintShown()).toBe(true);
+      expect(container.textContent).toContain(
+        tEn("notifications.window.askInput.dismissHint"),
+      );
+      expect(container.textContent).not.toContain(
+        tEn("notifications.window.askInput.cancelHint"),
+      );
     });
 
     it("Tab accepts the suggestion into the textarea and clears the ghost", async () => {
@@ -1075,7 +1085,7 @@ describe("AskInputWindow", () => {
   /**
    * Chat-style layout: read-only blocks fold independently through
    * `ChatTranscript`'s native `<details>` entries, and the question input
-   * sits in a user bubble at the bottom of the scroll area.
+   * stays accessible below the scrolling area.
    */
   describe("chat-style ask layout", () => {
     const LONG_CONTEXT =
@@ -1103,15 +1113,16 @@ describe("AskInputWindow", () => {
     const block = (id: string): HTMLElement | null =>
       container.querySelector(`[data-chat-section="${id}"]`);
 
-    it("renders the scrollable chat area with a user-styled question bubble", async () => {
+    it("keeps a labeled composer outside the scrollable chat area", async () => {
       await render();
 
       const chat = chatSection() as HTMLElement;
       const bubble = questionBubble() as HTMLElement;
       expect(chat.className).toContain("overflow-y-auto");
-      expect(chat.className).toContain("bg-secondary");
+      expect(chat.contains(bubble)).toBe(false);
       expect(bubble.querySelector("textarea")).toBe(textarea());
-      expect(bubble.querySelector(".bg-primary")).toBeTruthy();
+      expect(bubble.classList.contains("bg-muted")).toBe(true);
+      expect(bubble.querySelector("label")?.control).toBe(textarea());
       expect(bubble.textContent).toContain(
         tEn("notifications.window.askResult.questionLabel"),
       );
@@ -1243,12 +1254,15 @@ describe("AskInputWindow", () => {
       ).toBe("Current time: 2026-08-11T15:00:00+09:00");
     });
 
-    it("floors the chat scroll area so the question bubble keeps room", async () => {
+    it("reserves space for the question while request details can shrink", async () => {
       await render();
       await showPayload({ context: LONG_CONTEXT });
 
-      expect((chatSection() as HTMLElement).className).toContain("min-h-75");
-      expect(questionBubble()).toBeTruthy();
+      expect(chatSection()?.classList.contains("min-h-0")).toBe(true);
+      expect(questionBubble()?.classList.contains("min-h-28")).toBe(true);
+      expect(
+        container.querySelector("header.window-drag h1")?.textContent,
+      ).toBe(tEn("notifications.window.askInput.title"));
     });
 
     describe("the existing keyboard contract still holds with chat layout", () => {

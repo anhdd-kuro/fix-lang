@@ -24,7 +24,11 @@
  * `invalid onRequestStart method`.
  */
 import { Agent, fetch as undiciFetch } from "undici";
-import type { Dispatcher } from "undici";
+import type {
+  Dispatcher,
+  RequestInit as UndiciRequestInit,
+  Response as UndiciResponse,
+} from "undici";
 
 /** Long enough that back-to-back hotkey presses minutes apart reuse a socket. */
 const KEEP_ALIVE_TIMEOUT_MS = 5 * 60 * 1000;
@@ -45,11 +49,35 @@ const keepAliveAgent: Dispatcher = new Agent({
  * this function opt into the keep-alive agent, so unrelated fetch traffic
  * (Homebrew/GitHub update checks, etc.) is unaffected.
  */
-export const keepAliveFetch: typeof fetch = (input, init) =>
-  // SAFETY: undici's `fetch` is the implementation behind Node's global
-  // `fetch`; its init and Response differ from the DOM typings only by
-  // undici-specific extensions such as `dispatcher`.
-  undiciFetch(input, {
-    ...init,
+export const keepAliveFetch: typeof fetch = async (input, init) => {
+  // Electron's Request has a different brand from the installed undici's.
+  // Pass its fields explicitly so a POST never turns into a URL-only GET.
+  const request = input instanceof Request ? new Request(input, init) : null;
+  const url = input instanceof Request ? input.url : input;
+  const options = request
+    ? {
+        method: request.method,
+        body: request.body,
+        headers: request.headers,
+        signal: request.signal,
+        cache: request.cache,
+        credentials: request.credentials,
+        integrity: request.integrity,
+        keepalive: request.keepalive,
+        mode: request.mode,
+        redirect: request.redirect,
+        referrer: request.referrer,
+        referrerPolicy: request.referrerPolicy,
+        duplex: "half",
+      }
+    : init;
+  // SAFETY: undici accepts Web headers and body streams, but declares them
+  // using Node's stream and iterator types instead of the DOM equivalents.
+  const response = await undiciFetch(url, {
+    ...options,
     dispatcher: keepAliveAgent,
-  } as Parameters<typeof undiciFetch>[1]) as ReturnType<typeof fetch>;
+  } as UndiciRequestInit);
+  // SAFETY: undici returns a Fetch response. Its Headers iterator declaration
+  // omits Symbol.dispose. Keep the original stream, URL and redirect metadata.
+  return response as UndiciResponse & Response;
+};

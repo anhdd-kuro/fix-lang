@@ -11,9 +11,7 @@
  * is installed) and asserts the actual DOM `title` attributes are
  * locale-formatted, differ between en/ja, and never contain a raw ISO day key.
  *
- * `PresetWeightChart` is stubbed out — it renders Chart.js canvases (jsdom has
- * no canvas 2D context) and is not part of this bug; only the token-activity
- * calendar wiring below it is under test here.
+ * Keep the chart data preparation live and stub only the canvas boundary.
  */
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -25,8 +23,9 @@ import { I18nProvider } from "../i18n/I18nProvider";
 import type { HistoryEntry } from "~/features/history/store/historyStore";
 import type { Locale } from "~/features/i18n/shared/registry";
 
-vi.mock("./PresetWeightChart", () => ({
-  PresetWeightChart: () => null,
+vi.mock("react-chartjs-2", () => ({
+  Bar: () => null,
+  Doughnut: () => null,
 }));
 
 class StubResizeObserver {

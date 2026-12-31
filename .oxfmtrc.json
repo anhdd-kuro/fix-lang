@@ -21,6 +21,10 @@
     "src/themes/json/**",
     "src/themes/fixtures/**",
     "src/renderer/themes/generated/**",
+    "src/renderer/themes/presets.css",
+    "src/renderer/styles/tokens.css",
+    "src/renderer/styles/utilities.css",
+    "src/renderer/styles/globals.css",
     "**/*.generated.ts",
     "src/main/webViewWindows/overlay.html",
     "tools/oxlint/anti-slop/**"

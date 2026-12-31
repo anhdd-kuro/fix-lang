@@ -95,7 +95,7 @@ describe("checkShortcut", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("reports failure via a LocalizedError keyed to the catalog, not a plain Error", () => {
-    const result = checkShortcut(false);
+    const result = checkShortcut(false, "Control+Shift+A");
 
     expect(result).toBe(false);
     expect(showErrorNotificationMock).toHaveBeenCalledOnce();
@@ -103,13 +103,16 @@ describe("checkShortcut", () => {
       unknown,
     ];
     expect(reportedError).toBeInstanceOf(LocalizedError);
+    expect(reportedError).toMatchObject({
+      messageParams: { shortcut: "Control+Shift+A" },
+    });
     expect((reportedError as LocalizedError).messageKey).toBe(
       "notifications.error.hotkeyRegistrationFailed.body",
     );
   });
 
   it("does not report an error on success", () => {
-    const result = checkShortcut(true);
+    const result = checkShortcut(true, "Control+Shift+A");
 
     expect(result).toBe(true);
     expect(showErrorNotificationMock).not.toHaveBeenCalled();

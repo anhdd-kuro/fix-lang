@@ -178,18 +178,18 @@ describe("MultiSelect", () => {
 
     const classes = [
       "border",
-      "border-control-border",
-      "bg-secondary",
+      "border-input",
+      "bg-background",
       "text-foreground",
       "flex",
       "w-full",
       "items-center",
       "justify-between",
-      "gap-2",
-      "rounded",
-      "p-2",
-      "text-sm",
-      "hover:border-ring",
+      "gap-xs",
+      "rounded-md",
+      "px-sm",
+      "text-body-sm",
+      "contrast-more:border-control-edge",
     ];
     for (const className of classes) {
       expect(trigger().classList).toContain(className);

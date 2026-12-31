@@ -1247,7 +1247,7 @@ export const registerCorrectionShortcut = (mainWindow: BrowserWindow) => {
       }),
     );
 
-    checkShortcut(registered);
+    checkShortcut(registered, shortcut);
   });
 
   // Same pass, same dedup set, same reserved skip (E1) — a combo on a chord
@@ -1343,6 +1343,6 @@ export const registerCorrectionShortcut = (mainWindow: BrowserWindow) => {
       }),
     );
 
-    checkShortcut(registered);
+    checkShortcut(registered, shortcut);
   });
 };

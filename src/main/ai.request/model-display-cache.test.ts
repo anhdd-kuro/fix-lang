@@ -80,51 +80,11 @@ vi.mock("~/main/llm/providers/ollama/client", () => ({
   createOllamaClient: () => ({ chat: vi.fn() }),
   ollamaClient: { chat: vi.fn() },
 }));
-import type {
-  Model,
-  Profile,
-  SettingsStore,
-} from "~/features/providers/store/apiStore";
+import type { Model } from "~/features/providers/store/apiStore";
 
 // ---------------------------------------------------------------------------
 // Fixtures
 // ---------------------------------------------------------------------------
-
-const buildSettings = (models: Model[]): SettingsStore =>
-  ({
-    apiKey: "",
-    models,
-    selectedModel: "",
-    customSystemPrompt: "",
-    customUserPrompt: "",
-    tone: "",
-    settingsCorrect: { presets: [], selectedPresetId: "" },
-    settingsSummarize: {
-      minLength: 0,
-      maxLength: 0,
-      model: "",
-      targetLanguage: "en",
-    },
-    settingsPromptGen: {
-      minLength: 50,
-      maxLength: 150,
-      batchCount: 5,
-      nsfw: true,
-      context: "",
-      autoCopy: false,
-      model: "",
-    },
-  }) as SettingsStore;
-
-const buildProfile = (models: Model[]): Profile =>
-  ({
-    id: "profile_1",
-    name: "Test Profile",
-    createdAt: "2000-01-01T00:00:00.000Z",
-    updatedAt: "2000-01-01T00:00:00.000Z",
-    provider: "openai",
-    settings: buildSettings(models),
-  }) as Profile;
 
 const cachedOpenAiModel: Model = {
   id: "openai/gpt-4o",
@@ -141,8 +101,9 @@ const cachedOpenAiModel: Model = {
 const loadFresh = async (seed: Model[]) => {
   vi.resetModules();
   const apiStoreModule = await import("~/features/providers/store/apiStore");
-  apiStoreModule.apiStore.set("profiles", [buildProfile(seed)]);
-  apiStoreModule.apiStore.set("currentProfileId", "profile_1");
+  expect(apiStoreModule.updateProfileSetting("models", seed)).toEqual({
+    success: true,
+  });
   const sharedModule = await import("./shared");
   return { ...sharedModule, apiStore: apiStoreModule.apiStore };
 };

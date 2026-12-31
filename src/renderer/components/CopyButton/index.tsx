@@ -1,14 +1,16 @@
+import { Check, Copy, CircleAlert } from "lucide-react";
 import React from "react";
 import { twJoin } from "tailwind-merge";
+import { useI18n } from "../../i18n/useI18n";
 import { Button, type ButtonVariant } from "../Button";
 
 /** Icon footprint for copy/check glyphs. `sm` fits dense panels (About command blocks). */
 type CopyButtonSize = "sm" | "md";
 
 const SIZE_CLASSES = {
-  sm: { hit: "min-w-3.5 min-h-3.5", icon: "size-3.5" },
-  md: { hit: "min-w-6 min-h-6", icon: "size-6" },
-} satisfies Record<CopyButtonSize, { hit: string; icon: string }>;
+  sm: { button: "icon-xs", icon: "size-3" },
+  md: { button: "icon-sm", icon: "size-4" },
+} as const;
 
 const CopyButton: React.FC<{
   value: string;
@@ -29,94 +31,93 @@ const CopyButton: React.FC<{
   size = "md",
   variant = "ghost",
 }) => {
-  const [copied, setCopied] = React.useState(false);
+  const { t } = useI18n();
+  const [state, setState] = React.useState<"idle" | "copied" | "failed">(
+    "idle",
+  );
+  const copied = state === "copied";
+  const failed = state === "failed";
+  const feedback = failed
+    ? t("common.copyFailed")
+    : copied
+      ? t("common.copied")
+      : "";
+  const latestAttempt = React.useRef(0);
+  const timer = React.useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+
+  React.useEffect(
+    () => () => {
+      latestAttempt.current++;
+      clearTimeout(timer.current);
+    },
+    [],
+  );
+
   const handleCopy = async () => {
+    const attempt = ++latestAttempt.current;
     try {
       await navigator.clipboard.writeText(value);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1200);
+      if (attempt !== latestAttempt.current) return;
+      clearTimeout(timer.current);
+      setState("copied");
+      timer.current = setTimeout(() => setState("idle"), 1200);
     } catch {
-      setCopied(false);
+      if (attempt !== latestAttempt.current) return;
+      clearTimeout(timer.current);
+      setState("failed");
     }
   };
 
-  const positionClass = className.includes("absolute") ? "" : "relative";
-  const { hit, icon } = SIZE_CLASSES[size];
+  const { button, icon } = SIZE_CLASSES[size];
 
   return (
-    <Button
-      type="button"
-      variant={variant}
-      onClick={handleCopy}
-      aria-label={label}
-      title={label}
-      className={`${className} cursor-pointer ${positionClass} ${hit} ${
-        showLabel ? "inline-flex items-center gap-2" : ""
-      }`}
-    >
-      {showLabel && <span className="whitespace-nowrap text-xs">{label}</span>}
-      {hideIcon ? null : (
-        <span className={twJoin("relative block shrink-0", icon)}>
-          <ClipboardIcon
+    <>
+      <Button
+        type="button"
+        variant={variant}
+        onClick={handleCopy}
+        aria-label={label}
+        title={feedback || label}
+        size={showLabel ? "sm" : button}
+        className={className}
+      >
+        {showLabel && <span className="whitespace-nowrap">{label}</span>}
+        {failed ? (
+          <CircleAlert
+            aria-hidden="true"
+            className="size-4 shrink-0 text-destructive-foreground"
+          />
+        ) : hideIcon ? null : (
+          <span
+            aria-hidden="true"
+            data-copy-state={copied ? "copied" : "idle"}
             className={twJoin(
-              "absolute inset-0 size-full transition-all duration-300 ease-in-out",
-              variant === "primary"
-                ? "stroke-current"
-                : "stroke-muted-foreground",
+              "relative inline-flex shrink-0 items-center justify-center",
+              icon,
             )}
-            style={{
-              strokeDasharray: 50,
-              strokeDashoffset: copied ? -50 : 0,
-            }}
-          />
-          <CheckIcon
-            className="absolute inset-0 size-full stroke-success transition-all duration-300 ease-in-out"
-            style={{
-              strokeDasharray: 50,
-              strokeDashoffset: copied ? 0 : -50,
-            }}
-          />
-        </span>
-      )}
-    </Button>
+          >
+            <Copy
+              className={twJoin(
+                "absolute inset-0 size-full transition-[opacity,scale] duration-150 ease-out motion-reduce:transition-none",
+                copied ? "scale-50 opacity-0" : "scale-100 opacity-100",
+              )}
+            />
+            <Check
+              className={twJoin(
+                "absolute inset-0 size-full transition-[opacity,scale] duration-150 ease-out motion-reduce:transition-none",
+                copied ? "scale-100 opacity-100" : "scale-50 opacity-0",
+              )}
+            />
+          </span>
+        )}
+      </Button>
+      <span role="status" className="sr-only">
+        {feedback}
+      </span>
+    </>
   );
 };
 
 export default CopyButton;
-
-const ClipboardIcon = (props: React.SVGProps<SVGSVGElement>) => {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      {...props}
-    >
-      <path d="M5.75 4.75H10.25V1.75H5.75V4.75Z" />
-      <path d="M3.25 2.88379C2.9511 3.05669 2.75 3.37987 2.75 3.75001V13.25C2.75 13.8023 3.19772 14.25 3.75 14.25H12.25C12.8023 14.25 13.25 13.8023 13.25 13.25V3.75001C13.25 3.37987 13.0489 3.05669 12.75 2.88379" />
-    </svg>
-  );
-};
-
-const CheckIcon = (props: React.SVGProps<SVGSVGElement>) => {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      {...props}
-    >
-      <path d="M13.25 4.75L6 12L2.75 8.75" />
-    </svg>
-  );
-};

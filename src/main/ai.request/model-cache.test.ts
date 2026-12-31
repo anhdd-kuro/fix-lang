@@ -82,57 +82,20 @@ vi.mock("~/main/llm/providers/ollama/client", () => ({
   ollamaClient: { chat: vi.fn() },
 }));
 // Imports (after mocks) — the real implementation under test.
-import { apiStore, getProfiles } from "~/features/providers/store/apiStore";
-import { fetchAvailableModels, fetchModelsForProviders } from "./shared";
-import type {
-  Model,
-  Profile,
-  SettingsStore,
+import {
+  apiStore,
+  getProfiles,
+  updateProfileSetting,
+  type Model,
 } from "~/features/providers/store/apiStore";
+import { fetchAvailableModels, fetchModelsForProviders } from "./shared";
 
 // ---------------------------------------------------------------------------
 // Fixtures
 // ---------------------------------------------------------------------------
 
-const buildSettings = (models: Model[]): SettingsStore =>
-  ({
-    apiKey: "",
-    models,
-    selectedModel: "",
-    customSystemPrompt: "",
-    customUserPrompt: "",
-    tone: "",
-    settingsCorrect: { presets: [], selectedPresetId: "" },
-    settingsSummarize: {
-      minLength: 0,
-      maxLength: 0,
-      model: "",
-      targetLanguage: "en",
-    },
-    settingsPromptGen: {
-      minLength: 50,
-      maxLength: 150,
-      batchCount: 5,
-      nsfw: true,
-      context: "",
-      autoCopy: false,
-      model: "",
-    },
-  }) as SettingsStore;
-
-const buildProfile = (models: Model[]): Profile =>
-  ({
-    id: "profile_1",
-    name: "Test Profile",
-    createdAt: "2000-01-01T00:00:00.000Z",
-    updatedAt: "2000-01-01T00:00:00.000Z",
-    provider: "openai",
-    settings: buildSettings(models),
-  }) as Profile;
-
 const seedProfile = (models: Model[]): void => {
-  apiStore.set("profiles", [buildProfile(models)]);
-  apiStore.set("currentProfileId", "profile_1");
+  expect(updateProfileSetting("models", models)).toEqual({ success: true });
 };
 
 const currentModels = (): Model[] => getProfiles()[0]?.settings.models ?? [];

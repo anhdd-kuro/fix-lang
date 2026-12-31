@@ -1,16 +1,16 @@
 /**
  * @file heatmapIntensity.ts
- * @description Heatmap cell classes shaded from the theme primary (button) color.
+ * @description Heatmap cell classes shaded from the theme second chart color.
  */
 import { twJoin } from "tailwind-merge";
 
 /** GitHub-style levels 0 (empty) through 4 (max intensity). */
 const LEVEL_CLASSES = [
-  "bg-secondary/50 ring-1 ring-inset ring-border/60",
-  "bg-primary/20 ring-1 ring-inset ring-primary/30",
-  "bg-primary/40 ring-1 ring-inset ring-primary/40",
-  "bg-primary/65 ring-1 ring-inset ring-primary/50",
-  "bg-primary ring-1 ring-inset ring-primary/60",
+  "bg-muted ring-1 ring-inset ring-border/60",
+  "bg-chart-2/20 ring-1 ring-inset ring-chart-2/30",
+  "bg-chart-2/40 ring-1 ring-inset ring-chart-2/40",
+  "bg-chart-2/65 ring-1 ring-inset ring-chart-2/50",
+  "bg-chart-2 ring-1 ring-inset ring-chart-2/60",
 ] as const;
 
 /**
@@ -22,7 +22,7 @@ export const heatmapLevelClass = (level: number): string => {
 };
 
 /**
- * Maps an activity ratio (0–1) to primary-shaded heatmap classes.
+ * Maps an activity ratio (0–1) to chart-shaded heatmap classes.
  */
 export const heatmapRatioClass = (count: number, max: number): string => {
   if (count === 0 || max === 0) {

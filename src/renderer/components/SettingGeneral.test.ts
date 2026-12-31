@@ -94,7 +94,7 @@ const connectButtonNear = (
   fieldId: string,
 ): HTMLButtonElement => {
   const field = root.querySelector(fieldId);
-  const card = field?.closest("div.rounded.border");
+  const card = field?.closest('[data-slot="provider-card"]');
   if (!card) {
     throw new Error(`Expected a provider card containing ${fieldId}`);
   }
@@ -279,29 +279,32 @@ const expectedModelManagerContracts = [
     className: '"text-muted-foreground hover:text-foreground"',
   }),
   buttonContract("BTN-013", {
-    variant: '{activeTab === "installed" ? "primary" : "ghost"}',
+    variant: '"ghost"',
     handlers: { onClick: '{() => setActiveTab("installed")}' },
+    aria: { "aria-pressed": '{activeTab === "installed"}' },
     className:
-      '{`px-4 py-2 ${ activeTab === "installed" ? "border-b-2 border-primary" : "text-muted-foreground hover:text-foreground" }`}',
+      '{ activeTab === "installed" ? "bg-accent text-foreground" : "text-muted-foreground" }',
   }),
   buttonContract("BTN-014", {
-    variant: '{activeTab === "recommended" ? "primary" : "ghost"}',
+    variant: '"ghost"',
     handlers: { onClick: '{() => setActiveTab("recommended")}' },
+    aria: { "aria-pressed": '{activeTab === "recommended"}' },
     className:
-      '{`px-4 py-2 ${ activeTab === "recommended" ? "border-b-2 border-primary" : "text-muted-foreground hover:text-foreground" }`}',
+      '{ activeTab === "recommended" ? "bg-accent text-foreground" : "text-muted-foreground" }',
   }),
   buttonContract("BTN-015", {
     variant: '"ghost"',
     handlers: { onClick: "{refreshModels}" },
     disabled: "{isRefreshing}",
+    aria: { "aria-label": '{t("models.manager.refresh")}' },
     title: '{t("models.manager.refresh")}',
     className:
-      '{`text-card-foreground hover:text-foreground ${ isRefreshing ? "animate-spin" : "" }`}',
+      '{`text-foreground hover:text-foreground ${ isRefreshing ? "animate-spin" : "" }`}',
   }),
   buttonContract("BTN-016", {
     variant: '"ghost"',
     handlers: { onClick: '{() => setActiveTab("recommended")}' },
-    className: '"mt-2 text-primary hover:underline"',
+    className: '"mt-xs text-primary hover:underline"',
   }),
   buttonContract("BTN-017", {
     variant: '"destructive"',
@@ -309,87 +312,81 @@ const expectedModelManagerContracts = [
       onClick:
         "{() => setDeleteConfirmation({ isOpen: true, modelName: model.local?.path, }) }",
     },
-    title: '{t("models.manager.deleteTitle")}',
+    aria: {
+      "aria-label": '{t("models.manager.deleteTitle", { name: model.name, })}',
+    },
+    title: '{t("models.manager.deleteTitle", { name: model.name, })}',
   }),
   buttonContract("BTN-018", {
     variant: '{ model.status === "error" ? "destructive" : "primary" }',
     handlers: { onClick: "{() => installModel(model.name)}" },
     disabled: '{model.status === "installing"}',
-    className:
-      '{`px-3 py-1 rounded text-sm ${ model.status === "success" ? "bg-success text-success-foreground cursor-default [&:where(:enabled:hover)]:bg-success [&:where(:enabled:active)]:bg-success" : model.status === "installing" ? "bg-primary text-primary-foreground animate-pulse cursor-wait" : model.status === "error" ? "bg-destructive text-destructive-foreground" : "bg-primary text-primary-foreground hover:bg-primary" }`}',
+    className: '{ model.status === "installing" ? "cursor-wait" : undefined }',
   }),
   buttonContract("BTN-019", {
     variant: '"secondary"',
     handlers: {
       onClick: "{() => setDeleteConfirmation({ isOpen: false })}",
     },
-    className: '"px-4 py-2 rounded"',
   }),
   buttonContract("BTN-020", {
     variant: '"destructive"',
     handlers: {
       onClick: '{() => deleteModel(deleteConfirmation.modelName || "") }',
     },
-    className: '"px-4 py-2 rounded"',
   }),
 ] satisfies ButtonContract[];
 
 const expectedProfileManagerContracts = [
   buttonContract("BTN-029", {
-    handlers: { onClick: "{() => setIsCreateDialogOpen(true)}" },
+    handlers: {
+      onClick: "{() => { setError(null); setIsCreateDialogOpen(true); }}",
+    },
     disabled: "{isLoading}",
-    className: '"px-3 py-1.5 text-sm font-medium rounded"',
   }),
   buttonContract("BTN-030", {
     variant: '"secondary"',
-    handlers: { onClick: "{() => setIsImportDialogOpen(true)}" },
+    handlers: {
+      onClick: "{() => { setError(null); setIsImportDialogOpen(true); }}",
+    },
     disabled: "{isLoading}",
-    className: '"px-3 py-1.5 text-sm font-medium rounded"',
   }),
   buttonContract("BTN-031", {
+    variant: '"outline"',
     handlers: { onClick: "{() => handleApplyProfile(profile.id)}" },
-    className: '"px-2.5 py-1 text-xs font-medium rounded"',
   }),
   buttonContract("BTN-032", {
-    variant: '"secondary"',
+    variant: '"outline"',
     handlers: { onClick: "{() => handleExportProfile(profile.id)}" },
-    className: '"px-2.5 py-1 text-xs font-medium rounded"',
   }),
   buttonContract("BTN-033", {
     variant: '"destructive"',
-    handlers: { onClick: "{() => handleDeleteProfile(profile.id)}" },
-    className: '"px-2.5 py-1 text-xs font-medium rounded"',
+    handlers: { onClick: "{() => handleDeleteProfile(profile)}" },
   }),
   buttonContract("BTN-034", {
     variant: '"secondary"',
-    handlers: { onClick: "{() => setIsCreateDialogOpen(false)}" },
-    className: '"px-4 py-2 font-medium rounded"',
+    handlers: { onClick: "{closeDialogs}" },
   }),
   buttonContract("BTN-035", {
     handlers: { onClick: "{handleCreateProfile}" },
     disabled: "{!newProfileName.trim()}",
-    className: '"px-4 py-2 font-medium rounded"',
   }),
   buttonContract("BTN-036", {
     variant: '"secondary"',
-    handlers: { onClick: "{() => setIsExportDialogOpen(false)}" },
-    className: '"px-4 py-2 font-medium rounded"',
+    handlers: { onClick: "{closeDialogs}" },
   }),
   buttonContract("BTN-037", {
     handlers: {
       onClick: "{() => handleCopyToClipboard(exportProfileJson)}",
     },
-    className: '"px-4 py-2 font-medium rounded"',
   }),
   buttonContract("BTN-038", {
     variant: '"secondary"',
-    handlers: { onClick: "{() => setIsImportDialogOpen(false)}" },
-    className: '"px-4 py-2 font-medium rounded"',
+    handlers: { onClick: "{closeDialogs}" },
   }),
   buttonContract("BTN-039", {
     handlers: { onClick: "{handleImportProfile}" },
     disabled: "{!importProfileJson.trim()}",
-    className: '"px-4 py-2 font-medium rounded"',
   }),
 ] satisfies ButtonContract[];
 
@@ -414,12 +411,10 @@ const expectedPromptGenContracts = [
   }),
   buttonContract("BTN-058", {
     type: '"submit"',
-    className: '"px-3 py-2 rounded"',
   }),
   buttonContract("BTN-059", {
     variant: '"secondary"',
     handlers: { onClick: "{handleReset}" },
-    className: '"px-3 py-2 rounded"',
   }),
 ] satisfies ButtonContract[];
 
@@ -857,6 +852,15 @@ describe("SettingGeneral", () => {
           provider: tEn("models.select.provider.openai"),
         }),
       );
+      expect(panel?.textContent).toContain(
+        tEn("settings.general.providers.disconnect.warning.impact"),
+      );
+      expect(panel?.textContent).toContain(
+        tEn("settings.general.providers.disconnect.warning.savedKeys"),
+      );
+      expect(panel?.textContent).toContain(
+        tEn("settings.general.providers.disconnect.warning.project"),
+      );
       expect(api.disconnectProvider).not.toHaveBeenCalled();
       expect(
         [...container.querySelectorAll("button")].filter(
@@ -1134,7 +1138,7 @@ describe("SettingGeneral", () => {
         }),
       );
       expect(container.textContent).not.toContain(
-        tEn("settings.general.providers.disconnect.warning.key"),
+        tEn("settings.general.providers.disconnect.warning.savedKeys"),
       );
     });
 
@@ -1258,7 +1262,7 @@ describe("SettingGeneral", () => {
     expect(disabledConnect.disabled).toBe(true);
     expect(disabledConnect.className).toContain("disabled:cursor-not-allowed");
     expect(destructiveConfirm.type).toBe("button");
-    expect(destructiveConfirm.className).toContain("bg-destructive");
+    expect(destructiveConfirm.className).toContain("bg-tint-destructive");
   });
 
   it("keeps all 24 card-06 management and PromptGen controls on their classified Button contracts", () => {
@@ -1354,7 +1358,8 @@ describe("Card 06 management and PromptGen Button runtime behavior", () => {
       tEn("models.manager.tabs.recommended"),
     );
     await click(recommended);
-    expect(recommended.className).toContain("bg-primary");
+    expect(recommended.getAttribute("aria-pressed")).toBe("true");
+    expect(recommended.className).toContain("bg-accent");
     expect(container.textContent).toContain("Runtime model");
 
     const install = buttonNamed(
@@ -1370,10 +1375,16 @@ describe("Card 06 management and PromptGen Button runtime behavior", () => {
     });
     await waitForUi();
 
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+      tEn("models.manager.recommendedError"),
+    );
+    expect(container.textContent).not.toContain("offline");
     const retry = buttonNamed(container, tEn("common.retry"));
     expect(retry.disabled).toBe(false);
-    expect(retry.className).toContain("bg-destructive-hover");
-    expect(retry.className).toContain("bg-destructive-active");
+    expect(retry.className).toContain("bg-tint-destructive");
+    expect(retry.className).toContain(
+      "[&:where(:enabled:hover)]:bg-destructive/20",
+    );
     expect(retry.className).not.toMatch(
       /(?:^|\s)(?:enabled:)?(?:hover|active):bg-/,
     );
@@ -1400,6 +1411,10 @@ describe("Card 06 management and PromptGen Button runtime behavior", () => {
     await mount(createElement(ProfileManager), {
       ...localeApi(),
       getProfiles,
+      createProfile: vi.fn().mockResolvedValue({
+        success: false,
+        error: textLabel("Error: hidden details"),
+      }),
       deleteProfile,
       onProfileUpdated: vi.fn().mockReturnValue(vi.fn()),
       getKeyBindings: vi.fn().mockResolvedValue({
@@ -1417,6 +1432,13 @@ describe("Card 06 management and PromptGen Button runtime behavior", () => {
       "New",
     );
     expect(create.disabled).toBe(false);
+    await click(create);
+    expect(
+      container.querySelector('[role="dialog"] [role="alert"]')?.textContent,
+    ).toBe(tEn("profiles.manager.error.createFailed"));
+    expect(container.textContent).not.toContain("hidden details");
+    await click(buttonNamed(container, tEn("common.cancel")));
+    expect(container.querySelector('[role="alert"]')).toBeNull();
 
     const deleteButton = [...container.querySelectorAll("button")].find(
       (button) =>
@@ -1428,9 +1450,23 @@ describe("Card 06 management and PromptGen Button runtime behavior", () => {
     if (!deleteButton)
       throw new Error("Expected the Delete me destructive action");
     await click(deleteButton);
-    expect(confirm).toHaveBeenCalledWith(tEn("profiles.manager.confirmDelete"));
+    expect(confirm).toHaveBeenCalledWith(
+      tEn("profiles.manager.confirmDelete", { name: "Delete me" }),
+    );
     expect(deleteProfile).toHaveBeenCalledWith({ profileId: "delete-me" });
     expect(getProfiles).toHaveBeenCalledTimes(2);
+
+    confirm.mockReturnValue(false);
+    const activeRow =
+      container.querySelector<HTMLElement>('[aria-current="true"]') ?? never();
+    await click(buttonNamed(activeRow, tEn("common.delete")));
+    expect(confirm).toHaveBeenLastCalledWith(
+      tEn("profiles.manager.confirmDeleteActive", {
+        name: "Current",
+        next: "Delete me",
+      }),
+    );
+    expect(deleteProfile).toHaveBeenCalledTimes(1);
   });
 
   it("submits PromptGen settings through its explicit submit Button", async () => {
@@ -1472,7 +1508,10 @@ describe("Card 06 management and PromptGen Button runtime behavior", () => {
     await waitForUi();
 
     expect(setPromptGenSettings).toHaveBeenCalledWith(settings);
-    expect(container.textContent).toContain(tEn("settings.promptGen.saved"));
+    expect(save.textContent).toBe(tEn("common.save"));
+    expect(form.querySelector('[role="status"]')?.textContent).toBe(
+      tEn("settings.promptGen.saved"),
+    );
   });
 });
 

@@ -32,6 +32,7 @@ import {
   isModelForProvider,
   updateProfileSetting,
 } from "~/features/providers/store/apiStore";
+import { msg } from "~/features/i18n/shared/message";
 import { mainT } from "~/main/i18n";
 import { probeOllama } from "~/main/llm/models/discover";
 import { providerCapabilities } from "~/main/llm/providers";
@@ -447,7 +448,11 @@ export const makeAIRequest = async (options: AIRequestOptions) => {
   const modelId = options.model || getDefaultModelId();
   if (!modelId) {
     const error = new Error("You have to select a model first.");
-    notifyRequestError(options, error);
+    notifyRequestError(
+      options,
+      error,
+      msg("notifications.error.chooseModel.body"),
+    );
     throw error;
   }
 
@@ -470,17 +475,16 @@ export const makeAIRequest = async (options: AIRequestOptions) => {
 
   if (!resolution) {
     const parsed = parseModelRef(modelId);
-    const error = new Error(
-      parsed.provider
-        ? mainT("models.error.unresolvable", {
-            model: parsed.modelId,
-            provider: mainT(PROVIDER_NAME_KEYS[parsed.provider]),
-          })
-        : mainT("models.error.unresolvableUnknownProvider", {
-            model: parsed.modelId,
-          }),
-    );
-    notifyRequestError(options, error);
+    const message = parsed.provider
+      ? msg("models.error.unresolvable", {
+          model: parsed.modelId,
+          provider: mainT(PROVIDER_NAME_KEYS[parsed.provider]),
+        })
+      : msg("models.error.unresolvableUnknownProvider", {
+          model: parsed.modelId,
+        });
+    const error = new Error(mainT(message.key, message.params));
+    notifyRequestError(options, error, message);
     throw error;
   }
 

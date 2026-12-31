@@ -5,6 +5,7 @@ import {
   parseActiveApp,
 } from "~/main/accessibility/activeApp";
 import { isKeystrokePermissionDenied } from "~/main/accessibility/keystrokePermission";
+import { mainT } from "~/main/i18n";
 import { logger } from "~/main/logging/logService";
 import { AccessibilityPermissionError } from "~/main/notifications/error";
 import type { ActiveApp } from "~/main/accessibility/activeApp";
@@ -48,13 +49,15 @@ export const promptAccessibilityPermission = async (): Promise<void> => {
 
   const { response } = await dialog.showMessageBox({
     type: "warning",
-    buttons: ["Open Settings", "Cancel"],
+    buttons: [
+      mainT("notifications.accessibility.open"),
+      mainT("common.cancel"),
+    ],
     defaultId: 0,
     cancelId: 1,
-    title: "Accessibility Permission Required",
-    message: "FixLang needs Accessibility permission to simulate keystrokes.",
-    detail:
-      "Please enable accessibility for this app in System Settings > Privacy & Security > Accessibility.",
+    title: mainT("notifications.accessibility.title"),
+    message: mainT("notifications.accessibility.message"),
+    detail: mainT("notifications.accessibility.detail"),
   });
 
   if (response === 0) {

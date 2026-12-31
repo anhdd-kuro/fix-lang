@@ -5,6 +5,14 @@ description: 'Use when editing theme color derivation, semantic tokens, contrast
 
 # FixLang — Theme Color Mapping & Semantic Tokens
 
+## Active renderer
+
+Use `src/renderer/styles/globals.css`, `tokens.css`, and `utilities.css` from internal-agents. Keep its preset CSS in `src/renderer/themes/presets.css` and register backgrounds in `src/features/theme/store/backgrounds.ts`. Run `bun run themes:generate` to rebuild swatches, then `bun run test`. Verify normal, hover, selected, and focus states in Electron in both modes. Saved IDs migrate via `src/features/theme/store/legacyThemes.ts`.
+
+## Legacy terminal palettes
+
+The remaining notes describe legacy fixtures and contrast tests. Changes to the old generated CSS will not affect the app.
+
 Code: `src/themes/` (`compositeColor.ts`, `tmThemeToSemanticTokens.ts`, `adjustSemanticTokenContrast.ts`, `tmThemeTypes.ts`, `normalizeColor.ts`), `src/renderer/themes/generated/` (preset CSS), `scripts/generate-theme-css.ts`.
 
 ## Architecture: Derive Ladder + Composite Alpha

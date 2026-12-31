@@ -70,7 +70,7 @@ export const GhostTextOverlay = ({
     >
       <div
         data-ghost-mirror=""
-        className="whitespace-pre-wrap wrap-break-word p-3 text-sm leading-relaxed"
+        className="scrollbar-gutter-stable overflow-hidden text-body wrap-break-word whitespace-pre-wrap"
         style={{ transform: `translateY(${-scrollTop}px)` }}
       >
         <span className="invisible">{typed}</span>

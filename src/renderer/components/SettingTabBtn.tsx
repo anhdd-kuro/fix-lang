@@ -21,15 +21,15 @@ export const SettingTabBtn = ({
   onClick,
 }: SettingTabBtnProps) => {
   const className = twJoin(
-    `tab transition-all duration-200 rounded-md font-medium text-sm flex items-center justify-center gap-1 py-1 min-w-min`,
+    "h-control justify-start gap-sm px-sm",
     active
-      ? "bg-primary text-primary-foreground shadow-md"
-      : "text-card-foreground hover:bg-secondary hover:text-foreground bg-muted/50",
+      ? "bg-accent font-medium hover:bg-accent"
+      : "font-normal hover:bg-muted",
   );
 
   return (
     <Button
-      variant={active ? "primary" : "ghost"}
+      variant="ghost"
       role="tab"
       aria-selected={active ? "true" : "false"}
       aria-controls={ariaControls}

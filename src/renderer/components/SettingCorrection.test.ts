@@ -31,7 +31,7 @@ describe("SettingCorrection primary actions", () => {
     vi.restoreAllMocks();
   });
 
-  it("uses the shared primary button for adding and saving presets", async () => {
+  it("reserves the shared primary button for saving presets", async () => {
     Object.defineProperty(window, "electronAPI", {
       configurable: true,
       value: {
@@ -80,14 +80,16 @@ describe("SettingCorrection primary actions", () => {
       (button) => button.textContent === tEn("settings.correction.savePresets"),
     );
 
+    expect(add?.dataset.variant).toBe("outline");
+    expect(save?.dataset.variant).toBe("primary");
+    expect(save?.className).toContain("text-primary-foreground");
+    expect(save?.className).toContain(
+      "[&:where(:enabled:hover)]:bg-primary-hover",
+    );
+    expect(save?.className).toContain(
+      "[&:where(:enabled:active)]:bg-primary-pressed",
+    );
     for (const button of [add, save]) {
-      expect(button?.className).toContain("text-primary-foreground");
-      expect(button?.className).toContain(
-        "[&:where(:enabled:hover)]:bg-primary-hover",
-      );
-      expect(button?.className).toContain(
-        "[&:where(:enabled:active)]:bg-primary-active",
-      );
       expect(button?.className).toContain("focus-visible:ring-ring");
     }
     expect(add?.type).toBe("button");
@@ -144,22 +146,17 @@ describe("SettingCorrection primary actions", () => {
     );
 
     expect(selected?.type).toBe("button");
-    expect(selected?.className).toContain("text-primary-foreground");
-    expect(selected?.className).toContain(
-      "[&:where(:enabled:hover)]:bg-primary-hover",
-    );
-    expect(selected?.querySelector(".text-foreground")).toBeNull();
-    expect(selected?.querySelector(".text-muted-foreground")).toBeNull();
+    expect(selected?.getAttribute("aria-pressed")).toBe("true");
+    expect(selected?.dataset.variant).toBe("ghost");
+    expect(selected?.className).toContain("bg-accent");
     expect(reset?.disabled).toBe(false);
-    expect(reset?.className).toContain("bg-destructive");
+    expect(reset?.className).toContain("bg-tint-destructive");
     expect(reset?.className).toContain("text-destructive-foreground");
     expect(reset?.classList.contains("text-card-foreground")).toBe(false);
     expect(reset?.className).toContain(
-      "[&:where(:enabled:hover)]:bg-destructive-hover",
+      "[&:where(:enabled:hover)]:bg-destructive/20",
     );
-    expect(reset?.className).toContain(
-      "[&:where(:enabled:active)]:bg-destructive-active",
-    );
+    expect(reset?.dataset.variant).toBe("destructive");
     expect(reset?.className).not.toMatch(
       /(?:^|\s)(?:enabled:)?(?:hover|active):bg-/,
     );
@@ -170,11 +167,9 @@ describe("SettingCorrection primary actions", () => {
     expect(deleteButton?.className).toContain("text-destructive-foreground");
     expect(deleteButton?.classList.contains("text-destructive")).toBe(false);
     expect(deleteButton?.className).toContain(
-      "[&:where(:enabled:hover)]:bg-destructive-hover",
+      "[&:where(:enabled:hover)]:bg-destructive/20",
     );
-    expect(deleteButton?.className).toContain(
-      "[&:where(:enabled:active)]:bg-destructive-active",
-    );
+    expect(deleteButton?.dataset.variant).toBe("destructive");
     expect(deleteButton?.className).not.toMatch(
       /(?:^|\s)(?:enabled:)?(?:hover|active):bg-/,
     );

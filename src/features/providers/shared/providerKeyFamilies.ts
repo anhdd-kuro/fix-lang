@@ -16,12 +16,8 @@
  */
 import type { ProviderId } from "~/features/providers/shared/providers";
 
-/**
- * The two credential slots a provider can own. Declared here rather than
- * imported from `profileSecretStore` so this module stays Electron-free; the
- * store's `SecretKind` is the same union.
- */
-export type KeySlotKind = "api" | "provisioning";
+/** Bedrock stores its access key ID in `api` and its secret access key in `secret`. */
+export type KeySlotKind = "api" | "provisioning" | "secret";
 
 /**
  * `unrecognized` is a first-class answer, not a failure: a bare `sk-…` is a

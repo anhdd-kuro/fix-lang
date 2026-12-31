@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Button } from "../components/Button";
 import CopyButton from "../components/CopyButton";
+import { PopupHeader } from "../components/PopupHeader";
 import { useAppearanceTypography } from "../hooks/useAppearanceTypography";
 import { useTheme } from "../hooks/useTheme";
 import { I18nProvider } from "../i18n/I18nProvider";
@@ -45,25 +46,23 @@ export const CorrectionResultWindow = () => {
     : t("notifications.window.correctionResult.title");
 
   return (
-    <main className="flex h-screen flex-col gap-3 bg-background p-4 text-foreground">
-      <header>
-        <h1 className="text-base font-semibold">{title}</h1>
-        <p className="text-xs text-muted-foreground">
-          {t("notifications.window.correctionResult.subtitle")}
-        </p>
-      </header>
+    <main className="flex h-screen flex-col bg-background text-foreground">
+      <PopupHeader title={title} />
 
-      <section className="min-h-0 flex-1 overflow-auto rounded-md border border-card-control-border bg-card p-4">
-        <p className="whitespace-pre-wrap wrap-break-word text-sm leading-relaxed">
+      <section className="min-h-0 flex-1 overflow-auto px-md py-xs">
+        <p className="text-body wrap-anywhere whitespace-pre-wrap">
           {payload.text}
         </p>
       </section>
 
-      <footer className="flex justify-end gap-4">
+      <footer className="flex shrink-0 items-center justify-end gap-xs border-t border-border px-md py-sm">
+        <p className="mr-auto text-caption text-muted-foreground">
+          {t("notifications.window.correctionResult.subtitle")}
+        </p>
         <Button
           type="button"
           variant="outline"
-          className="rounded border border-border px-3 py-1.5 text-sm hover:bg-secondary"
+          className="h-8 shrink-0 px-sm"
           onClick={() => window.electronAPI.closeCorrectionResultWindow()}
         >
           {t("common.close")}
@@ -72,7 +71,7 @@ export const CorrectionResultWindow = () => {
           value={payload.text}
           label={t("common.copy")}
           variant="primary"
-          className="rounded px-3 py-1.5 text-sm"
+          className="h-8 shrink-0 px-sm"
           showLabel
           hideIcon
         />

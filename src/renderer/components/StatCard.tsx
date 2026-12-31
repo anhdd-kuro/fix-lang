@@ -1,29 +1,24 @@
-/**
- * @file StatCard.tsx
- * @description Small reusable stat card for the analytics tabs (#57; reused by
- * #58 Models). Presentational only — no data fetching. Keep the props stable
- * for downstream reuse.
- */
+import type { LucideIcon } from "lucide-react";
+import { Card, CardContent } from "./Card";
 
 type StatCardProps = {
   label: string;
   value: string;
-  /** Optional secondary line (e.g. "3 of 5 priced" for the cost card). */
   hint?: string;
+  icon?: LucideIcon;
 };
 
-export const StatCard = ({ label, value, hint }: StatCardProps) => {
-  return (
-    <div className="rounded-lg border border-card-control-border bg-card px-4 py-3">
-      <div className="text-xs uppercase tracking-wide text-muted-foreground">
+export const StatCard = ({ label, value, hint, icon: Icon }: StatCardProps) => (
+  <Card size="sm" className="min-w-0">
+    <CardContent className="stack-xxs">
+      <div className="flex items-center justify-between gap-xs text-body-sm text-muted-foreground">
         {label}
+        {Icon && <Icon className="size-4 shrink-0" aria-hidden="true" />}
       </div>
-      <div className="mt-1 text-xl font-semibold text-foreground tabular-nums">
+      <div className="truncate text-title tabular-nums" title={value}>
         {value}
       </div>
-      {hint && (
-        <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div>
-      )}
-    </div>
-  );
-};
+      {hint && <div className="text-caption text-muted-foreground">{hint}</div>}
+    </CardContent>
+  </Card>
+);

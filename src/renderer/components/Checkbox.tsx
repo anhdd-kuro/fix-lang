@@ -8,7 +8,8 @@
  * Presentational and locale-free — callers pass already-`t()`-resolved text,
  * matching `SearchableSelect.tsx`.
  */
-import { twJoin, twMerge } from "tailwind-merge";
+import { twJoin } from "tailwind-merge";
+import { cn } from "./controls/cn";
 import type { ReactNode } from "react";
 
 export type CheckboxProps = {
@@ -35,14 +36,15 @@ export const Checkbox = ({
   className,
 }: CheckboxProps) => (
   <label
-    className={twMerge(
-      "inline-flex items-center gap-2 text-sm",
+    className={cn(
+      "group/checkbox inline-flex items-center gap-xs text-body-sm",
       disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
       className,
     )}
   >
     <input
       type="checkbox"
+      data-slot="checkbox"
       name={name}
       checked={checked}
       disabled={disabled}
@@ -53,22 +55,27 @@ export const Checkbox = ({
     <span
       aria-hidden="true"
       className={twJoin(
-        "flex size-4 shrink-0 items-center justify-center rounded border transition-colors",
-        "border-control-border bg-input text-primary-foreground",
+        "flex size-4 shrink-0 items-center justify-center rounded-xs border transition-colors motion-reduce:transition-none",
+        "border-control-edge bg-card text-primary-foreground",
         "peer-checked:border-primary peer-checked:bg-primary",
+        !disabled &&
+          (checked
+            ? "group-hover/checkbox:peer-checked:bg-primary-hover"
+            : "group-hover/checkbox:border-ring"),
         "peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background",
       )}
     >
       <svg
-        viewBox="0 0 12 12"
-        className={twJoin("size-3", checked ? "opacity-100" : "opacity-0")}
+        viewBox="0 0 24 24"
+        data-slot="check-tick"
+        className={twJoin("size-full", checked ? "opacity-100" : "opacity-0")}
         fill="none"
         stroke="currentColor"
-        strokeWidth={2}
+        strokeWidth={5 / 3}
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        <path d="M2.5 6.4 4.7 8.6 9.5 3.6" />
+        <path d="M6 12.25L10 16.25L18 8.25" vectorEffect="non-scaling-stroke" />
       </svg>
     </span>
     {label === undefined ? null : <span>{label}</span>}

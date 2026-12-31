@@ -4,7 +4,7 @@
 
 Local macOS menu-bar app: fixes grammar and improves writing on selected text via AI (OpenAI, OpenRouter, Anthropic, AWS Bedrock, Ollama, LM Studio). Electron + React + TypeScript, runs on **bun**.
 
-Current release: **v0.37.1**.
+Current release: **v0.38.0**.
 
 ## Main Features
 
@@ -28,7 +28,7 @@ What the user gets. Implementation traps live under [Known Gotchas](#known-gotch
 - **Providers & profiles**
   - **Multi-provider** — OpenAI, OpenRouter, Anthropic, AWS Bedrock, Ollama, and LM Studio can all be connected; any preset can use any connected model.
   - **Admin keys** — OpenAI Admin / OpenRouter provisioning keys unlock that provider's Usage sub-tab (encrypted, main-process-only).
-  - **Profiles** — named configs cycled with `Control+Shift+P`; a switch reloads hotkeys, settings, and history together.
+  - **Profiles** — named configs cycled with `Control+Shift+P`; a switch reloads hotkeys and settings. History and logs are shared across profiles.
 - **History, usage & diagnostics**
   - **History** — local SQLite history for transforms, Ask, and PromptGen with cost tracking and raw completion snapshots.
   - **Analytics** — Overview and Models dashboards for token stats, presets, and model breakdown (All / 30d / 7d).
@@ -38,7 +38,7 @@ What the user gets. Implementation traps live under [Known Gotchas](#known-gotch
 - **App shell**
   - **Tray popover** — quick access to provider credit/spend, language, output mode, model, reasoning effort, updates, and dashboard.
   - **About** — app updates (Homebrew upgrade) and a user guide built from the user's real config.
-  - **Appearance & language** — 149 terminal-inspired themes; English and Japanese, switchable without restart.
+  - **Appearance & language** — 92 internal-agents themes (41 light, 51 dark), English and Japanese, switchable without restart.
 
 ## Purpose
 
@@ -127,7 +127,7 @@ bun run typecheck       # TS 7 tsc --noEmit (~0.7 s); typecheck:ts6 for the 6.x 
 bun run pack:mac        # dev-identity app → release/mac-arm64/FixLang Dev.app
 bun run pack:mac:prod   # production-identity app (pack:install builds this one)
 bun run check:bundle    # after `bun run build` — no runtime dep may need node_modules
-bun run themes:generate # after theme .ts edits
+bun run themes:generate # after changing backgrounds.ts or presets.css
 bun run i18n:check      # catalog parity/plural/sort audit + JA coverage
 bun run build:promptgen # feature-tag build (also dev:promptgen, pack:mac:promptgen)
 ```
@@ -315,9 +315,9 @@ Project-specific traps under `.claude/skills/fixlang/`:
 - [Usage & analytics](.claude/skills/fixlang/fixlang-usage-analytics/SKILL.md) — OpenAI's MONEY RULE (tokens per model, dollars per line item/project, never per-model dollars or a balance); split Spend card so one failed half cannot blank the other; tray siblings keyed by `profileId` need distinct key prefixes or a duplicate card survives.
 - [i18n](.claude/skills/fixlang/fixlang-i18n/SKILL.md) — JSON values widen to `string` (params not type-checked); tests must be `.test.ts` (no RTL); aggregations return descriptors; memoized callbacks over `t` or formatters must list them in deps; `date-fns` needs explicit `{ locale }`; main process uses `mainT()`, not `useI18n()`.
 - [Prompt bundling](.claude/skills/fixlang/fixlang-prompt-bundling/SKILL.md) — prompts bundle at build time from `src/prompts/`, not `~/.agents/`; rebuild + reinstall to apply.
-- [Profile state](.claude/skills/fixlang/fixlang-profile-state/SKILL.md) — profile switch must atomically reload hotkeys + settings UI + history; connecting a provider does NOT wipe presets.
+- [Profile state](.claude/skills/fixlang/fixlang-profile-state/SKILL.md) — profile switch reloads hotkeys and settings UI. History is shared across profiles. Connecting a provider does NOT wipe presets.
 - [Model refs](.claude/skills/fixlang/fixlang-model-refs/SKILL.md) — composite ref `<providerId>::<rawModelId>` lives in config only; SQLite history and downstream API calls get the raw id only. Leaking the prefix into a `startsWith` check gives a silent wrong answer with no error.
-- [Theme mapping](.claude/skills/fixlang/fixlang-theme-mapping/SKILL.md) — derive-ladder + composite-alpha strategy; run `bun run themes:generate` after theme .ts edits, then `bun run test` to validate all 149 themes.
+- [Theme mapping](.claude/skills/fixlang/fixlang-theme-mapping/SKILL.md) — derive-ladder + composite-alpha strategy; run `bun run themes:generate` after changing backgrounds.ts or presets.css, then `bun run test` to validate all 149 themes.
 - [Package upgrade](.claude/skills/fixlang/fixlang-pkg-upgrade/SKILL.md) — wave-based bun upgrades; `typescript` stays 6.x (TS 7 is the `@typescript/seven` alias); Electron 43+ requires main/preload CommonJS (`.cjs`) or app shows white screen; unset `ELECTRON_RUN_AS_NODE` when launching Electron from Cursor's terminal.
 - [Release + Homebrew](.claude/skills/fixlang/fixlang-release-homebrew/SKILL.md) — release trigger + orphan-tag resume; release Test step needs Node 24 on macos runners (`node:sqlite` builtin); tap cask write uses `jq -je` (not `-er`); `brew style/audit` need a registered tap + `#{version}` URL + `depends_on :macos`; genuine-release-only `brew upgrade` proof.
 - [Settings panel writes](.claude/skills/fixlang/fixlang-settings-writes/SKILL.md) — every `Setting*.tsx` persists the WHOLE settings object, so overlapping writes clobber, a writer-computed rollback target is never trustworthy, and a value the store REJECTED can ride into the next write and become real. Serialize per store; claim the status line at the user's action and never re-claim late. The renderer harness hides all of it — a dispatched click on a controlled checkbox makes zero writes and still reports green.

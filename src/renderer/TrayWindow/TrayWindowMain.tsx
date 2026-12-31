@@ -31,13 +31,10 @@ const TrayGlobalSelectors: React.FC = () => {
   );
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <div className="flex items-center gap-1.5">
-          <label
-            htmlFor="model-select"
-            className="text-xs font-medium text-muted-foreground"
-          >
+    <div className="flex flex-col gap-md rounded-lg bg-card p-sm">
+      <div className="flex flex-col gap-xs">
+        <div className="flex items-center gap-xxs">
+          <label htmlFor="model-input" className="heading-4">
             {t("tray.global.model.label")}
           </label>
           {overrideTooltip}
@@ -74,18 +71,18 @@ export const TrayWindowMain: React.FC = () => {
   const profileId = useActiveProfileId();
 
   return (
-    <div className="bg-background/95 backdrop-blur-sm text-foreground p-3 pb-5 rounded-lg w-full h-full overflow-y-auto">
+    <main className="flex size-full flex-col overflow-hidden rounded-lg border border-border bg-background text-foreground">
       <TrayToolbar />
-      <div className="flex flex-col gap-4 pb-2">
+      <div className="flex min-h-0 flex-1 flex-col gap-sm overflow-y-auto p-sm">
         <TrayProviderSummary key={`providers-${profileId}`} />
-        <div className="flex flex-col gap-2 rounded-lg border border-card-control-border bg-card p-2">
-          <LanguageTabs />
-          <OutputModeTabs />
+        <div className="flex flex-col gap-xs rounded-lg bg-card p-sm">
+          <LanguageTabs size="md" />
+          <OutputModeTabs size="md" />
         </div>
-        <TrayActivityHeatmapLoader />
         <TrayGlobalSelectors key={`selectors-${profileId}`} />
+        <TrayActivityHeatmapLoader />
       </div>
-    </div>
+    </main>
   );
 };
 

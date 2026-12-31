@@ -103,14 +103,14 @@ const expectPrimaryStyles = (button: HTMLButtonElement): void => {
     "[&:where(:enabled:hover)]:bg-primary-hover",
   );
   expect(button.className).toContain(
-    "[&:where(:enabled:active)]:bg-primary-active",
+    "[&:where(:enabled:active)]:bg-primary-pressed",
   );
   expect(button.className).toContain("focus-visible:ring-ring");
 };
 
 const expectOutlineStyles = (button: HTMLButtonElement): void => {
   expect(button.className).toContain("border");
-  expect(button.className).toContain("border-current");
+  expect(button.className).toContain("border-border");
   expect(button.className).toContain("focus-visible:ring-ring");
 };
 
@@ -649,8 +649,8 @@ describe("SettingUpdates", () => {
     const size = container.querySelector('[role="status"] .text-primary');
     expect(size?.textContent).toBe(
       tEn("settings.updates.downloadingSize", {
-        downloaded: "25.0 MB",
-        total: "100.0 MB",
+        downloaded: "25.0 MiB",
+        total: "100.0 MiB",
       }),
     );
     expectNoUpdateActions(container);
@@ -672,6 +672,20 @@ describe("SettingUpdates", () => {
     );
     expectNoUpdateActions(container);
   });
+
+  it.each(["0.2.0", "v0.2.0"])(
+    "shows the version prefix once in the restart fallback for %s",
+    async (availableVersion) => {
+      await render({ ...readyState("restart-required"), availableVersion });
+      expect(
+        container.querySelector('[role="status"]')?.textContent?.trim(),
+      ).toBe(
+        tEn("settings.updates.restartRequiredMessage", {
+          targetVersion: "0.2.0",
+        }),
+      );
+    },
+  );
 
   it("restarts the installed update, including the wrong-bundle recovery state", async () => {
     await render({

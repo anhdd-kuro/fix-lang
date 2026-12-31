@@ -1,5 +1,6 @@
 import path from "path";
 import { BrowserWindow, screen, ipcMain, app } from "electron";
+import { hiddenTitleBar } from "./windowChrome";
 import { attachThemeSync } from "./attachThemeSync";
 import { buildPromptGenWindowTitle } from "./windowTitles";
 import appIcon from "../../../resources/icon.ico?asset";
@@ -19,16 +20,17 @@ export type PromptGenPayload = {
 export function createPromptGenWindow() {
   if (promptGenWindow && !promptGenWindow.isDestroyed()) return promptGenWindow;
   promptGenWindow = new BrowserWindow({
+    ...hiddenTitleBar,
     width: 1000,
     height: 600,
+    minWidth: 420,
+    minHeight: 280,
     transparent: false,
     show: false,
     skipTaskbar: true,
     backgroundColor: "#1e2939",
     icon: appIcon,
-    titleBarStyle: "default",
     title: buildPromptGenWindowTitle(),
-    frame: true,
     webPreferences: {
       preload: path.join(app.getAppPath(), "out/preload/index.cjs"),
       contextIsolation: true,

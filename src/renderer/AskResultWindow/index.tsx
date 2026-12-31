@@ -7,6 +7,7 @@ import {
 } from "../components/ChatTranscript";
 import CopyButton from "../components/CopyButton";
 import { MarkdownView } from "../components/MarkdownView";
+import { PopupHeader } from "../components/PopupHeader";
 import { useAppearanceTypography } from "../hooks/useAppearanceTypography";
 import { useTheme } from "../hooks/useTheme";
 import { I18nProvider } from "../i18n/I18nProvider";
@@ -91,7 +92,7 @@ export const AskResultWindow = () => {
         payload.markdown ? (
           <MarkdownView markdown={answer} />
         ) : (
-          <p className="whitespace-pre-wrap wrap-break-word text-sm leading-relaxed">
+          <p className="text-body wrap-anywhere whitespace-pre-wrap">
             {answer}
           </p>
         ),
@@ -99,34 +100,30 @@ export const AskResultWindow = () => {
   ];
 
   return (
-    <main className="flex h-screen flex-col gap-3 bg-background p-4 text-foreground">
-      <header>
-        <h1 className="text-base font-semibold">
-          {t("notifications.window.askResult.header")}
-        </h1>
-      </header>
+    <main className="flex h-screen flex-col bg-background text-foreground">
+      <PopupHeader title={t("notifications.window.askResult.header")} />
 
-      <section className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto rounded-md border border-card-control-border bg-card p-4">
+      <section className="min-h-0 flex-1 overflow-auto px-md py-xs">
         <ChatTranscript
           ariaLabel={t("notifications.window.askResult.chatAriaLabel")}
           messages={messages}
         />
       </section>
 
-      <footer className="flex justify-end gap-4">
+      <footer className="flex shrink-0 items-center justify-end gap-xs border-t border-border px-md py-sm">
         <Button
           type="button"
           variant="outline"
-          className="rounded border border-border px-3 py-1.5 text-sm hover:bg-secondary"
+          className="h-8 shrink-0 px-sm"
           onClick={() => window.electronAPI.closeAskResultWindow()}
         >
           {t("common.close")}
         </Button>
         <CopyButton
           value={payload.answer}
-          label={t("common.copy")}
+          label={t("notifications.window.askResult.copyAnswer")}
           variant="primary"
-          className="rounded px-3 py-1.5 text-sm"
+          className="h-8 shrink-0 px-sm"
           showLabel
           hideIcon
         />

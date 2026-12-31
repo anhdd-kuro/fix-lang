@@ -60,5 +60,5 @@ export const registerProfileSwitchShortcut = (): void => {
     }),
   );
 
-  checkShortcut(ret);
+  checkShortcut(ret, accelerator);
 };

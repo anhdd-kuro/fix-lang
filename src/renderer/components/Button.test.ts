@@ -7,7 +7,12 @@ import {
 } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Button, type ButtonProps, type ButtonVariant } from "./Button";
+import {
+  Button,
+  type ButtonProps,
+  type ButtonSize,
+  type ButtonVariant,
+} from "./Button";
 
 type Equal<Left, Right> =
   (<Value>() => Value extends Left ? 1 : 2) extends <
@@ -31,13 +36,10 @@ type _ButtonPropsAreExact = Assert<
     ButtonProps,
     ButtonHTMLAttributes<HTMLButtonElement> & {
       variant?: ButtonVariant;
+      size?: ButtonSize;
     }
   >
 >;
-type _ButtonHasNoSizeApi = Assert<
-  Equal<Extract<"size", keyof ButtonProps>, never>
->;
-
 const sharedBaseClasses = [
   "focus-visible:outline-none",
   "focus-visible:ring-2",
@@ -48,6 +50,17 @@ const sharedBaseClasses = [
   "disabled:opacity-50",
   "transition-colors",
   "motion-reduce:transition-none",
+  "icon-slot",
+  "inline-flex",
+  "items-center",
+  "justify-center",
+  "rounded-md",
+  "bg-clip-padding",
+  "text-button",
+  "font-medium",
+  "min-h-control",
+  "gap-sm",
+  "px-button-x",
 ] as const;
 
 const variantClasses = {
@@ -55,26 +68,36 @@ const variantClasses = {
     "bg-primary",
     "text-primary-foreground",
     "[&:where(:enabled:hover)]:bg-primary-hover",
-    "[&:where(:enabled:active)]:bg-primary-active",
+    "[&:where(:enabled:active)]:bg-primary-pressed",
   ],
   secondary: [
-    "bg-secondary",
-    "text-secondary-foreground",
-    "[&:where(:enabled:hover)]:bg-secondary-hover",
-    "[&:where(:enabled:active)]:bg-secondary-active",
+    "bg-fill",
+    "text-foreground",
+    "[&:where(:enabled:hover)]:bg-accent",
   ],
-  outline: ["border", "border-current", "bg-transparent", "text-inherit"],
+  outline: [
+    "border",
+    "border-border",
+    "bg-card",
+    "text-foreground",
+    "[&:where(:enabled:hover)]:bg-hover",
+    "aria-expanded:bg-hover",
+    "aria-pressed:bg-accent",
+  ],
   ghost: [
-    "bg-transparent",
+    "bg-surface-button",
     "text-inherit",
-    "[&:where(:enabled:hover)]:bg-secondary-hover",
-    "[&:where(:enabled:active)]:bg-secondary-active",
+    "[&:where(:enabled:hover)]:bg-hover",
+    "[&:where(:enabled:hover)]:text-foreground",
+    "aria-expanded:bg-hover",
+    "aria-expanded:text-foreground",
+    "aria-pressed:bg-accent",
+    "aria-pressed:text-foreground",
   ],
   destructive: [
-    "bg-destructive",
+    "bg-tint-destructive",
     "text-destructive-foreground",
-    "[&:where(:enabled:hover)]:bg-destructive-hover",
-    "[&:where(:enabled:active)]:bg-destructive-active",
+    "[&:where(:enabled:hover)]:bg-destructive/20",
   ],
 } as const satisfies Record<ButtonVariant, readonly string[]>;
 
@@ -82,21 +105,15 @@ const variants = Object.keys(variantClasses) as ButtonVariant[];
 const interactionClasses = {
   primary: [
     "[&:where(:enabled:hover)]:bg-primary-hover",
-    "[&:where(:enabled:active)]:bg-primary-active",
+    "[&:where(:enabled:active)]:bg-primary-pressed",
   ],
-  secondary: [
-    "[&:where(:enabled:hover)]:bg-secondary-hover",
-    "[&:where(:enabled:active)]:bg-secondary-active",
-  ],
-  outline: [],
+  secondary: ["[&:where(:enabled:hover)]:bg-accent"],
+  outline: ["[&:where(:enabled:hover)]:bg-hover"],
   ghost: [
-    "[&:where(:enabled:hover)]:bg-secondary-hover",
-    "[&:where(:enabled:active)]:bg-secondary-active",
+    "[&:where(:enabled:hover)]:bg-hover",
+    "[&:where(:enabled:hover)]:text-foreground",
   ],
-  destructive: [
-    "[&:where(:enabled:hover)]:bg-destructive-hover",
-    "[&:where(:enabled:active)]:bg-destructive-active",
-  ],
+  destructive: ["[&:where(:enabled:hover)]:bg-destructive/20"],
 } as const satisfies Record<ButtonVariant, readonly string[]>;
 
 describe("Button", () => {
@@ -153,7 +170,7 @@ describe("Button", () => {
     },
   );
 
-  it("keeps the exact layout-neutral shared state contract on all five variants", async () => {
+  it("keeps the shared control size and interaction contract on all five variants", async () => {
     const renderedClassSets: Set<string>[] = [];
 
     for (const variant of variants) {
@@ -177,6 +194,24 @@ describe("Button", () => {
       renderedClassSets.every((classSet) => classSet.has(className)),
     );
     expect(sharedClasses).toEqual(sharedBaseClasses);
+  });
+
+  it("keeps control sizes out of native button attributes", async () => {
+    const button = await render({ size: "icon-sm", variant: "ghost" });
+    expect(button.classList).toContain("size-control-sm");
+    expect(button.classList).not.toContain("px-button-x");
+    expect(button.getAttribute("size")).toBeNull();
+  });
+
+  it("leaves sizing and type to custom button layouts", async () => {
+    const button = await render({
+      size: "custom",
+      className: "flex gap-xs text-caption",
+    });
+    expect(button.classList).not.toContain("min-h-control");
+    expect(button.classList).not.toContain("text-button");
+    expect(button.classList).toContain("text-caption");
+    expect(button.classList).toContain("text-primary-foreground");
   });
 
   it("forwards explicit type, native props, handlers, and its native ref", async () => {

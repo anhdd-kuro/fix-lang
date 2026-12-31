@@ -2,6 +2,7 @@
  * @file HistoryEntryItem.tsx
  * @description One row in the history sidebar list.
  */
+import { Eye } from "lucide-react";
 import React, { useState } from "react";
 import { Button } from "./Button";
 import { formatCostLabel } from "./historyCost";
@@ -31,28 +32,6 @@ const getFeatureId = (entry: HistoryEntry): HistoryFeatureId =>
  */
 const PREVIEW_MAX_CHARS = 200;
 
-const EyeIcon: React.FC<{ className?: string }> = ({ className }) => (
-  <svg
-    className={className}
-    fill="none"
-    viewBox="0 0 24 24"
-    stroke="currentColor"
-    strokeWidth={2}
-    aria-hidden="true"
-  >
-    <path
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-    />
-    <path
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
-    />
-  </svg>
-);
-
 const HistoryEntryItem: React.FC<HistoryEntryItemProps> = ({
   entry,
   onSelect,
@@ -66,18 +45,18 @@ const HistoryEntryItem: React.FC<HistoryEntryItemProps> = ({
   const modelLineage = formatModelLineage(entry.model, entry.resolvedModel);
 
   return (
-    <div className="flex min-w-0 justify-between items-start gap-2">
+    <div className="flex min-w-0 justify-between items-start gap-xs">
       <div
-        className="min-w-0 flex-1 cursor-pointer"
+        className="stack-xxs min-w-0 flex-1 cursor-pointer"
         onClick={() => onSelect(entry)}
       >
-        <div className="flex min-w-0 items-center gap-2 text-xs">
+        <div className="flex min-w-0 items-center gap-xs text-caption">
           <span className="shrink-0 whitespace-nowrap text-muted-foreground">
             {formatDateTime(entry.timestamp)}
           </span>
-          <div className="ml-auto flex min-w-0 items-center gap-1">
+          <div className="ml-auto flex min-w-0 items-center gap-xxs">
             <span
-              className="min-w-0 truncate px-1.5 py-0.5 bg-primary text-primary-foreground rounded-sm"
+              className="min-w-0 truncate px-1.5 py-0.5 bg-fill text-foreground rounded-sm group-hover/history-entry:bg-card"
               title={presetLabel}
             >
               {presetLabel}
@@ -92,7 +71,7 @@ const HistoryEntryItem: React.FC<HistoryEntryItemProps> = ({
             />
           </div>
         </div>
-        <div className="flex min-w-0 items-center gap-1">
+        <div className="flex min-w-0 items-center gap-xxs">
           {hasSession ? (
             <Tooltip
               tooltipText={t("history.details.tooltip")}
@@ -103,34 +82,35 @@ const HistoryEntryItem: React.FC<HistoryEntryItemProps> = ({
                 <Button
                   type="button"
                   variant="ghost"
-                  className="rounded p-0.5 text-muted-foreground hover:text-foreground"
+                  size="icon-xs"
+                  className="rounded-md p-0.5 text-muted-foreground hover:text-foreground"
                   aria-label={t("history.details.tooltip")}
                   onClick={(event) => {
                     event.stopPropagation();
                     setShowDetails(true);
                   }}
                 >
-                  <EyeIcon className="size-3.5" />
+                  <Eye className="size-4" aria-hidden="true" />
                 </Button>
               }
             />
           ) : null}
           <p
-            className="min-w-0 flex-1 truncate text-sm text-foreground"
+            className="min-w-0 flex-1 truncate text-body-sm text-foreground"
             title={entry.original}
           >
             {entry.original.slice(0, PREVIEW_MAX_CHARS)}
           </p>
         </div>
-        <div className="flex min-w-0 items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center justify-between gap-xs">
           <p
-            className="min-w-0 flex-1 truncate text-sm text-foreground"
+            className="min-w-0 flex-1 truncate text-body-sm text-foreground"
             title={modelLineage}
           >
             {modelLineage}
           </p>
           <span
-            className="shrink-0 text-xs text-muted-foreground tabular-nums"
+            className="shrink-0 text-caption text-muted-foreground tabular-nums"
             title={t("history.cost.tooltip")}
           >
             {formatCostLabel(entry, t, formatNumber)}

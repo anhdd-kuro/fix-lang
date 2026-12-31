@@ -118,6 +118,50 @@ describe("TrayToolbar", () => {
     vi.restoreAllMocks();
   });
 
+  it("includes the visible Overview label in its accessible name", async () => {
+    await render({ phase: "idle", currentVersion: "1.2.3" });
+    const overview = container.querySelector("button");
+    expect(overview?.getAttribute("aria-label")).toContain(
+      overview?.textContent,
+    );
+  });
+
+  it("distinguishes a pending Homebrew release from being up to date", async () => {
+    const params = { publishedVersion: "1.4.0" };
+    await render({
+      phase: "up-to-date",
+      currentVersion: "1.2.3",
+      message: msg("settings.updates.tapPendingMessage", params),
+    });
+    await click(checkForUpdatesButton());
+    const [options] = api.showMessageBox.mock.calls[0];
+    expect(options.message).toBe(
+      tEn("settings.updates.tapPendingMessage", params),
+    );
+    expect(options.buttons).toEqual([
+      tEn("tray.toolbar.updateCheck.viewRelease"),
+      tEn("common.close"),
+    ]);
+    expect(api.openUpdateRelease).toHaveBeenCalledOnce();
+    expect(api.installUpdate).not.toHaveBeenCalled();
+  });
+
+  it("reports a failed attempt to open the release page", async () => {
+    await render({
+      phase: "available",
+      currentVersion: "1.2.3",
+      availableVersion: "1.4.0",
+    });
+    api.openUpdateRelease.mockRejectedValueOnce(new Error("raw exception"));
+    await click(checkForUpdatesButton());
+    expect(api.showMessageBox).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: "error",
+        message: tEn("settings.updates.openReleaseFailed"),
+      }),
+    );
+  });
+
   it("checks for updates and shows an up-to-date message box", async () => {
     await render({ phase: "up-to-date", currentVersion: "1.2.3" });
 
@@ -182,6 +226,7 @@ describe("TrayToolbar", () => {
       tEn("tray.toolbar.updateCheck.viewRelease"),
       tEn("common.close"),
     ]);
+    expect(options.detail).toBe(tEn("settings.updates.canInstallDescription"));
     expect(api.hideTray).toHaveBeenCalledTimes(1);
     expect(api.showMainWindowTab).toHaveBeenCalledWith("about");
     expect(api.installUpdate).toHaveBeenCalledTimes(1);
@@ -235,11 +280,7 @@ describe("TrayToolbar", () => {
     await waitForUi();
 
     const [options] = api.showMessageBox.mock.calls[0];
-    expect(options.message).toBe(
-      tEn("tray.toolbar.updateCheck.failed", {
-        reason: tEn("settings.updates.checkErrorMessage"),
-      }),
-    );
+    expect(options.message).toBe(tEn("settings.updates.checkErrorMessage"));
   });
 
   it("resolves a parameterized `message` descriptor (e.g. Homebrew tap lag) instead of showing it raw", async () => {
@@ -257,11 +298,9 @@ describe("TrayToolbar", () => {
 
     const [options] = api.showMessageBox.mock.calls[0];
     expect(options.message).toBe(
-      tEn("tray.toolbar.updateCheck.failed", {
-        reason: tEn("settings.updates.tapBehindMessage", {
-          targetVersion: "1.3.0",
-          offeredVersion: "1.2.5",
-        }),
+      tEn("settings.updates.tapBehindMessage", {
+        targetVersion: "1.3.0",
+        offeredVersion: "1.2.5",
       }),
     );
   });
@@ -286,7 +325,7 @@ describe("TrayToolbar", () => {
     expect(options.message).toContain(
       tEn("tray.toolbar.updateCheck.unsupported"),
     );
-    expect(options.buttons).toEqual([tEn("common.ok")]);
+    expect(options.buttons).toEqual([tEn("common.close")]);
     expect(api.openUpdateRelease).not.toHaveBeenCalled();
   });
 
@@ -365,12 +404,8 @@ describe("TrayToolbar", () => {
 
     expect(api.showMessageBox).toHaveBeenCalledTimes(1);
     const [options] = api.showMessageBox.mock.calls[0];
-    expect(options.message).toBe(
-      tEn("tray.toolbar.updateCheck.failed", {
-        reason: tEn("tray.toolbar.updateCheck.genericFailure"),
-      }),
-    );
-    expect(options.buttons).toEqual([tEn("common.ok")]);
+    expect(options.message).toBe(tEn("settings.updates.checkErrorMessage"));
+    expect(options.buttons).toEqual([tEn("common.close")]);
     expect(button.hasAttribute("disabled")).toBe(false);
   });
 });

@@ -3,9 +3,13 @@ import path from "node:path";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createTranslator } from "~/features/i18n/shared/translate";
 import CopyButton from "./CopyButton";
 import { SettingTabBtn } from "./SettingTabBtn";
 
+vi.mock("../i18n/useI18n", () => ({
+  useI18n: () => ({ t: createTranslator("en") }),
+}));
 describe("Button behavioral wrappers", () => {
   let container: HTMLDivElement | undefined;
   let root: Root | undefined;
@@ -65,6 +69,18 @@ describe("Button behavioral wrappers", () => {
     expect(document.activeElement).toBe(button);
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(writeText).toHaveBeenCalledWith("Copied value");
+    expect(container?.querySelector("[role=status]")?.textContent).toBe(
+      "Copied to clipboard",
+    );
+    writeText.mockRejectedValueOnce(new Error("private clipboard details"));
+    await act(async () => {
+      button.click();
+    });
+    expect(button.title).toBe("Couldn’t copy. Try again.");
+    expect(container?.querySelector("[role=status]")?.textContent).toBe(
+      button.title,
+    );
+    expect(button.getAttribute("aria-label")).toBe("Copy value");
   });
 
   it("keeps SettingTabBtn selected state, tab semantics, and one activation", async () => {
@@ -85,7 +101,7 @@ describe("Button behavioral wrappers", () => {
     expect(button.getAttribute("role")).toBe("tab");
     expect(button.getAttribute("aria-selected")).toBe("true");
     expect(button.getAttribute("aria-controls")).toBe("settings-general");
-    expect(button.className).toContain("bg-primary");
+    expect(button.className).toContain("bg-accent");
     expect(button.className).toContain("focus-visible:ring-offset-background");
 
     await act(async () => {
@@ -97,6 +113,16 @@ describe("Button behavioral wrappers", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  it("uses the shared segmented control for dashboard ranges", async () => {
+    const source = await readFile(
+      path.join(process.cwd(), "src/renderer/MainWindow/App.tsx"),
+      "utf8",
+    );
+    expect(source).toContain("<SegmentedControl");
+    expect(source).toContain("onChange={setRange}");
+    expect(source).toContain('ariaLabel={t("dashboard.range.ariaLabel")}');
+  });
+
   it.each([
     [
       "CopyButton",
@@ -105,35 +131,35 @@ describe("Button behavioral wrappers", () => {
         "variant={variant}",
         'type="button"',
         "aria-label={label}",
-        "title={label}",
+        "title={feedback || label}",
         "onClick={handleCopy}",
-        "cursor-pointer",
-        "min-w-6 min-h-6",
+        'size={showLabel ? "sm" : button}',
+        'button: "icon-sm"',
       ],
     ],
     [
       "TrashButton",
       "src/renderer/components/TrashButton.tsx",
       [
-        'variant="destructive"',
+        'variant={showLabel ? "destructive" : "ghost"}',
         'type="button"',
         "onClick={onClick}",
-        'aria-label={t("common.trashButton.ariaLabel")}',
-        "flex items-center gap-2 rounded-md text-sm transition-colors",
-        'showLabel ? "px-3 py-1.5" : "p-1"',
+        "aria-label={accessibleName}",
+        'aria-hidden="true"',
+        "hover:text-destructive",
       ],
     ],
     [
       "SettingTabBtn",
       "src/renderer/components/SettingTabBtn.tsx",
       [
-        'variant={active ? "primary" : "ghost"}',
+        'variant="ghost"',
         'role="tab"',
         'aria-selected={active ? "true" : "false"}',
         "aria-controls={ariaControls}",
         'type="button"',
         "onClick={onClick}",
-        "py-1 min-w-min",
+        "h-control justify-start",
       ],
     ],
     [
@@ -168,7 +194,6 @@ describe("Button behavioral wrappers", () => {
         'type="button"',
         'aria-label={t("history.reviewModal.closeAriaLabel")}',
         "onClick={onClose}",
-        "px-4 py-2 bg-primary text-primary-foreground rounded hover:bg-primary",
       ],
     ],
     [
@@ -187,12 +212,12 @@ describe("Button behavioral wrappers", () => {
       "SettingsModal tabs",
       "src/renderer/components/SettingsModal.tsx",
       [
-        'variant={isActive ? "primary" : "ghost"}',
+        'variant="ghost"',
         'role="tab"',
-        'aria-selected": true',
+        "aria-selected={isActive}",
         "aria-controls={`settings-${tab.id}`}",
         "onClick={() => setActiveTab(index)}",
-        "grid-cols-2 gap-2",
+        '<TabList vertical label={t("settings.modal.tabsAriaLabel")}>',
       ],
     ],
     [
@@ -201,41 +226,34 @@ describe("Button behavioral wrappers", () => {
       [
         'variant="outline"',
         'type="button"',
-        "rounded border border-border px-3 py-1.5 text-sm hover:bg-secondary",
+        "h-8 shrink-0 px-sm",
         "onClick={() => window.electronAPI.closeCorrectionResultWindow()}",
         "closeCorrectionResultWindow()",
       ],
     ],
     [
       "dashboard tabs",
-      "src/renderer/MainWindow/App.tsx",
+      "src/renderer/MainWindow/PageRail.tsx",
       [
-        'variant={isActive ? "primary" : "ghost"}',
+        'variant="ghost"',
         'role="tab"',
-        "aria-selected={isActive}",
-        "onClick={() => setActiveDashboardTab(index)}",
-        "rounded-md px-3 py-1.5 text-sm",
-      ],
-    ],
-    [
-      "dashboard ranges",
-      "src/renderer/MainWindow/App.tsx",
-      [
-        "SegmentedControl",
-        "onChange={setRange}",
-        'ariaLabel={t("dashboard.range.ariaLabel")}',
+        "aria-selected={active}",
+        "aria-controls={`dashboard-panel-${tab.id}`}",
+        "onClick={() => onNavigate(index)}",
+        'size="custom"',
+        "className={rowClass}",
       ],
     ],
     [
       "TrayProviderSummary tabs",
       "src/renderer/TrayWindow/components/TrayProviderSummary.tsx",
       [
-        'variant={isActive ? "primary" : "ghost"}',
+        'variant="ghost"',
         'type="button"',
         'role="tab"',
         "aria-selected={isActive}",
         "onClick={() => setChosenProvider(tab.provider)}",
-        "rounded-md px-2 py-0.5 text-xs font-medium",
+        "aria-selected:bg-accent aria-selected:text-foreground",
       ],
     ],
     [
@@ -245,7 +263,7 @@ describe("Button behavioral wrappers", () => {
         'variant="ghost"',
         'type="button"',
         "onClick={() => openUsageTab(activeProvider)}",
-        "-mx-1 w-full rounded-md px-1 py-0.5 text-left hover:bg-accent",
+        "flex w-full flex-col items-stretch gap-xxs rounded-md p-xs text-left",
       ],
     ],
     [
@@ -256,8 +274,8 @@ describe("Button behavioral wrappers", () => {
         'type="button"',
         "onClick={onClick}",
         "disabled={disabled}",
-        "aria-label={ariaLabel}",
-        "rounded-md p-1.5 cursor-pointer",
+        "aria-label={title}",
+        'size={showLabel ? "default" : "icon"}',
       ],
     ],
   ])(

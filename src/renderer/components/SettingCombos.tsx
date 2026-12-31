@@ -1,3 +1,4 @@
+import { SettingsSection } from "./SettingsSection";
 import React, {
   useCallback,
   useEffect,
@@ -564,46 +565,41 @@ export const SettingCombos: React.FC = () => {
 
     if (result.success) {
       setStatusIsError(false);
-      setStatus(plainStatus("settings.correction.saved"));
+      setStatus(plainStatus("settings.correction.combos.saved"));
       setTimeout(() => setStatus(null), 2000);
       return;
     }
 
     setStatusIsError(true);
-    setStatus(plainStatus("settings.correction.saveError"));
+    setStatus(plainStatus("settings.correction.combos.saveError"));
   };
 
   if (isLoading) {
     return (
-      <div className="p-8 text-center text-card-foreground">
-        {t("settings.correction.loading")}
+      <div className="p-xl text-center text-foreground">
+        {t("settings.correction.combos.loading")}
       </div>
     );
   }
 
   return (
-    <form onSubmit={handleSave} className="flex flex-col gap-4 p-4">
-      <div className="rounded-lg border border-card-control-border bg-card/70 p-4">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-base font-semibold text-foreground">
-              {t("settings.correction.combos.heading")}
-            </h3>
-            <p className="text-sm text-muted-foreground">
-              {t("settings.correction.combos.hint")}
-            </p>
-          </div>
-          <Button
-            type="button"
-            onClick={handleAddCombo}
-            className="h-9 rounded-md px-3 py-0 text-xs font-semibold"
-          >
+    <form
+      onSubmit={handleSave}
+      aria-label={t("settings.correction.combos.heading")}
+      className="flex flex-col gap-lg"
+    >
+      <SettingsSection>
+        <div className="flex flex-wrap items-center justify-between gap-sm">
+          <p className="flex-1 basis-52 text-body-sm text-muted-foreground">
+            {t("settings.correction.combos.hint")}
+          </p>
+          <Button type="button" onClick={handleAddCombo} variant="outline">
             {t("settings.correction.combos.addCombo")}
           </Button>
         </div>
 
         {activeCombo === null ? (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-body-sm text-muted-foreground">
             {t("settings.correction.combos.empty")}
           </p>
         ) : (
@@ -614,7 +610,7 @@ export const SettingCombos: React.FC = () => {
             <div
               role="tablist"
               aria-label={t("settings.correction.combos.tabsAriaLabel")}
-              className="mb-2 flex flex-wrap items-center gap-2"
+              className="flex flex-wrap items-center gap-xxs"
             >
               {comboTabs.map((tab, tabIndex) => {
                 const isActive = tab.comboId === activeCombo.id;
@@ -624,7 +620,7 @@ export const SettingCombos: React.FC = () => {
                     key={tab.comboId}
                     ref={(node) => registerTabButton(tab.comboId, node)}
                     type="button"
-                    variant={isActive ? "primary" : "ghost"}
+                    variant="ghost"
                     role="tab"
                     id={`combo-tab-${tab.comboId}`}
                     aria-selected={isActive}
@@ -638,16 +634,19 @@ export const SettingCombos: React.FC = () => {
                       if (combo) beginRenameCombo(combo);
                     }}
                     onKeyDown={(event) => handleTabKeyDown(tabIndex, event)}
-                    className={`flex h-9 items-center gap-1.5 rounded-md px-3 py-0 text-xs font-semibold ${
+                    className={`max-w-full ${
                       isActive
-                        ? "shadow"
-                        : "border border-card-control-border text-card-foreground hover:bg-secondary"
+                        ? "bg-fill text-foreground hover:bg-fill"
+                        : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
-                    <span className="whitespace-nowrap">{tl(tab.label)}</span>
+                    <span className="truncate">{tl(tab.label)}</span>
                     {tab.hasErrors && (
                       <>
-                        <span aria-hidden="true" className="text-destructive">
+                        <span
+                          aria-hidden="true"
+                          className="text-destructive-foreground"
+                        >
                           {"⚠"}
                         </span>
                         <span className="sr-only">
@@ -678,11 +677,11 @@ export const SettingCombos: React.FC = () => {
                   handleRenameKeyDown(renamingComboId, event)
                 }
                 onBlur={() => commitRenameCombo(renamingComboId)}
-                className="mb-2 h-9 w-60 py-0"
+                className="w-60 max-w-full"
               />
             )}
 
-            <p className="mb-3 text-xs text-muted-foreground">
+            <p className="text-caption text-muted-foreground">
               {t("settings.correction.combos.renameHint")}
             </p>
 
@@ -735,13 +734,13 @@ export const SettingCombos: React.FC = () => {
                     role="tabpanel"
                     aria-labelledby={`combo-tab-${combo.id}`}
                     tabIndex={0}
-                    className="rounded-lg border border-card-control-border bg-background/40 p-3"
+                    className="min-w-0"
                   >
-                    <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-                      <div className="flex flex-1 flex-col gap-1">
+                    <div className="mb-md flex flex-wrap items-end justify-between gap-xs">
+                      <div className="flex min-w-0 flex-1 basis-52 flex-col gap-xxs">
                         <label
                           htmlFor={`combo-${combo.id}-name`}
-                          className="text-sm text-card-foreground"
+                          className="text-body-sm text-foreground"
                         >
                           {t("settings.correction.combos.nameLabel")}
                         </label>
@@ -752,12 +751,12 @@ export const SettingCombos: React.FC = () => {
                           onChange={(event) =>
                             updateCombo(combo.id, { name: event.target.value })
                           }
-                          className="max-w-sm w-full"
+                          className="w-full max-w-sm"
                         />
                         {fieldMessages.nameErrors.map((message, index) => (
                           <p
                             key={index}
-                            className="text-xs text-destructive"
+                            className="text-caption text-destructive-foreground"
                             role="alert"
                           >
                             {tm(message)}
@@ -768,17 +767,16 @@ export const SettingCombos: React.FC = () => {
                         type="button"
                         variant="destructive"
                         onClick={() => handleRemoveCombo(combo.id)}
-                        className="h-9 rounded-md border border-destructive/50 px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive motion-reduce:transition-none"
                       >
                         {t("common.delete")}
                       </Button>
                     </div>
 
-                    <div className="grid gap-4 md:grid-cols-2">
-                      <div className="flex flex-col gap-2">
+                    <div className="grid gap-md @md:grid-cols-2">
+                      <div className="flex flex-col gap-xs">
                         <label
                           htmlFor={`combo-${combo.id}-hotkey`}
-                          className="text-sm text-card-foreground"
+                          className="text-body-sm text-foreground"
                         >
                           {t("settings.correction.hotkeyLabel")}
                         </label>
@@ -808,26 +806,27 @@ export const SettingCombos: React.FC = () => {
                           type="button"
                           variant="outline"
                           onClick={() => updateCombo(combo.id, { hotkey: "" })}
-                          className="self-start rounded-md border border-card-control-border px-3 py-2 text-xs font-semibold text-card-foreground transition-colors hover:border-ring hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+                          size="sm"
+                          className="self-start"
                         >
                           {t("settings.correction.clearHotkey")}
                         </Button>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-caption text-muted-foreground">
                           {t("settings.correction.combos.hotkeyHint")}
                         </p>
                       </div>
 
-                      <div className="flex flex-col gap-2">
+                      <div className="flex flex-col gap-xs">
                         <label
                           htmlFor={`combo-${combo.id}-output-mode`}
-                          className="text-sm text-card-foreground"
+                          className="text-body-sm text-foreground"
                         >
                           {t("settings.correction.outputMode.label")}
                         </label>
                         <SearchableSelect<ComboOutputModeOption>
                           id={`combo-${combo.id}-output-mode-control`}
                           inputId={`combo-${combo.id}-output-mode`}
-                          className="w-full text-sm"
+                          className="w-full text-body-sm"
                           value={
                             outputModeOptions.find(
                               (option) =>
@@ -845,7 +844,7 @@ export const SettingCombos: React.FC = () => {
                             }
                           }}
                         />
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-caption text-muted-foreground">
                           {t("settings.correction.combos.outputModeHint")}
                         </p>
                         <Checkbox
@@ -855,7 +854,7 @@ export const SettingCombos: React.FC = () => {
                             updateCombo(combo.id, { markdownOutput })
                           }
                           label={t("settings.correction.markdownOutput.label")}
-                          className="text-card-foreground"
+                          className="text-foreground"
                         />
                       </div>
                     </div>
@@ -865,7 +864,7 @@ export const SettingCombos: React.FC = () => {
                       sends the selection to three vendors from one hotkey,
                       and that has to be visible here, not something the user
                       infers from three separate preset screens. */}
-                    <div className="mt-4 flex flex-col gap-2 rounded-md border border-card-control-border/60 bg-secondary/40 p-3 text-xs text-muted-foreground">
+                    <div className="mt-md flex flex-col gap-xs rounded-md bg-muted p-sm text-caption text-muted-foreground">
                       <p>
                         {t("settings.correction.combos.estimate.tokens", {
                           baselineChars: COMBO_ESTIMATE_BASELINE_CHARS,
@@ -880,7 +879,7 @@ export const SettingCombos: React.FC = () => {
                               cost: costAmountLabel,
                             })}
                       </p>
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-xs">
                         <span>
                           {t(
                             "settings.correction.combos.estimate.providersLabel",
@@ -893,11 +892,11 @@ export const SettingCombos: React.FC = () => {
                             )}
                           </span>
                         ) : (
-                          <ul className="inline-flex flex-wrap items-center gap-1">
+                          <ul className="inline-flex flex-wrap items-center gap-xxs">
                             {estimate.providers.map((provider) => (
                               <li
                                 key={provider}
-                                className="inline-block rounded-full border border-card-control-border bg-muted px-2 py-0.5 text-xxs font-semibold text-foreground"
+                                className="inline-block rounded-sm bg-card px-xs text-caption font-medium text-foreground"
                               >
                                 {t(PROVIDER_LABEL_KEYS[provider])}
                               </li>
@@ -914,7 +913,7 @@ export const SettingCombos: React.FC = () => {
                       )}
                       {estimate.hasMultipleProviders && (
                         <p
-                          className="font-medium text-destructive"
+                          className="font-medium text-destructive-foreground"
                           role="alert"
                         >
                           {t(
@@ -924,7 +923,7 @@ export const SettingCombos: React.FC = () => {
                       )}
                       {estimate.exceedsWarningThreshold && (
                         <p
-                          className="font-medium text-destructive"
+                          className="font-medium text-destructive-foreground"
                           role="alert"
                         >
                           {t(
@@ -934,12 +933,12 @@ export const SettingCombos: React.FC = () => {
                       )}
                     </div>
 
-                    <div className="mt-4 flex flex-col">
-                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                        <h4 className="text-sm font-semibold text-foreground">
+                    <div className="mt-md flex flex-col">
+                      <div className="mb-xs flex flex-wrap items-center justify-between gap-xs">
+                        <h4 className="heading-4">
                           {t("settings.correction.combos.stepsHeading")}
                         </h4>
-                        <span className="text-xs text-muted-foreground">
+                        <span className="text-caption text-muted-foreground">
                           {t("settings.correction.combos.stepCountHint", {
                             min: COMBO_MIN_STEPS,
                             max: COMBO_MAX_STEPS,
@@ -950,14 +949,14 @@ export const SettingCombos: React.FC = () => {
                       {fieldMessages.stepCountErrors.map((message, index) => (
                         <p
                           key={index}
-                          className="mb-2 text-xs text-destructive"
+                          className="mb-xs text-caption text-destructive-foreground"
                           role="alert"
                         >
                           {tm(message)}
                         </p>
                       ))}
 
-                      <ul className="flex flex-col gap-2">
+                      <ul className="flex flex-col gap-xs">
                         {combo.steps.map((step, stepIndex) => {
                           const needsInlineInput = comboStepNeedsInlineInput(
                             step,
@@ -982,13 +981,11 @@ export const SettingCombos: React.FC = () => {
                               onDrop={(event) =>
                                 handleComboStepDrop(combo, stepIndex, event)
                               }
-                              className={`flex flex-col gap-2 rounded-md border p-2 transition-colors motion-reduce:transition-none ${
-                                isDropTarget
-                                  ? "border-ring bg-secondary/40"
-                                  : "border-card-control-border/60"
+                              className={`flex flex-col gap-xs rounded-md p-xs transition-colors motion-reduce:transition-none ${
+                                isDropTarget ? "ring-2 ring-ring" : "bg-muted"
                               } ${isDraggedStep ? "opacity-60" : ""}`}
                             >
-                              <div className="flex items-center gap-2">
+                              <div className="flex items-center gap-xs">
                                 {/* Drag handle is also the keyboard reorder path:
                                   ArrowUp / ArrowDown move the focused step. */}
                                 <Button
@@ -1022,11 +1019,12 @@ export const SettingCombos: React.FC = () => {
                                       event,
                                     )
                                   }
-                                  className="h-9 w-6 shrink-0 cursor-grab rounded-md px-0 text-sm text-muted-foreground active:cursor-grabbing"
+                                  size="icon-sm"
+                                  className="shrink-0 cursor-grab text-muted-foreground hover:bg-accent active:cursor-grabbing"
                                 >
                                   {"⠿"}
                                 </Button>
-                                <span className="w-5 shrink-0 text-right text-xs font-bold text-muted-foreground">
+                                <span className="w-5 shrink-0 text-right text-caption font-medium text-muted-foreground">
                                   {stepIndex + 1}.
                                 </span>
                                 <SearchableSelect<ComboStepPresetOption>
@@ -1034,7 +1032,7 @@ export const SettingCombos: React.FC = () => {
                                     "settings.correction.combos.stepPresetLabel",
                                     { number: stepIndex + 1 },
                                   )}
-                                  className="min-w-0 flex-1 text-sm"
+                                  className="min-w-0 flex-1 text-body-sm"
                                   value={
                                     comboStepPresetOptions.find(
                                       (option) =>
@@ -1060,21 +1058,23 @@ export const SettingCombos: React.FC = () => {
                                   variant="destructive"
                                   aria-label={t(
                                     "settings.correction.combos.removeStep",
+                                    { number: stepIndex + 1 },
                                   )}
                                   onClick={() =>
                                     handleRemoveComboStep(combo, stepIndex)
                                   }
-                                  className="h-9 w-9 shrink-0 rounded-md px-0 text-lg font-semibold leading-none"
+                                  size="icon"
+                                  className="shrink-0"
                                 >
                                   {"×"}
                                 </Button>
                               </div>
 
                               {needsInlineInput && (
-                                <div className="ml-15 flex flex-col gap-1">
+                                <div className="ml-15 flex flex-col gap-xxs">
                                   <label
                                     htmlFor={`combo-${combo.id}-step-${step.id}-input`}
-                                    className="text-xs text-muted-foreground"
+                                    className="text-caption text-muted-foreground"
                                   >
                                     {t(
                                       "settings.correction.combos.inlineInputLabel",
@@ -1102,7 +1102,7 @@ export const SettingCombos: React.FC = () => {
                               {stepErrors.map((message, index) => (
                                 <p
                                   key={index}
-                                  className="ml-15 text-xs text-destructive"
+                                  className="ml-15 text-caption text-destructive-foreground"
                                   role="alert"
                                 >
                                   {tm(message)}
@@ -1118,7 +1118,7 @@ export const SettingCombos: React.FC = () => {
                         variant="outline"
                         onClick={() => handleAddComboStep(combo)}
                         disabled={!canAddComboStep(combo.steps)}
-                        className="mt-2 w-fit self-start rounded-md border border-card-control-border px-3 py-2 text-xs font-semibold text-card-foreground transition-colors hover:border-ring hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
+                        className="mt-xs self-start"
                       >
                         {t("settings.correction.combos.addStep")}
                       </Button>
@@ -1128,20 +1128,15 @@ export const SettingCombos: React.FC = () => {
               })}
           </>
         )}
-      </div>
+      </SettingsSection>
 
-      <div className="flex items-center justify-end gap-3">
-        <Button
-          type="submit"
-          className="h-10 rounded-md px-4 py-0 text-sm font-semibold"
-        >
-          {t("settings.correction.savePresets")}
-        </Button>
+      <div className="flex items-center justify-end gap-sm">
+        <Button type="submit">{t("settings.correction.combos.save")}</Button>
       </div>
 
       {status && (
         <p
-          className={`text-sm ${statusIsError ? "text-destructive" : "text-success"}`}
+          className={`text-body-sm ${statusIsError ? "text-destructive-foreground" : "text-success-ink"}`}
           role="status"
         >
           {resolveStatus(status, t, tm, tl)}

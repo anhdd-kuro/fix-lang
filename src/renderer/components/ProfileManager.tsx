@@ -1,10 +1,13 @@
+import { Check, Plus, Upload } from "lucide-react";
+import { SettingsSection } from "./SettingsSection";
 import React, { useEffect, useState } from "react";
 import {
   messageLabel,
-  textLabel,
   type Label,
+  type MessageKey,
 } from "~/features/i18n/shared/message";
 import { Button } from "./Button";
+import { Spinner } from "./Spinner";
 import { Dialog } from "./Dialog";
 import { HotkeyInput } from "./HotkeyInput";
 import { Input, Textarea } from "./Input";
@@ -14,6 +17,9 @@ import type { Profile } from "~/features/providers/store/apiStore";
 type ProfileManagerProps = {
   className?: string;
 };
+
+const profileError = (error: Label | undefined, fallback: MessageKey): Label =>
+  error?.kind === "message" ? error : messageLabel(fallback);
 
 const ProfileManager: React.FC<ProfileManagerProps> = ({ className = "" }) => {
   const { t, tl, formatDateTime } = useI18n();
@@ -46,20 +52,16 @@ const ProfileManager: React.FC<ProfileManagerProps> = ({ className = "" }) => {
       const result = await window.electronAPI.getProfiles();
 
       if (result.error) {
-        // Already a `Label` built by main — raw passthrough for
-        // provider/exception text, a catalog descriptor for app-authored copy.
-        setError(result.error);
+        setError(
+          profileError(result.error, "profiles.manager.error.fetchFailed"),
+        );
         return;
       }
 
       setProfiles(result.profiles || []);
       setCurrentProfileId(result.currentProfileId || "");
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? textLabel(err.message)
-          : messageLabel("profiles.manager.error.fetchFailed"),
-      );
+    } catch {
+      setError(messageLabel("profiles.manager.error.fetchFailed"));
     } finally {
       setIsLoading(false);
     }
@@ -97,7 +99,7 @@ const ProfileManager: React.FC<ProfileManagerProps> = ({ className = "" }) => {
 
       if (!result.success) {
         setError(
-          result.error ?? messageLabel("profiles.manager.error.createFailed"),
+          profileError(result.error, "profiles.manager.error.createFailed"),
         );
         return;
       }
@@ -106,12 +108,8 @@ const ProfileManager: React.FC<ProfileManagerProps> = ({ className = "" }) => {
       setIsCreateDialogOpen(false);
       setNewProfileName("");
       setNewProfileDescription("");
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? textLabel(err.message)
-          : messageLabel("profiles.manager.error.createFailed"),
-      );
+    } catch {
+      setError(messageLabel("profiles.manager.error.createFailed"));
     } finally {
       setIsLoading(false);
     }
@@ -126,30 +124,31 @@ const ProfileManager: React.FC<ProfileManagerProps> = ({ className = "" }) => {
 
       if (!result.success) {
         setError(
-          result.error ?? messageLabel("profiles.manager.error.applyFailed"),
+          profileError(result.error, "profiles.manager.error.applyFailed"),
         );
         return;
       }
 
       setCurrentProfileId(profileId);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? textLabel(err.message)
-          : messageLabel("profiles.manager.error.applyFailed"),
-      );
+    } catch {
+      setError(messageLabel("profiles.manager.error.applyFailed"));
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleDeleteProfile = async (profileId: string) => {
+  const handleDeleteProfile = async ({ id: profileId, name }: Profile) => {
     if (profiles.length <= 1) {
       setError(messageLabel("profiles.manager.error.cannotDeleteLast"));
       return;
     }
 
-    if (window.confirm(t("profiles.manager.confirmDelete"))) {
+    const next = profiles.find((profile) => profile.id !== profileId);
+    const confirmation =
+      currentProfileId === profileId && next
+        ? t("profiles.manager.confirmDeleteActive", { name, next: next.name })
+        : t("profiles.manager.confirmDelete", { name });
+    if (window.confirm(confirmation)) {
       try {
         setIsLoading(true);
         setError(null);
@@ -158,18 +157,14 @@ const ProfileManager: React.FC<ProfileManagerProps> = ({ className = "" }) => {
 
         if (!result.success) {
           setError(
-            result.error ?? messageLabel("profiles.manager.error.deleteFailed"),
+            profileError(result.error, "profiles.manager.error.deleteFailed"),
           );
           return;
         }
 
         await fetchProfiles();
-      } catch (err) {
-        setError(
-          err instanceof Error
-            ? textLabel(err.message)
-            : messageLabel("profiles.manager.error.deleteFailed"),
-        );
+      } catch {
+        setError(messageLabel("profiles.manager.error.deleteFailed"));
       } finally {
         setIsLoading(false);
       }
@@ -185,7 +180,7 @@ const ProfileManager: React.FC<ProfileManagerProps> = ({ className = "" }) => {
 
       if (!result.success) {
         setError(
-          result.error ?? messageLabel("profiles.manager.error.exportFailed"),
+          profileError(result.error, "profiles.manager.error.exportFailed"),
         );
         return;
       }
@@ -197,12 +192,8 @@ const ProfileManager: React.FC<ProfileManagerProps> = ({ className = "" }) => {
         setExportProfileName(profile.name);
         setIsExportDialogOpen(true);
       }
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? textLabel(err.message)
-          : messageLabel("profiles.manager.error.exportFailed"),
-      );
+    } catch {
+      setError(messageLabel("profiles.manager.error.exportFailed"));
     } finally {
       setIsLoading(false);
     }
@@ -232,7 +223,7 @@ const ProfileManager: React.FC<ProfileManagerProps> = ({ className = "" }) => {
 
       if (!result.success) {
         setError(
-          result.error ?? messageLabel("profiles.manager.error.importFailed"),
+          profileError(result.error, "profiles.manager.error.importFailed"),
         );
         return;
       }
@@ -240,12 +231,8 @@ const ProfileManager: React.FC<ProfileManagerProps> = ({ className = "" }) => {
       await fetchProfiles();
       setIsImportDialogOpen(false);
       setImportProfileJson("");
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? textLabel(err.message)
-          : messageLabel("profiles.manager.error.importFailed"),
-      );
+    } catch {
+      setError(messageLabel("profiles.manager.error.importFailed"));
     } finally {
       setIsLoading(false);
     }
@@ -271,9 +258,13 @@ const ProfileManager: React.FC<ProfileManagerProps> = ({ className = "" }) => {
       setError(messageLabel("profiles.manager.error.invalidJson"));
       return;
     }
-    const profileJson = await file.text();
-    setImportProfileJson(profileJson);
-    await importProfileFromJson(profileJson);
+    try {
+      const profileJson = await file.text();
+      setImportProfileJson(profileJson);
+      await importProfileFromJson(profileJson);
+    } catch {
+      setError(messageLabel("profiles.manager.error.readFailed"));
+    }
   };
 
   const handleCopyToClipboard = (text: string) => {
@@ -288,139 +279,164 @@ const ProfileManager: React.FC<ProfileManagerProps> = ({ className = "" }) => {
       });
   };
 
+  const closeDialogs = () => {
+    setError(null);
+    setIsCreateDialogOpen(false);
+    setIsExportDialogOpen(false);
+    setIsImportDialogOpen(false);
+  };
+
+  const errorNotice = error && (
+    <div
+      role="alert"
+      className="rounded-md bg-tint-destructive p-sm text-destructive-foreground"
+    >
+      {tl(error)}
+    </div>
+  );
+
   return (
-    <div className={`flex flex-col ${className}`}>
-      <div className="flex justify-between items-center mb-4">
-        <h3 className="text-lg font-medium text-foreground">
-          {t("profiles.manager.title")}
-        </h3>
-        <div className="flex gap-2">
+    <div className={`flex flex-col gap-lg ${className}`}>
+      <SettingsSection>
+        <div className="flex flex-wrap justify-end gap-xs">
           <Button
             type="button"
-            onClick={() => setIsCreateDialogOpen(true)}
-            className="px-3 py-1.5 text-sm font-medium rounded"
+            onClick={() => {
+              setError(null);
+              setIsCreateDialogOpen(true);
+            }}
             disabled={isLoading}
           >
+            <Plus className="size-4" aria-hidden="true" />
             {t("profiles.manager.newProfile")}
           </Button>
           <Button
             type="button"
-            onClick={() => setIsImportDialogOpen(true)}
+            onClick={() => {
+              setError(null);
+              setIsImportDialogOpen(true);
+            }}
             variant="secondary"
-            className="px-3 py-1.5 text-sm font-medium rounded"
             disabled={isLoading}
           >
+            <Upload className="size-4" aria-hidden="true" />
             {t("profiles.manager.import")}
           </Button>
         </div>
-      </div>
 
-      {error && (
-        <div className="bg-destructive/50 border border-destructive text-destructive-foreground px-4 py-2 mb-4 rounded">
-          {tl(error)}
-        </div>
-      )}
+        {!isCreateDialogOpen &&
+          !isExportDialogOpen &&
+          !isImportDialogOpen &&
+          errorNotice}
 
-      {isLoading ? (
-        <div className="flex justify-center items-center h-24">
-          <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-primary"></div>
-        </div>
-      ) : (
-        <div
-          className={`space-y-2 max-h-72 overflow-y-auto pr-1 rounded border border-dashed p-2 transition-colors ${
-            isDragOver ? "border-primary bg-primary/10" : "border-transparent"
-          }`}
-          onDragOver={(event) => {
-            event.preventDefault();
-            setIsDragOver(true);
-          }}
-          onDragLeave={() => setIsDragOver(false)}
-          onDrop={(event) => {
-            void handleProfileDrop(event);
-          }}
-        >
-          {isDragOver ? (
-            <p className="text-center text-sm text-primary py-2">
-              {t("profiles.manager.dropHint")}
-            </p>
-          ) : null}
-          {profiles.length === 0 ? (
-            <div className="text-muted-foreground text-center py-8">
-              {t("profiles.manager.empty")}
-            </div>
-          ) : (
-            profiles.map((profile) => (
-              <div
-                key={profile.id}
-                className={`border rounded p-3 ${
-                  profile.id === currentProfileId
-                    ? "border-primary bg-primary/20"
-                    : "border-card-control-border bg-card"
-                }`}
-              >
-                <div className="flex justify-between items-start">
-                  <div className="flex-1">
-                    <h4 className="font-medium text-foreground">
-                      {profile.name}
-                    </h4>
-                    {profile.description && (
-                      <p className="text-sm text-muted-foreground mt-1">
-                        {profile.description}
-                      </p>
-                    )}
-                    <div className="text-xs text-muted-foreground mt-1">
-                      {t("profiles.manager.updatedLabel", {
-                        date: formatDateTime(profile.updatedAt),
-                      })}
+        {isLoading ? (
+          <div className="flex h-24 items-center justify-center">
+            <Spinner className="size-5 text-muted-foreground" />
+          </div>
+        ) : (
+          <div
+            className={`flex flex-col gap-xxs rounded-md transition-colors ${
+              isDragOver ? "bg-muted ring-2 ring-ring" : ""
+            }`}
+            onDragOver={(event) => {
+              event.preventDefault();
+              setIsDragOver(true);
+            }}
+            onDragLeave={() => setIsDragOver(false)}
+            onDrop={(event) => {
+              void handleProfileDrop(event);
+            }}
+          >
+            {isDragOver ? (
+              <p className="py-xs text-center text-body-sm text-primary">
+                {t("profiles.manager.dropHint")}
+              </p>
+            ) : null}
+            {!error && profiles.length === 0 ? (
+              <div className="py-xl text-center text-muted-foreground">
+                {t("profiles.manager.empty")}
+              </div>
+            ) : (
+              profiles.map((profile) => (
+                <div
+                  key={profile.id}
+                  aria-current={
+                    profile.id === currentProfileId ? "true" : undefined
+                  }
+                  className={`rounded-md p-sm ${
+                    profile.id === currentProfileId ? "bg-accent" : ""
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-sm">
+                    <div className="min-w-0 flex-1 basis-48 wrap-anywhere">
+                      <h3 className="flex items-center gap-xs heading-3">
+                        {profile.id === currentProfileId && (
+                          <Check
+                            className="size-4 shrink-0"
+                            aria-hidden="true"
+                          />
+                        )}
+                        {profile.name}
+                      </h3>
+                      {profile.description && (
+                        <p className="mt-xxs text-body-sm text-muted-foreground">
+                          {profile.description}
+                        </p>
+                      )}
+                      <div className="mt-xxs text-caption text-muted-foreground">
+                        {t("profiles.manager.updatedLabel", {
+                          date: formatDateTime(profile.updatedAt),
+                        })}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-xs">
+                      {profile.id !== currentProfileId && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => handleApplyProfile(profile.id)}
+                          size="sm"
+                        >
+                          {t("profiles.manager.apply")}
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        onClick={() => handleExportProfile(profile.id)}
+                        variant="outline"
+                        size="sm"
+                      >
+                        {t("profiles.manager.export")}
+                      </Button>
+                      {profiles.length > 1 && (
+                        <Button
+                          type="button"
+                          onClick={() => handleDeleteProfile(profile)}
+                          variant="destructive"
+                          size="sm"
+                        >
+                          {t("common.delete")}
+                        </Button>
+                      )}
                     </div>
                   </div>
-                  <div className="flex gap-2">
-                    {profile.id !== currentProfileId && (
-                      <Button
-                        type="button"
-                        onClick={() => handleApplyProfile(profile.id)}
-                        className="px-2.5 py-1 text-xs font-medium rounded"
-                      >
-                        {t("profiles.manager.apply")}
-                      </Button>
-                    )}
-                    <Button
-                      type="button"
-                      onClick={() => handleExportProfile(profile.id)}
-                      variant="secondary"
-                      className="px-2.5 py-1 text-xs font-medium rounded"
-                    >
-                      {t("profiles.manager.export")}
-                    </Button>
-                    {profiles.length > 1 && (
-                      <Button
-                        type="button"
-                        onClick={() => handleDeleteProfile(profile.id)}
-                        variant="destructive"
-                        className="px-2.5 py-1 text-xs font-medium rounded"
-                      >
-                        {t("common.delete")}
-                      </Button>
-                    )}
-                  </div>
                 </div>
-              </div>
-            ))
-          )}
-        </div>
-      )}
-
+              ))
+            )}
+          </div>
+        )}
+      </SettingsSection>
       {/* Create Profile Dialog */}
       <Dialog
         isOpen={isCreateDialogOpen}
-        onClose={() => setIsCreateDialogOpen(false)}
+        onClose={closeDialogs}
         title={t("profiles.manager.createDialogTitle")}
       >
-        <div className="space-y-4">
+        <div className="space-y-md">
           <div>
             <label
               htmlFor="profileName"
-              className="block text-sm font-medium text-card-foreground mb-1"
+              className="mb-xxs block text-body-sm font-medium text-foreground"
             >
               {t("profiles.manager.nameLabel")}
             </label>
@@ -438,7 +454,7 @@ const ProfileManager: React.FC<ProfileManagerProps> = ({ className = "" }) => {
           <div>
             <label
               htmlFor="profileDescription"
-              className="block text-sm font-medium text-card-foreground mb-1"
+              className="mb-xxs block text-body-sm font-medium text-foreground"
             >
               {t("profiles.manager.descriptionLabel")}
             </label>
@@ -452,19 +468,14 @@ const ProfileManager: React.FC<ProfileManagerProps> = ({ className = "" }) => {
             />
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              type="button"
-              onClick={() => setIsCreateDialogOpen(false)}
-              variant="secondary"
-              className="px-4 py-2 font-medium rounded"
-            >
+          {errorNotice}
+          <div className="flex justify-end gap-xs pt-xs">
+            <Button type="button" onClick={closeDialogs} variant="secondary">
               {t("common.cancel")}
             </Button>
             <Button
               type="button"
               onClick={handleCreateProfile}
-              className="px-4 py-2 font-medium rounded"
               disabled={!newProfileName.trim()}
             >
               {t("profiles.manager.create")}
@@ -476,16 +487,19 @@ const ProfileManager: React.FC<ProfileManagerProps> = ({ className = "" }) => {
       {/* Export Profile Dialog */}
       <Dialog
         isOpen={isExportDialogOpen}
-        onClose={() => setIsExportDialogOpen(false)}
+        onClose={closeDialogs}
         title={t("profiles.manager.exportDialogTitle", {
           name: exportProfileName,
         })}
       >
-        <div className="space-y-4">
+        <div className="space-y-md">
+          <p className="text-body-sm text-muted-foreground">
+            {t("profiles.manager.exportHint")}
+          </p>
           <div>
             <label
               htmlFor="exportJson"
-              className="block text-sm font-medium text-card-foreground mb-1"
+              className="mb-xxs block text-body-sm font-medium text-foreground"
             >
               {t("profiles.manager.jsonLabel")}
             </label>
@@ -498,19 +512,14 @@ const ProfileManager: React.FC<ProfileManagerProps> = ({ className = "" }) => {
             />
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              type="button"
-              onClick={() => setIsExportDialogOpen(false)}
-              variant="secondary"
-              className="px-4 py-2 font-medium rounded"
-            >
+          {errorNotice}
+          <div className="flex justify-end gap-xs pt-xs">
+            <Button type="button" onClick={closeDialogs} variant="secondary">
               {t("common.close")}
             </Button>
             <Button
               type="button"
               onClick={() => handleCopyToClipboard(exportProfileJson)}
-              className="px-4 py-2 font-medium rounded"
             >
               {t("profiles.manager.copyToClipboard")}
             </Button>
@@ -521,14 +530,17 @@ const ProfileManager: React.FC<ProfileManagerProps> = ({ className = "" }) => {
       {/* Import Profile Dialog */}
       <Dialog
         isOpen={isImportDialogOpen}
-        onClose={() => setIsImportDialogOpen(false)}
+        onClose={closeDialogs}
         title={t("profiles.manager.importDialogTitle")}
       >
-        <div className="space-y-4">
+        <div className="space-y-md">
+          <p className="text-body-sm text-muted-foreground">
+            {t("profiles.manager.importHint")}
+          </p>
           <div>
             <label
               htmlFor="importJson"
-              className="block text-sm font-medium text-card-foreground mb-1"
+              className="mb-xxs block text-body-sm font-medium text-foreground"
             >
               {t("profiles.manager.pasteJsonLabel")}
             </label>
@@ -542,21 +554,17 @@ const ProfileManager: React.FC<ProfileManagerProps> = ({ className = "" }) => {
             />
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              type="button"
-              onClick={() => setIsImportDialogOpen(false)}
-              variant="secondary"
-              className="px-4 py-2 font-medium rounded"
-            >
+          {errorNotice}
+          <div className="flex justify-end gap-xs pt-xs">
+            <Button type="button" onClick={closeDialogs} variant="secondary">
               {t("common.cancel")}
             </Button>
             <Button
               type="button"
               onClick={handleImportProfile}
-              className="px-4 py-2 font-medium rounded"
               disabled={!importProfileJson.trim()}
             >
+              <Upload className="size-4" aria-hidden="true" />
               {t("profiles.manager.import")}
             </Button>
           </div>
@@ -564,15 +572,12 @@ const ProfileManager: React.FC<ProfileManagerProps> = ({ className = "" }) => {
       </Dialog>
 
       {/* Profile Switch Shortcut — co-located per issue #45 */}
-      <div className="mt-6 rounded-lg border border-card-control-border bg-card/60 p-4">
-        <h4 className="text-sm font-semibold text-card-foreground mb-3">
-          {t("profiles.manager.shortcutHeading")}
-        </h4>
+      <SettingsSection title={t("profiles.manager.shortcutHeading")}>
         <HotkeyInput
           hotkeyKey="profileSwitch"
           label={t("profiles.manager.shortcutLabel")}
         />
-      </div>
+      </SettingsSection>
     </div>
   );
 };

@@ -1,5 +1,6 @@
 import path from "node:path";
 import { app, BrowserWindow, ipcMain, screen } from "electron";
+import { hiddenTitleBar } from "./windowChrome";
 import { attachThemeSync } from "./attachThemeSync";
 import { buildCorrectionResultWindowTitle } from "./windowTitles";
 import type { CorrectionResultPayload } from "~/features/correction/shared/correctionResult";
@@ -40,6 +41,7 @@ const createCorrectionResultWindow = (): BrowserWindow => {
 
   rendererReady = false;
   resultWindow = new BrowserWindow({
+    ...hiddenTitleBar,
     width: WINDOW_WIDTH,
     height: WINDOW_HEIGHT,
     minWidth: 420,

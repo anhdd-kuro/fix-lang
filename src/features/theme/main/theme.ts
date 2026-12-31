@@ -2,7 +2,7 @@
  * @file theme.ts
  * @description IPC handlers for UI theme persistence and cross-window sync.
  */
-import { BrowserWindow, ipcMain } from "electron";
+import { BrowserWindow, ipcMain, nativeTheme } from "electron";
 import {
   isThemeId,
   themeStore,
@@ -37,6 +37,7 @@ export const syncThemeToWindow = (webContents: Electron.WebContents): void => {
  * Registers theme-related IPC handlers.
  */
 export const registerThemeHandlers = (): void => {
+  themeStore.initialize(nativeTheme.shouldUseDarkColors);
   ipcMain.handle("get-theme", async () => ({
     themeId: themeStore.getThemeId(),
   }));

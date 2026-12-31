@@ -28,7 +28,9 @@ describe("buildModelOptionLabel", () => {
       pricing: { prompt: "0.0000004" } as ModelForLabel["pricing"],
     };
     const label = buildModelOptionLabel(model, depsFor("en"));
-    expect(label).toBe("openai/gpt-5-mini, 2024-03-15, $0.40 / 1M tokens");
+    expect(label).toBe(
+      "openai/gpt-5-mini, 2024-03-15, $0.40 / 1M input tokens",
+    );
   });
 
   it("formats a cloud model's price with the JA word order", () => {
@@ -39,7 +41,7 @@ describe("buildModelOptionLabel", () => {
     };
     const label = buildModelOptionLabel(model, depsFor("ja"));
     expect(label).toBe(
-      "openai/gpt-5-mini, 2024-03-15, 100万トークンあたり$0.40",
+      "openai/gpt-5-mini, 2024-03-15, 入力 100 万トークンあたり $0.40",
     );
   });
 
