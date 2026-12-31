@@ -1,7 +1,20 @@
-import React, { useEffect, useState } from "react";
+import {
+  UserRound,
+  SlidersHorizontal,
+  Sparkles,
+  Workflow,
+  TextCursorInput,
+  ShieldCheck,
+  Palette,
+  Lightbulb,
+  X,
+} from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
 import { twJoin } from "tailwind-merge";
 import { isPromptGenEnabled } from "~/features/core/shared/features";
 import { Button } from "./Button";
+import { SettingsHeader } from "./SettingsHeader";
+import { TabList } from "./TabList";
 import ProfileManager from "./ProfileManager";
 import { SettingSecurity } from "./security/SettingSecurity";
 import { SettingAppearance } from "./SettingAppearance";
@@ -94,67 +107,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     {
       id: "profiles",
       labelKey: "settings.modal.tabs.profiles",
-      icon: (
-        <svg
-          className="h-4 w-4"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
-          />
-        </svg>
-      ),
+      icon: <UserRound className="size-4" aria-hidden="true" />,
       component: <ProfileManager />,
     },
     {
       id: "general",
       labelKey: "settings.modal.tabs.general",
-      icon: (
-        <svg
-          className="h-4 w-4"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
-          />
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-          />
-        </svg>
-      ),
+      icon: <SlidersHorizontal className="size-4" aria-hidden="true" />,
       component: <SettingGeneral />,
     },
     {
       id: "correction",
       labelKey: "settings.modal.tabs.correction",
-      icon: (
-        <svg
-          className="h-4 w-4"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"
-          />
-        </svg>
-      ),
+      icon: <Sparkles className="size-4" aria-hidden="true" />,
       component: <SettingCorrection />,
     },
     // Directly after Transform: a combo is a chain of the presets edited there,
@@ -162,90 +127,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     {
       id: "combos",
       labelKey: "settings.modal.tabs.combos",
-      icon: (
-        <svg
-          className="h-4 w-4"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M4 6h6m0 0a2 2 0 104 0 2 2 0 00-4 0zm4 0h8M4 18h8m0 0a2 2 0 104 0 2 2 0 00-4 0zm4 0h4"
-          />
-        </svg>
-      ),
+      icon: <Workflow className="size-4" aria-hidden="true" />,
       component: <SettingCombos />,
     },
     // Beside Transform, not inside General: both are per-feature areas.
     {
       id: "autocomplete",
       labelKey: "settings.modal.tabs.autocomplete",
-      icon: (
-        <svg
-          className="h-4 w-4"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M4 7h8M4 11h6M4 15h4M14 8h6M14 12h4M14 16h5"
-          />
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M14 8l3 3m0 0l3-3m-3 3V5"
-            opacity={0.55}
-          />
-        </svg>
-      ),
+      icon: <TextCursorInput className="size-4" aria-hidden="true" />,
       component: <SettingAutocomplete />,
     },
     // Configuration only; what the guards DID is the Security dashboard tab.
     {
       id: "security",
       labelKey: "settings.modal.tabs.security",
-      icon: (
-        <svg
-          className="h-4 w-4"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
-          />
-        </svg>
-      ),
+      icon: <ShieldCheck className="size-4" aria-hidden="true" />,
       component: <SettingSecurity />,
     },
     {
       id: "appearance",
       labelKey: "settings.modal.tabs.appearance",
-      icon: (
-        <svg
-          className="h-4 w-4"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"
-          />
-        </svg>
-      ),
+      icon: <Palette className="size-4" aria-hidden="true" />,
       component: <SettingAppearance />,
     },
     // Build-time feature tag: no `--promptgen` => no PromptGen tab at all.
@@ -254,21 +156,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {
             id: "promptGen",
             labelKey: "settings.modal.tabs.promptGen",
-            icon: (
-              <svg
-                className="h-4 w-4"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"
-                />
-              </svg>
-            ),
+            icon: <Lightbulb className="size-4" aria-hidden="true" />,
             component: <SettingPromptGen />,
           },
         ] satisfies SettingsTab[])
@@ -294,6 +182,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   }, [isOpen, initialTab, tabs.length]);
 
+  const dialog = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!isOpen) return;
+    const previous = document.activeElement;
+    const target = Math.min(Math.max(initialTab, 0), tabs.length - 1);
+    dialog.current
+      ?.querySelectorAll<HTMLButtonElement>(
+        '[role="tablist"][aria-orientation="vertical"] > [role="tab"]',
+      )
+      [target]?.focus();
+    return () => {
+      if (previous instanceof HTMLElement) previous.focus();
+    };
+  }, [isOpen, initialTab, tabs.length]);
+
   const handleOverlayClick = (
     e: React.MouseEvent<HTMLDivElement, MouseEvent>,
   ) => {
@@ -307,97 +210,85 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     return null;
   }
 
+  const selectedTab = tabs[activeTab];
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay-backdrop backdrop-blur-sm"
-      onClick={handleOverlayClick}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay px-sm pt-10 pb-sm window-no-drag sm:px-lg sm:pb-lg"
+      onMouseDown={handleOverlayClick}
     >
-      <div className="flex h-[85vh] min-h-120 max-h-250 w-[80%] max-w-250 flex-col overflow-hidden rounded-lg bg-card p-6 shadow-xl">
-        <div className="mb-4 flex shrink-0 items-center justify-between">
-          <h2 className="text-xl font-semibold text-primary">
+      <div
+        ref={dialog}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-title"
+        className="flex size-full max-h-250 max-w-6xl overflow-hidden rounded-lg bg-background text-body-sm text-foreground shadow-popup"
+      >
+        <aside className="flex w-16 shrink-0 flex-col gap-xxs bg-sidebar p-xs text-sidebar-foreground sm:w-48 sm:p-sm [&>[role=tablist]]:p-xxs">
+          <h2
+            id="settings-title"
+            className="window-drag sm:flex sm:h-10 sm:items-center sm:px-sm sm:heading-2 max-sm:sr-only"
+          >
             {t("settings.modal.title")}
           </h2>
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={onClose}
-            className="rounded-md p-1.5 text-muted-foreground hover:text-foreground"
-            aria-label={t("settings.modal.close")}
-            title={t("settings.modal.close")}
-          >
-            <svg
-              className="h-5 w-5"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              aria-hidden="true"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M6 18L18 6M6 6l12 12"
-              />
-            </svg>
-          </Button>
-        </div>
-
-        {/* Tab Navigation */}
-        <div className="mb-4 shrink-0">
-          <div
-            className="grid w-full grid-cols-2 gap-2 rounded-lg p-1 sm:grid-cols-3 md:grid-cols-4"
-            role="tablist"
-            aria-label={t("settings.modal.tabsAriaLabel")}
-          >
+          <TabList vertical label={t("settings.modal.tabsAriaLabel")}>
             {tabs.map((tab, index) => {
               const isActive = activeTab === index;
-              const btnClass = twJoin(
-                "tab transition-all duration-200 rounded-md font-medium text-sm flex items-center justify-center gap-1 py-1 min-w-min",
-                isActive
-                  ? "bg-primary text-primary-foreground shadow-md"
-                  : "text-card-foreground hover:bg-secondary hover:text-foreground",
-              );
-
               return (
                 <Button
                   key={tab.id}
-                  variant={isActive ? "primary" : "ghost"}
+                  variant="ghost"
                   role="tab"
                   id={`tab-${tab.id}`}
-                  {...(isActive
-                    ? { "aria-selected": true }
-                    : { "aria-selected": false })}
+                  aria-selected={isActive}
                   aria-controls={`settings-${tab.id}`}
+                  title={t(tab.labelKey)}
                   tabIndex={isActive ? 0 : -1}
-                  className={btnClass}
+                  className={twJoin(
+                    "h-control w-full shrink-0 justify-center px-0 sm:justify-start sm:px-xs",
+                    isActive
+                      ? "bg-accent font-medium hover:bg-accent"
+                      : "font-normal hover:bg-muted",
+                  )}
                   onClick={() => setActiveTab(index)}
                   type="button"
                 >
-                  {tab.icon}
-                  <span className="whitespace-nowrap">{t(tab.labelKey)}</span>
+                  <span className="inline-flex min-w-0 items-center gap-xs [&>svg]:shrink-0">
+                    {tab.icon}
+                    <span className="sm:truncate max-sm:sr-only">
+                      {t(tab.labelKey)}
+                    </span>
+                  </span>
                 </Button>
               );
             })}
+          </TabList>
+        </aside>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex shrink-0 items-center justify-between gap-sm p-md window-drag sm:px-lg">
+            <SettingsHeader title={t(selectedTab.labelKey)} />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={onClose}
+              className="rounded-md p-1.5 text-muted-foreground hover:text-foreground"
+              aria-label={t("settings.modal.close")}
+              title={t("settings.modal.close")}
+            >
+              <X className="size-4" aria-hidden="true" />
+            </Button>
           </div>
-        </div>
 
-        {/* Tab Panels */}
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          {tabs.map(
-            (tab, index) =>
-              activeTab === index && (
-                <div
-                  key={tab.id}
-                  id={`settings-${tab.id}`}
-                  role="tabpanel"
-                  aria-labelledby={`tab-${tab.id}`}
-                  tabIndex={0}
-                  className="flex min-h-0 flex-1 flex-col overflow-y-auto p-1"
-                >
-                  {tab.component}
-                </div>
-              ),
-          )}
+          <div
+            key={selectedTab.id}
+            id={`settings-${selectedTab.id}`}
+            role="tabpanel"
+            aria-labelledby={`tab-${selectedTab.id}`}
+            tabIndex={0}
+            className="@container min-h-0 flex-1 overflow-y-auto px-md pb-lg focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-lg"
+          >
+            {selectedTab.component}
+          </div>
         </div>
       </div>
     </div>

@@ -9,7 +9,7 @@
  * exactly as they did when they were the whole tab.
  */
 import { useState } from "react";
-import { twJoin } from "tailwind-merge";
+import { TabList } from "../TabList";
 import {
   ABOUT_TABS,
   resolveActiveAboutTab,
@@ -39,18 +39,14 @@ export const AboutPanel = ({
   const activeTab = resolveActiveAboutTab(requestedTab);
 
   return (
-    <div className="flex h-full flex-col gap-3">
-      <div
-        className="flex flex-wrap gap-1"
-        role="tablist"
-        aria-label={t("about.subTabs.ariaLabel")}
-      >
+    <div className="flex h-full flex-col gap-sm">
+      <TabList label={t("about.subTabs.ariaLabel")}>
         {ABOUT_TABS.map((tab) => {
           const isActive = tab.id === activeTab;
           return (
             <Button
               key={tab.id}
-              variant={isActive ? "primary" : "ghost"}
+              variant="ghost"
               role="tab"
               id={`about-tab-${tab.id}`}
               aria-selected={isActive}
@@ -58,21 +54,16 @@ export const AboutPanel = ({
               tabIndex={isActive ? 0 : -1}
               onClick={() => setRequestedTab(tab.id)}
               type="button"
-              className={twJoin(
-                "rounded-md px-3 py-1 text-sm font-medium transition-colors",
-                isActive
-                  ? "bg-primary text-primary-foreground shadow"
-                  : "text-muted-foreground hover:bg-secondary hover:text-foreground",
-              )}
+              className="text-body font-normal text-muted-foreground aria-selected:bg-accent aria-selected:font-medium aria-selected:text-foreground"
             >
               {t(tab.labelKey)}
             </Button>
           );
         })}
-      </div>
+      </TabList>
 
       <div
-        className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-card-control-border bg-card p-4"
+        className="min-h-0 flex-1 overflow-y-auto"
         role="tabpanel"
         id={`about-panel-${activeTab}`}
         aria-labelledby={`about-tab-${activeTab}`}

@@ -368,6 +368,20 @@ describe("Homebrew one-click install", () => {
     });
   });
 
+  it("records an empty marker path when the running bundle is unknown", async () => {
+    const { service, startUpgrade, pendingInstall } = createService({
+      canInstall: true,
+      appPath: null,
+    });
+    await service.checkForUpdates();
+    await service.installUpdate();
+
+    expect(startUpgrade).toHaveBeenCalledWith(null);
+    expect(pendingInstall.write).toHaveBeenCalledWith(
+      expect.objectContaining({ appPath: "" }),
+    );
+  });
+
   it("refuses to install when no checked release is available", async () => {
     const { service, startUpgrade, quitApp } = createService({
       canInstall: true,

@@ -372,6 +372,6 @@ describe("formatAutocompleteCount / formatAutocompleteCost / formatAutocompleteC
         { kind: "value", value: 240, partial: { known: 2, total: 3 } },
         t,
       ),
-    ).toBe("2 of 3 known"); // hand-computed from en/dashboard.json, not re-derived via t()
+    ).toBe("Data for 2 of 3 responses"); // hand-computed from en/dashboard.json, not re-derived via t()
   });
 });

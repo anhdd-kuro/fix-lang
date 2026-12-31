@@ -34,6 +34,10 @@ type ElectronApiMock = {
   signalCorrectionResultReady: ReturnType<typeof vi.fn>;
   closeCorrectionResultWindow: ReturnType<typeof vi.fn>;
   getTheme: ReturnType<typeof vi.fn>;
+  getAppearanceTypography: ReturnType<typeof vi.fn>;
+  setAppearanceFontSize: ReturnType<typeof vi.fn>;
+  setAppearanceFontFamily: ReturnType<typeof vi.fn>;
+  onAppearanceTypographyChanged: ReturnType<typeof vi.fn>;
   onThemeChanged: ReturnType<typeof vi.fn>;
   setTheme: ReturnType<typeof vi.fn>;
   // `<I18nProvider>` reads these off `window.electronAPI` on mount (see
@@ -199,7 +203,10 @@ describe("CorrectionResultWindow", () => {
         .querySelector(`[aria-label="${jaCopy}"]`)
         ?.className.includes("bg-primary"),
     ).toBe(true);
-    expect(container.querySelector("footer")?.className).toContain("gap-4");
+    expect(container.querySelector("footer")?.className).toContain("gap-xs");
+    expect(container.querySelector("header.window-drag h1")?.textContent).toBe(
+      jaHeading,
+    );
 
     // Prove the locale actually changed the wording, not just an English
     // fallback silently passing the assertions above.

@@ -37,13 +37,13 @@ export const resetHotkeyThrottleForTests = (): void => {
   lastHotkeyInvokeAt.clear();
 };
 
-export const checkShortcut = (shortcut: boolean) => {
-  if (!shortcut) {
-    console.error(`Shortcut ${shortcut} is not set in settings.`);
+export const checkShortcut = (registered: boolean, shortcut: string) => {
+  if (!registered) {
     handleError(
       new LocalizedError(
-        `Shortcut ${shortcut} is not set in settings.`,
+        `Failed to register shortcut ${shortcut}.`,
         "notifications.error.hotkeyRegistrationFailed.body",
+        { shortcut },
       ),
     );
     return false;

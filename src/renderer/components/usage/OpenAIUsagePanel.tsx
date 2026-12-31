@@ -18,6 +18,7 @@
  *
  * The admin key never reaches this component — only key-free parsed view-models.
  */
+import { UsageCard } from "./UsageCard";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   UsageCostShareChart,
@@ -51,21 +52,6 @@ const RANGES: { id: UsageRange; labelKey: TranslationKey }[] = [
 
 type CardOutcome = { ok: false; reason: UsageDegradedReason } | { ok: true };
 
-const CardShell = ({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) => (
-  <div className="rounded-lg border border-card-control-border bg-card p-3">
-    <div className="mb-1 text-xs uppercase tracking-wide text-primary">
-      {title}
-    </div>
-    {children}
-  </div>
-);
-
 /**
  * Content gated on ONE `CardResult`. Split out from `Card` so the spend card can
  * hold two of them: its total and its per-project breakdown arrive from separate
@@ -84,7 +70,7 @@ const CardBody = ({
   result.ok ? (
     <>{children}</>
   ) : (
-    <div className="text-sm text-muted-foreground">
+    <div role="status" className="text-body-sm text-muted-foreground">
       {usageDegradedMessage(result.reason, t)}
     </div>
   );
@@ -100,11 +86,11 @@ const Card = ({
   t: Translator;
   children: React.ReactNode;
 }) => (
-  <CardShell title={title}>
+  <UsageCard title={title}>
     <CardBody result={result} t={t}>
       {children}
     </CardBody>
-  </CardShell>
+  </UsageCard>
 );
 
 /**
@@ -142,15 +128,12 @@ export const OpenAIUsagePanel = ({ onOpenSettings }: OpenAIUsagePanelProps) => {
   if (hasKey === false) {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
-        <div className="max-w-xs rounded-lg border border-card-control-border bg-card px-6 py-8 text-center">
-          <h2 className="mb-2 text-lg font-semibold text-primary">OpenAI</h2>
-          <p className="mb-3 text-sm text-muted-foreground">
+        <div className="max-w-xs surface-card px-6 py-8 text-center">
+          <h2 className="mb-2 heading-3">OpenAI</h2>
+          <p className="mb-3 text-body-sm text-muted-foreground">
             {t("usage.openai.emptyState.description")}
           </p>
-          <Button
-            onClick={onOpenSettings}
-            className="rounded px-3 py-1.5 text-sm"
-          >
+          <Button onClick={onOpenSettings}>
             {t("usage.emptyState.openSettings")}
           </Button>
         </div>
@@ -172,8 +155,8 @@ export const OpenAIUsagePanel = ({ onOpenSettings }: OpenAIUsagePanelProps) => {
   );
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-y-auto p-1">
-      <div className="flex items-center gap-2">
+    <div className="flex h-full flex-col gap-sm overflow-y-auto p-1">
+      <div className="flex items-center gap-xs">
         <SegmentedControl
           value={range}
           onChange={setRange}
@@ -187,7 +170,7 @@ export const OpenAIUsagePanel = ({ onOpenSettings }: OpenAIUsagePanelProps) => {
           variant="secondary"
           onClick={debouncedRefresh}
           disabled={loading}
-          className="ml-auto rounded-sm px-2 py-0.5 text-xs"
+          className="ml-auto rounded-sm px-2 py-0.5 text-caption"
         >
           {loading ? t("usage.refreshing") : t("common.refresh")}
         </Button>
@@ -196,23 +179,23 @@ export const OpenAIUsagePanel = ({ onOpenSettings }: OpenAIUsagePanelProps) => {
       {/* Billed spend for the range, with its per-project breakdown in the same
           card — one figure and the projects it splits into. The two arrive from
           separate /costs requests, so each half degrades on its own. */}
-      <CardShell title={t("usage.openai.spend.title", { range: rangeLabel })}>
+      <UsageCard title={t("usage.openai.spend.title", { range: rangeLabel })}>
         <CardBody result={costs ?? fallback} t={t}>
           {costs?.ok && (
-            <div className="text-xl font-semibold tabular-nums text-foreground">
+            <div className="text-title tabular-nums text-foreground">
               {formatUsageUsd(costs.data.totalUsd)}
             </div>
           )}
         </CardBody>
 
-        <div className="mt-3 border-t border-card-control-border pt-2">
-          <div className="mb-1 text-xs uppercase tracking-wide text-muted-foreground">
+        <div className="mt-3 border-t border-border pt-2">
+          <div className="mb-1 heading-3">
             {t("usage.openai.projectSpend.subtitle")}
           </div>
           <CardBody result={projectCosts ?? fallback} t={t}>
             {projectCosts?.ok &&
               (projectCosts.data.projects.length === 0 ? (
-                <div className="text-sm text-muted-foreground">
+                <div className="text-body-sm text-muted-foreground">
                   {t("usage.openai.projectSpend.empty")}
                 </div>
               ) : (
@@ -227,9 +210,9 @@ export const OpenAIUsagePanel = ({ onOpenSettings }: OpenAIUsagePanelProps) => {
                       titleKey="usage.chart.costShare.byProject"
                     />
                   </div>
-                  <table className="w-full text-sm">
+                  <table className="w-full text-body-sm">
                     <thead>
-                      <tr className="text-left text-xs uppercase tracking-wide text-muted-foreground">
+                      <tr className="table-header-text bg-muted text-left text-foreground">
                         <th className="py-1 pr-2 font-medium">
                           {t("usage.columns.project")}
                         </th>
@@ -244,7 +227,7 @@ export const OpenAIUsagePanel = ({ onOpenSettings }: OpenAIUsagePanelProps) => {
                         return (
                           <tr
                             key={row.projectId}
-                            className="border-t border-card-control-border"
+                            className="border-t border-border"
                           >
                             <td
                               className="py-1 pr-2 text-foreground max-w-56 truncate"
@@ -265,10 +248,10 @@ export const OpenAIUsagePanel = ({ onOpenSettings }: OpenAIUsagePanelProps) => {
           </CardBody>
         </div>
 
-        <div className="mt-2 text-xs text-muted-foreground">
+        <div className="mt-2 text-caption text-muted-foreground">
           {t("usage.openai.spend.note")}
         </div>
-      </CardShell>
+      </UsageCard>
 
       {/* Token + request totals */}
       <Card
@@ -277,28 +260,28 @@ export const OpenAIUsagePanel = ({ onOpenSettings }: OpenAIUsagePanelProps) => {
         t={t}
       >
         {completions?.ok && (
-          <div className="flex gap-6 text-sm text-card-foreground">
+          <div className="flex gap-6 text-body-sm text-card-foreground">
             <div>
-              <div className="text-xs text-muted-foreground">
+              <div className="text-caption text-muted-foreground">
                 {t("usage.columns.inputTokens")}
               </div>
-              <div className="text-xl font-semibold tabular-nums text-foreground">
+              <div className="text-title tabular-nums text-foreground">
                 {formatNumber(completions.data.totalInputTokens)}
               </div>
             </div>
             <div>
-              <div className="text-xs text-muted-foreground">
+              <div className="text-caption text-muted-foreground">
                 {t("usage.columns.outputTokens")}
               </div>
-              <div className="text-xl font-semibold tabular-nums text-foreground">
+              <div className="text-title tabular-nums text-foreground">
                 {formatNumber(completions.data.totalOutputTokens)}
               </div>
             </div>
             <div>
-              <div className="text-xs text-muted-foreground">
+              <div className="text-caption text-muted-foreground">
                 {t("usage.columns.requests")}
               </div>
-              <div className="text-xl font-semibold tabular-nums text-foreground">
+              <div className="text-title tabular-nums text-foreground">
                 {formatNumber(completions.data.totalRequests)}
               </div>
             </div>
@@ -314,13 +297,13 @@ export const OpenAIUsagePanel = ({ onOpenSettings }: OpenAIUsagePanelProps) => {
       >
         {completions?.ok &&
           (completions.data.perModel.length === 0 ? (
-            <div className="text-sm text-muted-foreground">
+            <div className="text-body-sm text-muted-foreground">
               {t("usage.perModel.empty")}
             </div>
           ) : (
-            <table className="w-full text-sm">
+            <table className="w-full text-body-sm">
               <thead>
-                <tr className="text-left text-xs uppercase tracking-wide text-muted-foreground">
+                <tr className="table-header-text bg-muted text-left text-foreground">
                   <th className="py-1 pr-2 font-medium">
                     {t("usage.columns.model")}
                   </th>
@@ -337,10 +320,7 @@ export const OpenAIUsagePanel = ({ onOpenSettings }: OpenAIUsagePanelProps) => {
               </thead>
               <tbody>
                 {completions.data.perModel.map((row) => (
-                  <tr
-                    key={row.model}
-                    className="border-t border-card-control-border"
-                  >
+                  <tr key={row.model} className="border-t border-border">
                     <td
                       className="py-1 pr-2 text-foreground max-w-40 truncate"
                       title={row.model}

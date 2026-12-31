@@ -199,7 +199,7 @@ describe("ModelSelect", () => {
         featureModel?: string;
         selectedModel?: string;
       } = {},
-      onFormSubmit?: ReturnType<typeof vi.fn>,
+      onFormSubmit?: () => void,
     ) => {
       const api = {
         fetchAIModels: vi.fn().mockResolvedValue({
@@ -348,6 +348,19 @@ describe("ModelSelect", () => {
       );
     });
 
+    it("uses the compact connect prompt on narrow surfaces", async () => {
+      await mount(
+        { compact: true },
+        { models: [], states: {}, selectedModel: "" },
+      );
+      expect(container.textContent).toContain(
+        tEn("guide.setup.provider.title"),
+      );
+      expect(container.textContent).not.toContain(
+        tEn("models.select.placeholder.noProviders"),
+      );
+    });
+
     it("surfaces a stored default that its provider no longer serves", async () => {
       await mount({}, { models: [], states: {} });
 
@@ -366,9 +379,8 @@ describe("ModelSelect", () => {
       await waitForUi();
     };
 
-    /** Every menu row is a `<p title>`; the group heading is not. */
     const menuRowTexts = (): string[] =>
-      [...container.querySelectorAll("p[title]")].map(
+      [...container.querySelectorAll('[role="option"] [title]')].map(
         (row) => row.getAttribute("title") ?? "",
       );
 

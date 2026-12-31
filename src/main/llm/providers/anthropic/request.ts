@@ -25,20 +25,31 @@ import {
   aiSdkSystemOption,
 } from "~/main/llm/providers/aiSdkCallSettings";
 import { keepAliveFetch } from "~/main/llm/httpKeepAlive";
+import { msg } from "~/features/i18n/shared/message";
 import { notifyRequestError } from "~/main/notifications/error";
 
 export const makeAnthropicAIRequest = async (options: AIRequestOptions) => {
   const profileId = getCurrentProfileId();
   if (!profileId) {
     const error = new Error("No active profile.");
-    notifyRequestError(options, error);
+    notifyRequestError(
+      options,
+      error,
+      msg("notifications.error.noActiveProfile.body"),
+    );
     throw error;
   }
 
   const apiKey = (await getProfileSecret(profileId, "anthropic", "api")) ?? "";
   if (!apiKey.trim()) {
     const error = new Error("Anthropic API key is missing.");
-    notifyRequestError(options, error);
+    notifyRequestError(
+      options,
+      error,
+      msg("notifications.error.providerCredentials.body", {
+        provider: "Anthropic",
+      }),
+    );
     throw error;
   }
 
@@ -91,7 +102,9 @@ export const makeAnthropicAIRequest = async (options: AIRequestOptions) => {
     notifyRequestError(
       options,
       error,
-      "Failed to get a response from Anthropic.",
+      msg("notifications.error.providerRequest.body", {
+        provider: "Anthropic",
+      }),
     );
     throw error;
   }

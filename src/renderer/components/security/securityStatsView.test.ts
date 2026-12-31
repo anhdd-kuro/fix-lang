@@ -277,9 +277,9 @@ describe("resolveSecurityStatsView", () => {
     expect(SECURITY_CHART_KEYS.secretEmpty).toBe(
       "security.stats.charts.secret.empty",
     );
-    expect(tEn(SECURITY_CHART_KEYS.secretTitle)).toBe("Secret gate outcomes");
+    expect(tEn(SECURITY_CHART_KEYS.secretTitle)).toBe("Secret guard decisions");
     expect(tEn(SECURITY_CHART_KEYS.secretEmpty)).toBe(
-      "No secret gate outcomes in this range.",
+      "No secret guard decisions in this range.",
     );
   });
 

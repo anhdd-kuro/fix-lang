@@ -12,7 +12,7 @@ const registerDevToolsShortcut = (): void => {
     const win = BrowserWindow.getFocusedWindow();
     if (win) win.webContents.toggleDevTools();
   });
-  checkShortcut(ret);
+  checkShortcut(ret, "F12");
 };
 
 /**

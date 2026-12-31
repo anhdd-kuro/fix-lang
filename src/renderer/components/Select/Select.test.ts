@@ -14,9 +14,9 @@ describe("Select", () => {
       ),
     );
 
-    expect(markup).toContain("border-control-border");
-    expect(markup).toContain("bg-secondary");
-    expect(markup).toContain("p-2");
+    expect(markup).toContain("border-input");
+    expect(markup).toContain("bg-background");
+    expect(markup).toContain("px-sm");
     expect(markup).toContain("focus-visible:ring-ring");
     expect(markup).toContain("outline-none");
     expect(markup).not.toContain("border-current");

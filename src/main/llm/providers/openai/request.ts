@@ -23,6 +23,7 @@ import {
   aiSdkSystemOption,
 } from "~/main/llm/providers/aiSdkCallSettings";
 import { keepAliveFetch } from "~/main/llm/httpKeepAlive";
+import { msg } from "~/features/i18n/shared/message";
 import { notifyRequestError } from "~/main/notifications/error";
 
 export const makeOpenAIAIRequest = async (options: AIRequestOptions) => {
@@ -32,7 +33,13 @@ export const makeOpenAIAIRequest = async (options: AIRequestOptions) => {
     : null;
   if (!apiKey) {
     const error = new Error("OpenAI API key is missing.");
-    notifyRequestError(options, error);
+    notifyRequestError(
+      options,
+      error,
+      msg("notifications.error.providerCredentials.body", {
+        provider: "OpenAI",
+      }),
+    );
     throw error;
   }
 
@@ -82,7 +89,11 @@ export const makeOpenAIAIRequest = async (options: AIRequestOptions) => {
     return result;
   } catch (error) {
     console.error("makeOpenAIAIRequest error:", error);
-    notifyRequestError(options, error, "Failed to get a response from OpenAI.");
+    notifyRequestError(
+      options,
+      error,
+      msg("notifications.error.providerRequest.body", { provider: "OpenAI" }),
+    );
     throw error;
   }
 };

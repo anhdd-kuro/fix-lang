@@ -20,6 +20,11 @@ import type { HistoryEntry } from "~/features/history/store/historyStore";
 import type { Formatters } from "~/features/i18n/shared/format";
 import type { Translator } from "~/features/i18n/shared/translate";
 
+type CostSnapshot = {
+  costStatus?: HistoryEntry["costStatus"];
+  estimatedCostUsd?: HistoryEntry["estimatedCostUsd"] | null;
+};
+
 /** Intent for rendering a history entry's cost — not yet a formatted string. */
 export type CostDisplay =
   | { kind: "na" }
@@ -45,9 +50,7 @@ const STANDARD_DISPLAY = {
  * formatting it — currency grouping/decimal conventions are locale-specific
  * and belong in `formatCostLabel`/`useI18n().formatNumber`.
  */
-export const resolveCostDisplay = (
-  entry: Pick<HistoryEntry, "costStatus" | "estimatedCostUsd">,
-): CostDisplay => {
+export const resolveCostDisplay = (entry: CostSnapshot): CostDisplay => {
   if (entry.costStatus === "zero") {
     return { kind: "amount", valueUsd: 0, ...STANDARD_DISPLAY };
   }
@@ -72,7 +75,7 @@ export const resolveCostDisplay = (
  * React/electron dependency so it stays unit-testable without a provider.
  */
 export const formatCostLabel = (
-  entry: Pick<HistoryEntry, "costStatus" | "estimatedCostUsd">,
+  entry: CostSnapshot,
   t: Translator,
   formatNumber: Formatters["formatNumber"],
 ): string => {

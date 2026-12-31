@@ -1,9 +1,12 @@
+import { Trash2, RotateCw, X } from "lucide-react";
+import { Card, CardContent } from "./Card";
 /**
  * @file ModelManagerDialog.tsx
  * @description Modal dialog for managing local LLM models
  */
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "./Button";
+import { Spinner } from "./Spinner";
 import { useI18n } from "../i18n/useI18n";
 import type { Model } from "~/features/providers/store/apiStore";
 
@@ -17,7 +20,6 @@ type RecommendedModel = {
   size: number; // Size in bytes
   tags: string[];
   status?: ModelInstallStatus;
-  error?: string;
 };
 
 type ModelManagerProps = {
@@ -48,6 +50,7 @@ export default function ModelManagerDialog({
   // Loading states
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   // Format file size to a human-readable string
   const formatSize = (size: number): string => {
@@ -65,6 +68,7 @@ export default function ModelManagerDialog({
   const loadModels = useCallback(async () => {
     try {
       setIsLoading(true);
+      setLoadFailed(false);
       // Get installed models from the store
       const result = await window.electronAPI.fetchAIModels();
 
@@ -78,6 +82,7 @@ export default function ModelManagerDialog({
       } else {
         console.error("Unexpected result format from fetchAIModels", result);
         setLocalModels([]);
+        setLoadFailed(true);
       }
 
       // Get recommended models
@@ -85,6 +90,7 @@ export default function ModelManagerDialog({
       setRecommendedModels(recommended);
     } catch (error) {
       console.error("Failed to load models:", error);
+      setLoadFailed(true);
     } finally {
       setIsLoading(false);
     }
@@ -117,7 +123,6 @@ export default function ModelManagerDialog({
             ? {
                 ...model,
                 status: result.success ? "success" : "error",
-                error: result.error,
               }
             : model,
         ),
@@ -138,7 +143,6 @@ export default function ModelManagerDialog({
             ? {
                 ...model,
                 status: "error",
-                error: error instanceof Error ? error.message : String(error),
               }
             : model,
         ),
@@ -156,19 +160,11 @@ export default function ModelManagerDialog({
         // Refresh the model list
         void refreshModels();
       } else {
-        alert(
-          t("models.manager.deleteFailedAlert", {
-            message: result.error ?? "",
-          }),
-        );
+        alert(t("models.manager.deleteFailedAlert"));
       }
     } catch (error) {
       console.error(`Failed to delete model ${modelName}:`, error);
-      alert(
-        t("models.manager.errorAlert", {
-          message: error instanceof Error ? error.message : String(error),
-        }),
-      );
+      alert(t("models.manager.errorAlert"));
     }
   };
 
@@ -184,125 +180,146 @@ export default function ModelManagerDialog({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black flex items-center justify-center z-50">
-      <div className="bg-card rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay px-lg pt-10 pb-lg window-no-drag">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="model-manager-title"
+        className="flex size-full max-h-200 max-w-4xl flex-col overflow-hidden rounded-lg bg-background text-body-sm shadow-popup"
+      >
         {/* Header */}
-        <div className="flex justify-between items-center p-4 border-b border-card-control-border">
-          <h2 className="text-xl font-semibold text-foreground">
+        <div className="flex items-center justify-between px-lg pt-md window-drag">
+          <h2 id="model-manager-title" className="heading-2">
             {t("models.manager.title")}
           </h2>
           <Button
             onClick={onClose}
             variant="ghost"
+            size="icon"
             className="text-muted-foreground hover:text-foreground"
             aria-label={t("common.close")}
           >
-            ✕
+            <X className="size-4" aria-hidden="true" />
           </Button>
         </div>
 
         {/* Tabs */}
-        <div className="flex border-b border-card-control-border">
+        <div className="flex flex-wrap items-center gap-xxs px-lg py-sm">
           <Button
-            variant={activeTab === "installed" ? "primary" : "ghost"}
-            className={`px-4 py-2 ${
+            variant="ghost"
+            aria-pressed={activeTab === "installed"}
+            className={
               activeTab === "installed"
-                ? "border-b-2 border-primary"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
+                ? "bg-accent text-foreground"
+                : "text-muted-foreground"
+            }
             onClick={() => setActiveTab("installed")}
           >
             {t("models.manager.tabs.installed")}
           </Button>
           <Button
-            variant={activeTab === "recommended" ? "primary" : "ghost"}
-            className={`px-4 py-2 ${
+            variant="ghost"
+            aria-pressed={activeTab === "recommended"}
+            className={
               activeTab === "recommended"
-                ? "border-b-2 border-primary"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
+                ? "bg-accent text-foreground"
+                : "text-muted-foreground"
+            }
             onClick={() => setActiveTab("recommended")}
           >
             {t("models.manager.tabs.recommended")}
           </Button>
-          <div className="ml-auto px-4 py-2">
+          <div className="ml-auto">
             <Button
               onClick={refreshModels}
               variant="ghost"
               disabled={isRefreshing}
-              className={`text-card-foreground hover:text-foreground ${
+              className={`text-foreground hover:text-foreground ${
                 isRefreshing ? "animate-spin" : ""
               }`}
+              size="icon"
+              aria-label={t("models.manager.refresh")}
               title={t("models.manager.refresh")}
             >
-              ↻
+              <RotateCw aria-hidden="true" className="size-4" />
             </Button>
           </div>
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-auto p-4">
+        <div className="min-h-0 flex-1 overflow-auto px-lg pb-lg">
+          {loadFailed && (
+            <p
+              role="alert"
+              className="text-body-sm text-destructive-foreground"
+            >
+              {t("models.manager.loadFailed")}
+            </p>
+          )}
           {isLoading ? (
-            <div className="flex justify-center items-center h-full">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+            <div className="flex h-full items-center justify-center">
+              <Spinner className="size-5 text-muted-foreground" />
             </div>
           ) : activeTab === "installed" ? (
             /* Installed Models Tab */
             <div>
-              {localModels.length === 0 ? (
-                <div className="text-center text-muted-foreground py-8">
+              {localModels.length === 0 && !loadFailed ? (
+                <div className="py-xl text-center text-muted-foreground">
                   <p>{t("models.manager.installed.empty")}</p>
                   <Button
                     onClick={() => setActiveTab("recommended")}
                     variant="ghost"
-                    className="mt-2 text-primary hover:underline"
+                    className="mt-xs text-primary hover:underline"
                   >
                     {t("models.manager.installed.browseRecommended")}
                   </Button>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid gap-md md:grid-cols-2">
                   {localModels.map((model) => (
-                    <div
-                      key={model.id}
-                      className="border border-card-control-border rounded-lg p-4 bg-card hover:bg-accent"
-                    >
-                      <div className="flex justify-between">
-                        <h3 className="text-lg font-medium text-foreground">
-                          {model.name}
-                        </h3>
-                        <div className="flex space-x-2">
-                          <Button
-                            onClick={() =>
-                              setDeleteConfirmation({
-                                isOpen: true,
-                                modelName: model.local?.path,
-                              })
-                            }
-                            variant="destructive"
-                            title={t("models.manager.deleteTitle")}
-                          >
-                            🗑️
-                          </Button>
+                    <Card size="sm" key={model.id}>
+                      <CardContent className="wrap-anywhere">
+                        <div className="flex flex-wrap justify-between gap-sm">
+                          <h3 className="heading-3">{model.name}</h3>
+                          <div className="flex space-x-xs">
+                            <Button
+                              onClick={() =>
+                                setDeleteConfirmation({
+                                  isOpen: true,
+                                  modelName: model.local?.path,
+                                })
+                              }
+                              variant="destructive"
+                              size="icon-sm"
+                              aria-label={t("models.manager.deleteTitle", {
+                                name: model.name,
+                              })}
+                              title={t("models.manager.deleteTitle", {
+                                name: model.name,
+                              })}
+                            >
+                              <Trash2 className="size-4" aria-hidden="true" />
+                            </Button>
+                          </div>
                         </div>
-                      </div>
-                      <div className="mt-2 text-sm text-muted-foreground">
-                        <div>
-                          {t("models.manager.pathLabel")}{" "}
-                          <span className="text-card-foreground">
-                            {model.local?.path}
-                          </span>
-                        </div>
-                        {model.local?.size && (
+                        <div className="mt-xs text-body-sm text-muted-foreground">
                           <div>
-                            {t("models.manager.sizeLabel")}{" "}
-                            <span className="text-card-foreground">
-                              {formatSize(model.local.size)}
+                            {t("models.manager.pathLabel")}{" "}
+                            <span className="text-foreground">
+                              {model.local?.path}
                             </span>
                           </div>
-                        )}
-                      </div>
-                    </div>
+                          {model.local?.size && (
+                            <div>
+                              {t("models.manager.sizeLabel")}{" "}
+                              <span className="text-foreground">
+                                {formatSize(model.local.size)}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </CardContent>
+                    </Card>
                   ))}
                 </div>
               )}
@@ -310,77 +327,71 @@ export default function ModelManagerDialog({
           ) : (
             /* Recommended Models Tab */
             <div>
-              {recommendedModels.length === 0 ? (
-                <div className="text-center text-muted-foreground py-8">
+              {recommendedModels.length === 0 && !loadFailed ? (
+                <div className="py-xl text-center text-muted-foreground">
                   <p>{t("models.manager.recommended.empty")}</p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 gap-4">
+                <div className="grid grid-cols-1 gap-md">
                   {recommendedModels.map((model) => (
-                    <div
-                      key={model.name}
-                      className="border border-card-control-border rounded-lg p-4 bg-card hover:bg-accent"
-                    >
-                      <div className="flex justify-between">
-                        <h3 className="text-lg font-medium text-foreground">
-                          {model.name}
-                        </h3>
-                        <div>
-                          <Button
-                            onClick={() => installModel(model.name)}
-                            variant={
-                              model.status === "error"
-                                ? "destructive"
-                                : "primary"
-                            }
-                            disabled={model.status === "installing"}
-                            className={`px-3 py-1 rounded text-sm ${
-                              model.status === "success"
-                                ? "bg-success text-success-foreground cursor-default [&:where(:enabled:hover)]:bg-success [&:where(:enabled:active)]:bg-success"
+                    <Card size="sm" key={model.name}>
+                      <CardContent className="wrap-anywhere">
+                        <div className="flex flex-wrap justify-between gap-sm">
+                          <h3 className="heading-3">{model.name}</h3>
+                          <div>
+                            <Button
+                              onClick={() => installModel(model.name)}
+                              variant={
+                                model.status === "error"
+                                  ? "destructive"
+                                  : "primary"
+                              }
+                              disabled={model.status === "installing"}
+                              className={
+                                model.status === "installing"
+                                  ? "cursor-wait"
+                                  : undefined
+                              }
+                            >
+                              {model.status === "success"
+                                ? t("models.manager.install.installed")
                                 : model.status === "installing"
-                                  ? "bg-primary text-primary-foreground animate-pulse cursor-wait"
+                                  ? t("models.manager.install.installing")
                                   : model.status === "error"
-                                    ? "bg-destructive text-destructive-foreground"
-                                    : "bg-primary text-primary-foreground hover:bg-primary"
-                            }`}
-                          >
-                            {model.status === "success"
-                              ? t("models.manager.install.installed")
-                              : model.status === "installing"
-                                ? t("models.manager.install.installing")
-                                : model.status === "error"
-                                  ? t("common.retry")
-                                  : t("models.manager.install.install")}
-                          </Button>
+                                    ? t("common.retry")
+                                    : t("models.manager.install.install")}
+                            </Button>
+                          </div>
                         </div>
-                      </div>
-                      <p className="mt-2 text-card-foreground">
-                        {model.description}
-                      </p>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {model.tags.map((tag) => (
-                          <span
-                            key={tag}
-                            className="px-2 py-1 bg-secondary rounded-full text-xs text-card-foreground"
-                          >
-                            {tag}
+                        <p className="mt-xs text-foreground">
+                          {model.description}
+                        </p>
+                        <div className="mt-xs flex flex-wrap gap-xs">
+                          {model.tags.map((tag) => (
+                            <span
+                              key={tag}
+                              className="rounded-sm bg-muted px-xs py-xxs text-caption"
+                            >
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                        <div className="mt-xs text-body-sm text-muted-foreground">
+                          <span>
+                            {t("models.manager.sizeLabel")}{" "}
+                            {formatSize(model.size)}
                           </span>
-                        ))}
-                      </div>
-                      <div className="mt-2 text-sm text-muted-foreground">
-                        <span>
-                          {t("models.manager.sizeLabel")}{" "}
-                          {formatSize(model.size)}
-                        </span>
-                      </div>
-                      {model.status === "error" && model.error && (
-                        <div className="mt-2 text-sm text-destructive">
-                          {t("models.manager.recommendedError", {
-                            message: model.error,
-                          })}
                         </div>
-                      )}
-                    </div>
+                        {model.status === "error" && (
+                          <div
+                            role="alert"
+                            className="mt-xs text-body-sm text-destructive-foreground"
+                          >
+                            {t("models.manager.recommendedError")}
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
                   ))}
                 </div>
               )}
@@ -390,21 +401,29 @@ export default function ModelManagerDialog({
 
         {/* Delete Confirmation Dialog */}
         {deleteConfirmation.isOpen && (
-          <div className="fixed inset-0 bg-black flex items-center justify-center z-50">
-            <div className="bg-card rounded-lg shadow-xl p-6 max-w-md w-full">
-              <h3 className="text-xl font-semibold text-foreground mb-4">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay px-lg pt-10 pb-lg window-no-drag">
+            <div
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="confirm-delete-title"
+              aria-describedby="confirm-delete-message"
+              className="w-full max-w-md rounded-lg bg-card p-lg shadow-popup"
+            >
+              <h3 id="confirm-delete-title" className="mb-md heading-2">
                 {t("models.manager.confirmDelete.title")}
               </h3>
-              <p className="text-card-foreground mb-6">
+              <p
+                id="confirm-delete-message"
+                className="mb-lg wrap-anywhere text-foreground"
+              >
                 {t("models.manager.confirmDelete.message", {
                   modelName: deleteConfirmation.modelName ?? "",
                 })}
               </p>
-              <div className="flex justify-end space-x-3">
+              <div className="flex justify-end space-x-sm">
                 <Button
                   onClick={() => setDeleteConfirmation({ isOpen: false })}
                   variant="secondary"
-                  className="px-4 py-2 rounded"
                 >
                   {t("common.cancel")}
                 </Button>
@@ -413,7 +432,6 @@ export default function ModelManagerDialog({
                     deleteModel(deleteConfirmation.modelName || "")
                   }
                   variant="destructive"
-                  className="px-4 py-2 rounded"
                 >
                   {t("common.delete")}
                 </Button>

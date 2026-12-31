@@ -7,6 +7,7 @@
  * per-model table) from the PURE aggregators in modelsAggregations.ts. No
  * fetch/IPC on mount or tab switch (reads from props).
  */
+import { categoryToken } from "../analytics/chartPalette";
 import { useMemo, useState } from "react";
 import { Button } from "./Button";
 import { ModelsBreakdownDonut, ModelsTokenUsageChart } from "./ModelsCharts";
@@ -32,23 +33,10 @@ type ModelsPanelProps = {
   range: AnalyticsRange;
 };
 
-/** Theme-aware marker palette — cycles chart / status tokens by rank. */
-const MARKER_VARS = [
-  "var(--chart-1)",
-  "var(--chart-3)",
-  "var(--chart-4)",
-  "var(--chart-5)",
-  "var(--success)",
-  "var(--warning)",
-  "var(--primary)",
-  "var(--destructive)",
-] as const;
-
 /** How many model rows to show before "Show more". */
 const COLLAPSED_ROWS = 5;
 
-const markerColor = (rank: number): string =>
-  MARKER_VARS[rank % MARKER_VARS.length];
+const markerColor = (rank: number): string => `var(${categoryToken(rank)})`;
 
 export const ModelsPanel = ({ history, range }: ModelsPanelProps) => {
   const { t, tl, tm, formatNumber } = useI18n();
@@ -72,29 +60,27 @@ export const ModelsPanel = ({ history, range }: ModelsPanelProps) => {
   const hiddenCount = rows.length - visibleRows.length;
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-8">
+    <div className="stack-md w-full">
       {/* Global model switch — same persist path as Tray. */}
-      <div className="rounded-lg border border-card-control-border bg-card p-4">
+      <div className="surface-card overflow-x-auto p-md">
         <ModelSelect saveOnChange showAdditionalInfo />
       </div>
 
       {rows.length === 0 ? (
-        <p className="p-4 text-sm text-muted-foreground">
+        <p role="status" className="p-md text-body-sm text-muted-foreground">
           {t("models.usage.empty")}
         </p>
       ) : (
         <>
           <ModelsTokenUsageChart bars={bars} />
 
-          <div className="rounded-lg border border-card-control-border bg-card p-4">
-            <div className="mb-3 text-xs uppercase tracking-wide text-muted-foreground">
-              {t(MODEL_BREAKDOWN_TITLE_KEY)}
-            </div>
+          <div className="surface-card overflow-x-auto p-md">
+            <div className="mb-3 heading-3">{t(MODEL_BREAKDOWN_TITLE_KEY)}</div>
             <ModelsBreakdownDonut rows={rows} />
 
-            <table className="mt-4 w-full text-sm">
+            <table className="mt-4 w-full text-body-sm">
               <thead>
-                <tr className="text-left text-xs uppercase tracking-wide text-muted-foreground">
+                <tr className="table-header-text bg-muted text-left text-foreground">
                   <th className="px-2 py-2 font-medium">
                     {t(MODEL_TABLE_HEADER_KEYS.model)}
                   </th>
@@ -111,12 +97,9 @@ export const ModelsPanel = ({ history, range }: ModelsPanelProps) => {
               </thead>
               <tbody>
                 {visibleRows.map((row, rank) => (
-                  <tr
-                    key={row.model}
-                    className="border-t border-card-control-border/60"
-                  >
+                  <tr key={row.model} className="border-t border-border">
                     <td className="px-2 py-2 text-foreground">
-                      <span className="flex items-center gap-2">
+                      <span className="flex items-center gap-xs">
                         <span
                           className="h-2.5 w-2.5 shrink-0 rounded-full"
                           style={{ backgroundColor: markerColor(rank) }}
@@ -161,8 +144,9 @@ export const ModelsPanel = ({ history, range }: ModelsPanelProps) => {
             {rows.length > COLLAPSED_ROWS && (
               <Button
                 variant="ghost"
+                aria-expanded={expanded}
                 onClick={() => setExpanded((v) => !v)}
-                className="mt-1 w-full rounded-md px-2 py-1.5 text-xs text-primary"
+                className="mt-1 w-full rounded-md px-2 py-1.5 text-caption text-primary"
               >
                 {tm(showMoreMessage(expanded, hiddenCount))}
               </Button>

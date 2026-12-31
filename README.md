@@ -12,7 +12,7 @@ A local macOS menu-bar app that fixes grammar, improves writing, and runs other 
 - **Ask AI** opens a small input window instead of requiring a selection: type a question, optionally with selected text carried along as context, and get a GFM-rendered answer in a popup (up to 5 stacked at once). The popup shows what you selected, then your question, then the answer — the first two are folded to 3 lines each and expand on click, the answer never is. Selected nothing? The selection block is simply absent
 - **Combos** — chain 2–5 presets behind one hotkey; each step's output feeds the next, and only the last result is delivered. Build them in Settings → Combos, where each combo gets its own hotkey, output mode, and a cost estimate from its steps' models. An **Ask AI** step stores its question up front instead of prompting mid-run. Press `Ctrl+Escape` to cancel a running combo; a segmented ring in the overlay shows which step you are on
 - **Perfect prompt** ships built in — Correction → Prompt optimization → Caveman, waiting in Settings → Combos. If you are upgrading and never touched this combo, it moves to the new chain on the next load; if you edited its steps at all — reordered them, added or removed one, or swapped a preset — your version is left exactly as you built it. Its name, hotkey and output mode are always kept. This happens **once**: afterwards the chain is yours, and if you rebuild the old Correction → Context-Aware Structured Text → Prompt optimization sequence yourself, it stays that way. It arrives with **no hotkey**: assign one there before it can run, since a single press is three AI calls. Edit it freely; delete it and it comes back on the next load, the same as a built-in preset
-- **Profiles** — multiple named configurations; switch with `Ctrl+Shift+P` (profile switch reloads hotkeys, settings, and history)
+- **Profiles** — switch provider and preset settings with `Ctrl+Shift+P`. Profiles share local history and logs.
 - Custom presets with per-preset model, system prompt, hotkey, output mode (Inherit / Paste / Popup), and reasoning effort (Faster↔Smarter: None, Low, Medium, High, or the global default)
 - **App-aware output** — the name of the app you selected the text in (e.g. Slack, Mail, Xcode) is added to the system prompt as context, so the result matches that app's tone and formatting conventions. Applies to transform presets and PromptGen. Most presets only use it to infer tone and formality, not markup; **Context-Aware Structured Text** is the exception and actively adapts formatting to the app. The app name is never echoed into the output, and nothing is sent when it can't be read
 
@@ -30,24 +30,28 @@ A local macOS menu-bar app that fixes grammar, improves writing, and runs other 
 - The suggestion is plain text, never markdown — it's untrusted model output landing in something you're about to send
 - Enable/disable, pick a model, and set the **daily spend cap** in **Settings → Autocomplete**, its own tab alongside Transform and Combos. Leave the model at "Same as Ask AI" to inherit the Ask AI preset's model, or pick any connected provider's model. A privacy note recommends a local provider (Ollama or LM Studio), since autocomplete sends whatever you're typing before you've sent it anywhere
 - Ships **off** by default — no build-time feature tag; the Settings toggle above is how you opt in
-- Requests **dispatched** count against a 1,500/day cap, whether or not they complete (an aborted request still bills). The dashboard's **Autocomplete** tab reports today, month-to-date, and a 62-day daily history, plus how much of the cap today has used. No history rows are written for it — only day-level totals, so no snippet you typed and never sent lands in a queryable database
+- Requests **dispatched** count against a 1,500/day cap, whether or not they complete (an aborted request still bills). The dashboard's **Usage → Autocomplete** tab reports today, month-to-date, and a 62-day daily history, plus how much of the cap today has used. No history rows are written for it — only day-level totals, so no snippet you typed and never sent lands in a queryable database
 
 ### Dashboard (MainWindow)
 
-Eight tabs, opened from the menu-bar tray or after a transform:
+Open the dashboard from the menu-bar tray or after a transform. The left sidebar has seven tabs and a separate Settings button at the bottom. Use ↑ and ↓ to move between tabs, or Home and End to jump to the first and last tabs. Drag the header to move the window. The macOS window buttons remain in the top-left corner.
 
-| Tab              | What it shows                                                                                                                                                                                                                                                                                                                                                                                                        |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Overview**     | Token stats with an estimated-spend hint (and how many transforms could be priced), preset usage charts, Codex-style token activity calendar                                                                                                                                                                                                                                                                         |
-| **History**      | Transform, Ask AI, and PromptGen history with cost tracking; last-action preview. The eye control opens the saved completion — raw JSON, or a **View as chat** tab that also states prompt/completion tokens and the reasoning effort used                                                                                                                                                                           |
-| **Models**       | Token usage over time, Model Breakdown donut + table for the selected range                                                                                                                                                                                                                                                                                                                                          |
-| **Usage**        | Account-level spend and token usage, one sub-tab per connected provider that has a billing API (OpenAI, OpenRouter) — daily spend and token charts, spend-share donut, per-model activity, and (OpenAI) billed spend per project                                                                                                                                                                                     |
-| **Logs**         | Structured, redacted app events — multi-select level filter, search, copy/export as `.txt`                                                                                                                                                                                                                                                                                                                           |
-| **Security**     | What the three guard rails actually did over the selected range, as charts plus counts — secret-guard mix (masked / confirmed / cancelled / unrestored), selection-guard mix (blocked apps, cancelled size confirms, dropped Ask context), and which detectors matched. Read-only; the controls live in **Settings → Security**. Counted from this machine's local logs, so clearing the Logs tab resets the numbers |
-| **Autocomplete** | Today / month-to-date / 62-day request, token, and estimated-cost rollups for ghost-text suggestions, plus how much of the daily request cap is spent                                                                                                                                                                                                                                                                |
-| **About**        | Two sub-tabs — **App updates** (version, release notes, install; see [App updates](#app-updates)) and **User guide** (onboarding that shows your own preset shortcuts, output mode, connected providers, and why History/Usage may look empty)                                                                                                                                                                       |
+| Tab                      | What it shows                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Overview**             | Token stats with an estimated-spend hint (and how many transforms could be priced), preset usage charts, Codex-style token activity calendar                                                                                                                                                                                                                                                                         |
+| **History**              | Select a transform, Ask AI or PromptGen entry to preview its text and estimated cost. Preview edits are temporary. The eye control opens the saved completion — raw JSON, or a **View as chat** tab that also states prompt/completion tokens and the reasoning effort used                                                                                                                                          |
+| **Models**               | Token usage over time, Model Breakdown donut + table for the selected range                                                                                                                                                                                                                                                                                                                                          |
+| **Usage**                | Account-level spend and token usage, one sub-tab per connected provider that has a billing API (OpenAI, OpenRouter) — daily spend and token charts, spend-share donut, per-model activity, and (OpenAI) billed spend per project                                                                                                                                                                                     |
+| **Logs**                 | Search and filter redacted app events. Copy, export (`.txt`) and delete apply to all logs across profiles. Deleting logs also resets Security counts.                                                                                                                                                                                                                                                                |
+| **Security**             | What the three guard rails actually did over the selected range, as charts plus counts — secret-guard mix (masked / confirmed / cancelled / unrestored), selection-guard mix (blocked apps, cancelled size confirms, dropped Ask context), and which detectors matched. Read-only; the controls live in **Settings → Security**. Counted from this machine's local logs, so clearing the Logs tab resets the numbers |
+| **Usage → Autocomplete** | Today / month-to-date / 62-day request, token, and estimated-cost rollups for ghost-text suggestions, plus how much of the daily request cap is spent                                                                                                                                                                                                                                                                |
+| **About**                | Two sub-tabs — **App updates** (version, release notes, install; see [App updates](#app-updates)) and **User guide** (onboarding that shows your own preset shortcuts, output mode, connected providers, and why History/Usage may look empty)                                                                                                                                                                       |
 
 Overview, Models, and Security share a time-range filter (All / 30d / 7d).
+
+### Deleting history
+
+In History, deleting a single entry affects that entry. The bulk action includes entries hidden by search. With a preset selected it deletes history for all presets including Ask AI. With PromptGen selected it deletes only PromptGen history. With All selected it deletes both. These deletions cannot be undone.
 
 ### Logging
 
@@ -59,8 +63,8 @@ Overview, Models, and Security share a time-range filter (All / 30d / 7d).
 
 ### Appearance
 
-- 149 terminal-inspired themes with derive-ladder color mapping
-- Scrollbars are styled to match native macOS, per theme
+- 92 themes from internal-agents (41 light and 51 dark). On first launch, FixLang picks Karabiner Light or Vitesse Dark based on macOS appearance. Saved themes move to their equivalent when available, otherwise to the default for the same light or dark mode.
+- Lexend and LINE Seed JP are bundled locally. Adjust the font and text size in **Settings → Appearance**.
 
 ### Language
 
@@ -275,7 +279,7 @@ the tag if you want it.
 1. Select text in any application (or copy to clipboard)
 2. Press a preset hotkey (default: `Ctrl+Shift+F` for Correction)
 3. FixLang delivers the result using the mode selected in **Settings → General → Transform output**: **Direct paste** or **Show popup**
-4. Open the tray popover → dashboard icon for Overview, History, Models, Usage, Logs, Security, Autocomplete, or About
+4. Open the tray popover → dashboard icon for Overview, History, Models, Usage (including Autocomplete), Logs, Security, or About
 5. `Ctrl+Shift+G` opens PromptGen on the current selection — tag-on builds only, see [Feature tags](#feature-tags-opt-in-features)
 6. `Ctrl+Shift+P` cycles to the next profile
 7. `Ctrl+Shift+A` opens **Ask AI**'s input window — no selection required; any selected text is carried along as optional context
@@ -294,7 +298,7 @@ bun run lint           # oxlint (type-aware) + oxfmt --check
 bun run lint:fix       # apply oxlint fixes + oxfmt formatting
 bun run i18n:check     # catalog parity, plurals, sort order, JA coverage
 bun run check:bundle   # after `bun run build` — verify no runtime dep needs node_modules
-bun run themes:generate  # after editing theme .ts files
+bun run themes:generate  # after changing the background registry or presets.css
 ```
 
 > `bun test` invokes bun's own runner and ignores the Vitest config.

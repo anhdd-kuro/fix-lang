@@ -1,0 +1,131 @@
+@theme static {
+  --color-*: initial;
+  --text-*: initial;
+  --font-weight-*: initial;
+  --tracking-*: initial;
+  --leading-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+
+  --color-black: #000000;
+  --color-white: #ffffff;
+
+  --container-page: 80rem;
+  --container-page-large: 120rem;
+  --container-chat: 42rem;
+
+  --spacing: 0.25rem;
+  --spacing-xxs: 0.25rem;
+  --spacing-xs: 0.5rem;
+  --spacing-sm: 0.75rem;
+  --spacing-md: 1rem;
+  --spacing-lg: 1.5rem;
+  --spacing-xl: 2rem;
+  --spacing-xxl: 3rem;
+  --spacing-section: 6rem;
+
+  --spacing-control-xs: 1.5rem;
+  --spacing-control-sm: 1.75rem;
+  --spacing-control: 2rem;
+  --spacing-control-lg: 2.5rem;
+  --spacing-topbar: 2.75rem;
+  --spacing-button-x: 0.875rem;
+  --spacing-tab-y: 0.375rem;
+  --spacing-badge-y: 0.125rem;
+  --spacing-card-spacing: 1.5rem;
+  --spacing-card-header: var(--spacing-md);
+  --spacing-dialog: var(--spacing-md);
+  --spacing-pane: calc(var(--spacing-xs) + var(--spacing-sm));
+  --spacing-cell: 1.75rem;
+  --spacing-rail: 5rem;
+  --spacing-mobile-rail: calc(4.75rem + env(safe-area-inset-bottom));
+  --spacing-sidebar: 16rem;
+  --spacing-sidebar-icon: 3rem;
+  --spacing-widget: 37.5rem;
+
+  --width-xs: var(--container-xs);
+  --width-sm: var(--container-sm);
+  --width-md: var(--container-md);
+  --width-lg: var(--container-lg);
+  --width-xl: var(--container-xl);
+  --min-width-xs: var(--container-xs);
+  --min-width-sm: var(--container-sm);
+  --min-width-md: var(--container-md);
+  --min-width-lg: var(--container-lg);
+  --min-width-xl: var(--container-xl);
+  --max-width-xs: var(--container-xs);
+  --max-width-sm: var(--container-sm);
+  --max-width-md: var(--container-md);
+  --max-width-lg: var(--container-lg);
+  --max-width-xl: var(--container-xl);
+
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+
+  --text-heading-1: 1.5rem;
+  --text-heading-1--line-height: 1.25;
+  --text-heading-1--letter-spacing: -0.0375rem;
+  --text-heading-1--font-weight: 600;
+  --text-heading-2: 1.125rem;
+  --text-heading-2--line-height: 1.4;
+  --text-heading-2--letter-spacing: -0.00625rem;
+  --text-heading-2--font-weight: 500;
+  --text-heading-3: 0.9375rem;
+  --text-heading-3--line-height: 1.5;
+  --text-heading-3--letter-spacing: -0.003125rem;
+  --text-heading-3--font-weight: 500;
+  --text-heading-4: 0.8125rem;
+  --text-heading-4--line-height: 1.5;
+  --text-heading-4--letter-spacing: 0;
+  --text-heading-4--font-weight: 500;
+
+  --text-display: 2.25rem;
+  --text-display--line-height: 1.15;
+  --text-display--letter-spacing: -0.0625rem;
+  --text-display--font-weight: 600;
+  --text-title: 1.25rem;
+  --text-title--line-height: 1.4;
+  --text-title--letter-spacing: -0.0125rem;
+  --text-title--font-weight: 500;
+  --text-body-lg: 1.125rem;
+  --text-body-lg--line-height: 1.5;
+  --text-body-lg--letter-spacing: -0.00625rem;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.5;
+  --text-body--letter-spacing: -0.003125rem;
+  --text-body-sm: 0.8125rem;
+  --text-body-sm--line-height: 1.5;
+  --text-body-sm--letter-spacing: 0;
+  --text-button: 0.8125rem;
+  --text-button--line-height: 1.2;
+  --text-button--letter-spacing: 0;
+  --text-button--font-weight: 500;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.4;
+  --text-caption--letter-spacing: 0;
+  --text-mono: 0.8125rem;
+  --text-mono--line-height: 1.5;
+  --text-mono--letter-spacing: 0;
+}
+
+:root {
+  --icon-size: 1rem;
+  --icon-size-sm: 0.75rem;
+  --focus-ring-width: 2px;
+  --focus-ring-offset: -1px;
+  --opacity-disabled: 0.6;
+  --duration-control: 150ms;
+  --duration-popup: 100ms;
+  --transition-control:
+    color var(--duration-control), background-color var(--duration-control), border-color var(--duration-control), opacity var(--duration-control);
+}
+
+@media (pointer: coarse) {
+  :root {
+    --spacing-control-xs: max(32px, 2rem);
+    --spacing-control-sm: max(40px, 2.5rem);
+    --spacing-control: max(40px, 2.5rem);
+    --spacing-control-lg: max(44px, 2.75rem);
+  }
+}

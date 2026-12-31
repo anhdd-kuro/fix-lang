@@ -30,6 +30,10 @@ type ElectronApiMock = {
   signalAskResultReady: ReturnType<typeof vi.fn>;
   closeAskResultWindow: ReturnType<typeof vi.fn>;
   getTheme: ReturnType<typeof vi.fn>;
+  getAppearanceTypography: ReturnType<typeof vi.fn>;
+  setAppearanceFontSize: ReturnType<typeof vi.fn>;
+  setAppearanceFontFamily: ReturnType<typeof vi.fn>;
+  onAppearanceTypographyChanged: ReturnType<typeof vi.fn>;
   onThemeChanged: ReturnType<typeof vi.fn>;
   setTheme: ReturnType<typeof vi.fn>;
   getLocale: ReturnType<typeof vi.fn>;
@@ -196,7 +200,7 @@ describe("AskResultWindow", () => {
     });
 
     const copyButton = container.querySelector(
-      `[aria-label="${tEn("common.copy")}"]`,
+      `[aria-label="${tEn("notifications.window.askResult.copyAnswer")}"]`,
     ) as HTMLButtonElement;
     expect(copyButton).toBeTruthy();
 
@@ -261,11 +265,13 @@ describe("AskResultWindow", () => {
     });
 
     const copyButton = container.querySelector(
-      `[aria-label="${tEn("common.copy")}"]`,
+      `[aria-label="${tEn("notifications.window.askResult.copyAnswer")}"]`,
     ) as HTMLButtonElement;
     expect(copyButton).toBeTruthy();
     expect(copyButton.querySelector("svg")).toBeNull();
-    expect(copyButton.textContent).toContain(tEn("common.copy"));
+    expect(copyButton.textContent).toContain(
+      tEn("notifications.window.askResult.copyAnswer"),
+    );
   });
 
   it("renders the sections in order input, question, answer", async () => {
@@ -390,7 +396,7 @@ describe("AskResultWindow", () => {
 
     const question = section("question") as HTMLElement;
     expect(question.className).toContain("justify-end");
-    expect(question.querySelector("div")?.className).toContain("bg-primary");
+    expect(question.querySelector("div")?.className).toContain("bg-muted");
     expect(question.querySelector("h3")?.textContent).toBe(
       tEn("notifications.window.askResult.questionLabel"),
     );

@@ -21,13 +21,18 @@ import {
   aiSdkCallSettings,
   aiSdkSystemOption,
 } from "~/main/llm/providers/aiSdkCallSettings";
+import { msg } from "~/features/i18n/shared/message";
 import { notifyRequestError } from "~/main/notifications/error";
 
 export const makeBedrockAIRequest = async (options: AIRequestOptions) => {
   const profileId = getCurrentProfileId();
   if (!profileId) {
     const error = new Error("No active profile.");
-    notifyRequestError(options, error);
+    notifyRequestError(
+      options,
+      error,
+      msg("notifications.error.noActiveProfile.body"),
+    );
     throw error;
   }
 
@@ -39,7 +44,13 @@ export const makeBedrockAIRequest = async (options: AIRequestOptions) => {
   );
   if (!accessKeyId || !secretAccessKey) {
     const error = new Error("AWS Bedrock credentials are missing.");
-    notifyRequestError(options, error);
+    notifyRequestError(
+      options,
+      error,
+      msg("notifications.error.providerCredentials.body", {
+        provider: "AWS Bedrock",
+      }),
+    );
     throw error;
   }
 
@@ -92,7 +103,9 @@ export const makeBedrockAIRequest = async (options: AIRequestOptions) => {
     notifyRequestError(
       options,
       error,
-      "Failed to get a response from AWS Bedrock.",
+      msg("notifications.error.providerRequest.body", {
+        provider: "AWS Bedrock",
+      }),
     );
     throw error;
   }

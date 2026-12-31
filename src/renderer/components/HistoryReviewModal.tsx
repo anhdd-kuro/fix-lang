@@ -25,13 +25,18 @@ const HistoryReviewModal: React.FC<HistoryReviewModalProps> = ({
 
   if (!isOpen) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay-backdrop">
-      <div className="bg-card rounded-lg shadow-xl p-6 w-2/3 max-w-2xl max-h-[90vh] overflow-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay window-no-drag">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="review-title"
+        className="surface-dialog w-2/3 max-w-2xl max-h-[90vh] overflow-auto"
+      >
         <div className="flex justify-between items-center mb-4">
-          <h2 className="text-xl text-card-foreground">
+          <h2 id="review-title" className="heading-2">
             {t("history.reviewModal.title")}
           </h2>
-          <div className="flex items-center gap-3 text-sm text-muted-foreground">
+          <div className="flex items-center gap-sm text-body-sm text-muted-foreground">
             {data.modelId && (
               <span>
                 {t("history.reviewModal.modelLabel", { modelId: data.modelId })}
@@ -44,16 +49,17 @@ const HistoryReviewModal: React.FC<HistoryReviewModalProps> = ({
             </span>
           </div>
         </div>
-        <div className="flex flex-col md:flex-row gap-4">
-          <div className="flex-1 flex flex-col">
-            <h3 className="text-lg text-card-foreground mb-2">
-              {t("history.reviewModal.originalHeading")}
-            </h3>
-            <CopyButton
-              value={data.original}
-              label={t("history.reviewModal.copyOriginal")}
-              className="self-end mb-2"
-            />
+        <div className="flex flex-col md:flex-row gap-md">
+          <div className="stack-xs min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-xs">
+              <h3 className="heading-3">
+                {t("history.reviewModal.originalHeading")}
+              </h3>
+              <CopyButton
+                value={data.original}
+                label={t("history.reviewModal.copyOriginal")}
+              />
+            </div>
             <Textarea
               readOnly
               value={data.original}
@@ -61,15 +67,16 @@ const HistoryReviewModal: React.FC<HistoryReviewModalProps> = ({
               aria-label={t("history.reviewModal.originalTextArea")}
             />
           </div>
-          <div className="flex-1 flex flex-col">
-            <h3 className="text-lg text-card-foreground mb-2">
-              {t("history.reviewModal.correctedHeading")}
-            </h3>
-            <CopyButton
-              value={data.corrected}
-              label={t("history.reviewModal.copyCorrected")}
-              className="self-end mb-2"
-            />
+          <div className="stack-xs min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-xs">
+              <h3 className="heading-3">
+                {t("history.reviewModal.correctedHeading")}
+              </h3>
+              <CopyButton
+                value={data.corrected}
+                label={t("history.reviewModal.copyCorrected")}
+              />
+            </div>
             <Textarea
               readOnly
               value={data.corrected}
@@ -83,7 +90,6 @@ const HistoryReviewModal: React.FC<HistoryReviewModalProps> = ({
             type="button"
             variant="primary"
             onClick={onClose}
-            className="px-4 py-2 bg-primary text-primary-foreground rounded hover:bg-primary"
             aria-label={t("history.reviewModal.closeAriaLabel")}
           >
             {t("common.close")}

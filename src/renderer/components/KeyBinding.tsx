@@ -12,13 +12,13 @@ export const KeyBinding = ({
 }) => {
   const { t } = useI18n();
   return (
-    <div className="flex gap-2 text-sm text-muted-foreground">
+    <div className="flex gap-2 text-body-sm text-muted-foreground">
       <span>{label}:</span>
       <ul className="inline-flex gap-1">
         {keysBinding.map((key, index) => (
           <li
             key={index}
-            className="inline-block px-2 py-1.5 text-xs font-semibold text-foreground bg-muted border border-control-border rounded-lg"
+            className="inline-block px-2 py-1.5 text-caption font-semibold text-foreground bg-muted border border-input rounded-lg"
           >
             {key}
           </li>
@@ -27,7 +27,7 @@ export const KeyBinding = ({
       {/* TODO: Add functionality to change key bindings */}
       <Button
         type="button"
-        className="ml-auto px-2 py-1.5 text-xs font-semibold rounded-lg"
+        className="ml-auto px-2 py-1.5 text-caption font-semibold rounded-lg"
         onClick={() => onChange([])}
       >
         {t("common.keyBinding.changeButton")}

@@ -195,7 +195,7 @@ export const OutputModeTabs: React.FC<OutputModeTabsProps> = ({
       />
       {showSaveStatus && saveStatus ? (
         <p
-          className={`mt-1 text-xs ${saveIsError ? "text-destructive" : "text-success"}`}
+          className={`mt-xxs text-caption ${saveIsError ? "text-destructive-foreground" : "text-success-ink"}`}
           role="status"
         >
           {resolveStatus(saveStatus, t, tm, tl)}

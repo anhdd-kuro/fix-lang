@@ -159,9 +159,11 @@ describe("HistorySessionDetailsModal", () => {
   it("moves between tabs with the arrow keys", async () => {
     await render();
 
-    const tabList = container.querySelector('[role="tablist"]');
+    const selectedTab = container.querySelector(
+      '[role="tab"][aria-selected="true"]',
+    );
     await act(async () => {
-      tabList?.dispatchEvent(
+      selectedTab?.dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
       );
     });

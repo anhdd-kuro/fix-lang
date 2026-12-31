@@ -34,16 +34,14 @@ export const TrayActivityHeatmap: React.FC<TrayActivityHeatmapProps> = ({
     [entries],
   );
 
-  const hasActivity = entries.length > 0;
+  const hasActivity = heatmap.max > 0;
 
   return (
-    <div className="rounded-lg border border-card-control-border bg-card px-3 py-2">
-      <div className="text-xs uppercase tracking-wide text-muted-foreground mb-2">
-        {t("tray.heatmap.title")}
-      </div>
+    <div className="flex flex-col gap-xs rounded-lg bg-card p-sm">
+      <div className="heading-4">{t("tray.heatmap.title")}</div>
 
       {!hasActivity ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body-sm text-muted-foreground">
           {t("tray.heatmap.empty")}
         </p>
       ) : (
@@ -71,9 +69,11 @@ export const TrayActivityHeatmap: React.FC<TrayActivityHeatmapProps> = ({
                 return (
                   <div
                     key={`${dayKey}-${blockIndex}`}
+                    role="img"
+                    aria-label={tooltip}
                     title={tooltip}
                     className={twJoin(
-                      "aspect-square min-h-2.5",
+                      "h-4",
                       heatmapCellClass(heatmapRatioClass(count, heatmap.max)),
                     )}
                   />
@@ -83,7 +83,7 @@ export const TrayActivityHeatmap: React.FC<TrayActivityHeatmapProps> = ({
           </div>
 
           <div
-            className="grid gap-0.5 text-2xs text-muted-foreground text-center"
+            className="grid gap-0.5 text-center text-caption text-muted-foreground"
             style={{
               gridTemplateColumns: `repeat(${heatmap.days.length}, minmax(0, 1fr))`,
             }}
@@ -105,30 +105,42 @@ export const TrayActivityHeatmap: React.FC<TrayActivityHeatmapProps> = ({
 
 /** Loads correction history and refreshes on history updates. */
 export const TrayActivityHeatmapLoader: React.FC = () => {
-  const [entries, setEntries] = useState<HistoryEntry[]>([]);
-
+  const { t } = useI18n();
+  const [entries, setEntries] = useState<HistoryEntry[] | "failed" | null>(
+    null,
+  );
   useEffect(() => {
-    let cancelled = false;
-
-    void window.electronAPI.getHistory("corrections").then((history) => {
-      if (!cancelled) {
-        setEntries(history);
-      }
-    });
-
-    const removeListener = window.electronAPI.onHistoryUpdate?.(() => {
-      void window.electronAPI.getHistory("corrections").then((history) => {
-        if (!cancelled) {
-          setEntries(history);
-        }
-      });
-    });
-
+    let revision = 0;
+    const load = () => {
+      const current = ++revision;
+      void window.electronAPI.getHistory("corrections").then(
+        (history) => {
+          if (current === revision) setEntries(history);
+        },
+        () => {
+          if (current === revision) setEntries("failed");
+        },
+      );
+    };
+    load();
+    const removeListener = window.electronAPI.onHistoryUpdate?.(load);
     return () => {
-      cancelled = true;
+      revision++;
       removeListener?.();
     };
   }, []);
 
+  if (entries === null || entries === "failed") {
+    return (
+      <div className="flex flex-col gap-xs rounded-lg bg-card p-sm">
+        <div className="heading-4">{t("tray.heatmap.title")}</div>
+        <p role="status" className="text-body-sm text-muted-foreground">
+          {entries === "failed"
+            ? t("tray.heatmap.failed")
+            : t("common.loading")}
+        </p>
+      </div>
+    );
+  }
   return <TrayActivityHeatmap entries={entries} />;
 };

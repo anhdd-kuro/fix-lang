@@ -12,7 +12,7 @@
  * storing an admin key updates the bar without reopening the dashboard.
  */
 import { useEffect, useState } from "react";
-import { twJoin } from "tailwind-merge";
+import { TabList } from "../TabList";
 import { OpenAIUsagePanel } from "./OpenAIUsagePanel";
 import { OpenRouterUsagePanel } from "./OpenRouterUsagePanel";
 import {
@@ -44,9 +44,10 @@ export const UsagePanel = ({
   requestedProvider = null,
 }: UsagePanelProps) => {
   const { t } = useI18n();
-  const [subTabs, setSubTabs] = useState<ReturnType<typeof buildUsageSubTabs>>(
-    [],
-  );
+  const [{ subTabs, phase }, setProviders] = useState<{
+    phase: "loading" | "ready" | "error";
+    subTabs: ReturnType<typeof buildUsageSubTabs>;
+  }>({ phase: "loading", subTabs: [] });
   // The sub-tab the user last clicked, stamped so it can be compared against an
   // incoming `requestedProvider`. Whichever intent is NEWER wins.
   const [userChoice, setUserChoice] = useState<{
@@ -64,12 +65,13 @@ export const UsagePanel = ({
       void Promise.resolve(window.electronAPI.getProviderStates?.())
         .then((states) => {
           if (!mounted) return;
-          setSubTabs(buildUsageSubTabs(states ?? {}));
+          setProviders({
+            phase: "ready",
+            subTabs: buildUsageSubTabs(states ?? {}),
+          });
         })
         .catch(() => {
-          // No provider states means no sub-tabs: the empty state below already
-          // says what to do, and a thrown IPC must not blank the whole tab.
-          if (mounted) setSubTabs([]);
+          if (mounted) setProviders({ phase: "error", subTabs: [] });
         });
     };
 
@@ -107,18 +109,14 @@ export const UsagePanel = ({
   const accountKey = `${profileId}:${activeTab?.hasAdminKey === true}`;
 
   return (
-    <div className="flex h-full flex-col gap-3">
-      <div
-        className="flex gap-1"
-        role="tablist"
-        aria-label={t("usage.subTabs.ariaLabel")}
-      >
+    <div className="flex h-full flex-col gap-sm">
+      <TabList label={t("usage.subTabs.ariaLabel")}>
         {bar.map((tab) => {
           const isActive = tab.key === activeKey;
           return (
             <Button
               key={tab.key}
-              variant={isActive ? "primary" : "ghost"}
+              variant="ghost"
               role="tab"
               id={`usage-tab-${tab.key}`}
               aria-selected={isActive}
@@ -126,18 +124,13 @@ export const UsagePanel = ({
               tabIndex={isActive ? 0 : -1}
               onClick={() => setUserChoice({ key: tab.key, at: Date.now() })}
               type="button"
-              className={twJoin(
-                "rounded-md px-3 py-1 text-sm font-medium transition-colors",
-                isActive
-                  ? "bg-primary text-primary-foreground shadow"
-                  : "text-muted-foreground hover:bg-secondary hover:text-foreground",
-              )}
+              className="text-body font-normal text-muted-foreground aria-selected:bg-accent aria-selected:font-medium aria-selected:text-foreground"
             >
               {t(tab.labelKey)}
             </Button>
           );
         })}
-      </div>
+      </TabList>
 
       <div
         className="min-h-0 flex-1"
@@ -157,19 +150,23 @@ export const UsagePanel = ({
         {activeKey === "autocomplete" && <AutocompletePanel />}
         {activeKey === "providers" && (
           <div className="flex h-full items-center justify-center p-6">
-            <div className="max-w-xs rounded-lg border border-card-control-border bg-card px-6 py-8 text-center">
-              <h2 className="mb-2 text-lg font-semibold text-primary">
-                {t("usage.subTab.providers")}
-              </h2>
-              <p className="mb-3 text-sm text-muted-foreground">
-                {t("usage.emptyState.description")}
-              </p>
-              <Button
-                onClick={onOpenSettings}
-                className="rounded px-3 py-1.5 text-sm"
+            <div className="max-w-xs surface-card px-6 py-8 text-center">
+              <h2 className="mb-2 heading-3">{t("usage.subTab.providers")}</h2>
+              <p
+                role={phase === "error" ? "alert" : "status"}
+                className="text-body-sm text-muted-foreground"
               >
-                {t("usage.emptyState.openSettings")}
-              </Button>
+                {phase === "loading" && t("usage.loading")}
+                {phase === "error" && t("usage.providers.loadFailed")}
+                {phase === "ready" && t("usage.emptyState.description")}
+              </p>
+              {phase !== "loading" && (
+                <div className="mt-3">
+                  <Button onClick={onOpenSettings}>
+                    {t("usage.emptyState.openSettings")}
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
         )}

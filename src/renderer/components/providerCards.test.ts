@@ -233,7 +233,7 @@ describe("describeDisconnectImpact — all four cleared combinations", () => {
     expect(lines[2]?.params).toEqual({ count: 1 });
   });
 
-  it("neither: states that nothing will be lost — not an empty list, not a hedge", () => {
+  it("reports unchanged model choices when no references were cleared", () => {
     const lines = describeDisconnectImpact("ollama", cleared());
 
     // An empty array here would render a blank warning box.
@@ -242,10 +242,10 @@ describe("describeDisconnectImpact — all four cleared combinations", () => {
     ]);
     expect(
       t("settings.general.providers.disconnect.warning.nothing").toLowerCase(),
-    ).toContain("will be lost");
+    ).toContain("no model choices changed");
   });
 
-  it("still says nothing will be lost for a key provider with an empty cleared record", () => {
+  it("scopes the unchanged report to models even when keys were removed", () => {
     const lines = describeDisconnectImpact("openai", cleared(), {
       apiKeySet: true,
       provisioningKeySet: false,
@@ -257,7 +257,7 @@ describe("describeDisconnectImpact — all four cleared combinations", () => {
     // The key line announces a real loss, so the second must be scoped.
     expect(
       t("settings.general.providers.disconnect.warning.nothing").toLowerCase(),
-    ).toContain("nothing else");
+    ).toContain("no model choices changed");
   });
 
   describe("the stored-key line tracks keys ON DISK, not the provider's capability", () => {

@@ -16,6 +16,7 @@ import {
 } from "../components/ChatTranscript";
 import { GhostTextOverlay } from "../components/GhostTextOverlay";
 import { Textarea } from "../components/Input";
+import { PopupHeader } from "../components/PopupHeader";
 import { useAppearanceTypography } from "../hooks/useAppearanceTypography";
 import {
   isSurfaceOnAnchor,
@@ -322,23 +323,9 @@ export const AskInputWindow = () => {
   ];
 
   return (
-    /*
-      HEIGHT BUDGET. The window is 620 wide and 380 framed (348 page + 32 title
-      bar). Measured: BrowserWindow({height: 200}).getContentSize() reports 168.
-
-        24 (`p-3`) + 300 (`min-h-75` chat scroll floor) + 8 (`gap-2`)
-        + 16 (`text-xs` footer) = 348 page / 380 framed
-
-      The chat scroll area holds every read-only block (selection, system
-      prompt, context directives) as independently foldable `<details>` entries
-      through `ChatTranscript`, plus the question input styled as a user bubble
-      — the same shape the history modal uses in View as chat.
-    */
-    <main className="flex h-screen flex-col gap-2 bg-background p-3 text-foreground">
-      <section
-        data-ask-chat
-        className="flex min-h-75 flex-1 flex-col gap-3 overflow-y-auto rounded-md bg-secondary p-3"
-      >
+    <main className="flex h-screen flex-col bg-background text-foreground">
+      <PopupHeader title={t("notifications.window.askInput.title")} />
+      <section data-ask-chat className="min-h-0 overflow-y-auto px-md py-xs">
         {preambleMessages.length > 0 ? (
           <ChatTranscript
             key={`${context} ${systemPrompt} ${contextDirectives}`}
@@ -346,46 +333,53 @@ export const AskInputWindow = () => {
             messages={preambleMessages}
           />
         ) : null}
-        <div className="flex justify-end" data-ask-question-input>
-          <div className="relative w-full max-w-[80%] min-w-48 rounded-lg bg-primary p-3 text-primary-foreground">
-            <h3 className="mb-1 text-xs font-medium uppercase tracking-wide opacity-70">
-              {t("notifications.window.askResult.questionLabel")}
-            </h3>
-            <GhostTextOverlay
-              typed={
-                ghostAnchor === null
-                  ? ""
-                  : ghostAnchor.text.slice(0, ghostAnchor.caret)
-              }
-              suggestion={ghostSuggestion}
-              scrollTop={textareaScrollTop}
-              suggestionClassName="text-primary-foreground/60"
-            />
-            <Textarea
-              ref={textareaRef}
-              autoFocus
-              className="relative min-h-24 w-full resize-none border-0 bg-transparent p-0 leading-relaxed text-primary-foreground placeholder:text-primary-foreground/60 focus-visible:ring-offset-0"
-              placeholder={t("notifications.window.askInput.placeholder")}
-              value={question}
-              onChange={handleChange}
-              onCompositionStart={handleCompositionStart}
-              onCompositionEnd={handleCompositionEnd}
-              onSelect={handleSelect}
-              onMouseDown={handleMouseDown}
-              onBlur={handleBlur}
-              onKeyDown={handleKeyDown}
-              onScroll={handleScroll}
-            />
-          </div>
-        </div>
       </section>
-      <footer className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-        <div className="flex items-center gap-3">
+      <div
+        className="mx-md flex min-h-28 flex-1 flex-col gap-xs rounded-lg bg-muted p-sm focus-within:ring-2 focus-within:ring-ring"
+        data-ask-question-input
+      >
+        <label className="heading-4" htmlFor="ask-question">
+          {t("notifications.window.askResult.questionLabel")}
+        </label>
+        <div className="relative min-h-0 flex-1">
+          <GhostTextOverlay
+            typed={
+              ghostAnchor === null
+                ? ""
+                : ghostAnchor.text.slice(0, ghostAnchor.caret)
+            }
+            suggestion={ghostSuggestion}
+            scrollTop={textareaScrollTop}
+          />
+          <Textarea
+            id="ask-question"
+            ref={textareaRef}
+            autoFocus
+            className="relative block size-full min-h-0 resize-none scrollbar-gutter-stable border-0 bg-transparent p-0 text-body text-foreground placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0"
+            placeholder={t("notifications.window.askInput.placeholder")}
+            value={question}
+            onChange={handleChange}
+            onCompositionStart={handleCompositionStart}
+            onCompositionEnd={handleCompositionEnd}
+            onSelect={handleSelect}
+            onMouseDown={handleMouseDown}
+            onBlur={handleBlur}
+            onKeyDown={handleKeyDown}
+            onScroll={handleScroll}
+          />
+        </div>
+      </div>
+      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-x-sm gap-y-xxs px-md py-sm text-caption text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-sm gap-y-xxs">
           <span>{t("notifications.window.askInput.sendHint")}</span>
           {ghostSuggestion && (
             <span>{t("notifications.window.askInput.acceptHint")}</span>
           )}
-          <span>{t("notifications.window.askInput.cancelHint")}</span>
+          <span>
+            {ghostSuggestion
+              ? t("notifications.window.askInput.dismissHint")
+              : t("notifications.window.askInput.cancelHint")}
+          </span>
         </div>
         {context.length > 0 && (
           <span>

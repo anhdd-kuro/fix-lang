@@ -1,11 +1,17 @@
 /**
  * @file generate-theme-css.ts
- * @description Converts tm-themes JSON files to CSS preset files and generated manifests.
+ * @description Builds the active swatches and standalone popup colors from
+ * presets.css. The old tm-themes CSS remains a migration and contrast fixture.
  *
  * Usage: bun run themes:generate
  */
 import { mkdir, readdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { BACKGROUNDS } from "../src/features/theme/store/backgrounds";
+import {
+  backgroundId,
+  DEFAULT_THEME_ID as ACTIVE_DEFAULT,
+} from "../src/features/theme/store/themeIds";
 import { tmThemeToSemanticTokens } from "../src/themes/tmThemeToSemanticTokens";
 import type { SemanticTokenKey, TmTheme } from "../src/themes/tmThemeTypes";
 import {
@@ -71,19 +77,47 @@ const overlaySelector = (id: string, isDefault: boolean): string => {
   return `html[data-theme="${id}"]`;
 };
 
-const toOverlayStyles = (entries: ThemeEntry[]): string => {
-  const blocks = entries.map((entry) => {
-    const isDefault = entry.id === DEFAULT_THEME_ID;
-    const selector = overlaySelector(entry.id, isDefault);
+const generateActiveThemes = async (): Promise<void> => {
+  const css = await readFile(
+    path.join(THEME_CSS_DIR, "../presets.css"),
+    "utf8",
+  );
+  const overlays: string[] = [];
+  const swatches = BACKGROUNDS.map(([id, , mode]) => {
+    const root = mode === "light" ? "html:not(.dark)" : "html.dark";
+    const selector = `${root}[data-theme-background-${mode}="${backgroundId(id)}"]`;
+    const block = css.split(`${selector} {`)[1]?.split("}")[0];
+    if (!block) throw new Error(`Missing theme selector ${selector}`);
 
-    return `    ${selector} {
-      --border-width: 4px;
-      --overlay-spinner: ${entry.tokens["--overlay-spinner"]};
-      --overlay-spinner-track: ${entry.tokens["--overlay-spinner-track"]};
-    }`;
+    const color = (role: string) => {
+      const value = block.match(
+        new RegExp(`--${role}:\\s*(#[a-f0-9]{6});`, "i"),
+      )?.[1];
+      if (!value) throw new Error(`Missing color --${role} for ${id}`);
+      return value;
+    };
+    const swatch = {
+      background: color("background"),
+      primary: color("primary"),
+      accent: color("accent"),
+    };
+    overlays.push(`    ${overlaySelector(id, id === ACTIVE_DEFAULT)} {
+      --overlay-spinner: ${swatch.primary};
+      --overlay-spinner-track: ${color("muted-foreground")};
+      --popover: ${color("popover")};
+      --popover-foreground: ${color("popover-foreground")};
+      --primary-foreground: ${color("primary-foreground")};
+      --accent: ${swatch.accent};
+      --border: ${color("border")};
+    }`);
+    return [id, swatch];
   });
 
-  return blocks.join("\n\n");
+  const content = `// Generated from presets.css by bun run themes:generate.
+export const SWATCHES = ${JSON.stringify(Object.fromEntries(swatches), null, 2)} as const;
+`;
+  await writeFile(THEME_MANIFEST_GENERATED, content, "utf8");
+  await patchOverlayHtml(overlays.join("\n\n"));
 };
 
 const patchOverlayHtml = async (overlayStyles: string): Promise<void> => {
@@ -132,51 +166,6 @@ export const isThemeId = (value: unknown): value is ThemeId =>
 `;
 
   await writeFile(THEME_IDS_GENERATED, content, "utf8");
-};
-
-const generateManifestFile = async (entries: ThemeEntry[]): Promise<void> => {
-  const presets = entries.map((entry) => ({
-    id: entry.id,
-    label: entry.label,
-    description: themeDescription(entry.id, entry.type),
-    swatch: {
-      background: entry.tokens["--background"],
-      primary: entry.tokens["--primary"],
-      accent: entry.tokens["--accent"],
-    },
-  }));
-
-  const content = `/**
- * AUTO-GENERATED — do not edit.
- * Run \`bun run themes:generate\` to regenerate.
- */
-import type { ThemeId } from "~/features/theme/store/themeIds";
-
-export type ThemePreset = {
-  id: ThemeId;
-  label: string;
-  description: string;
-  swatch: {
-    background: string;
-    primary: string;
-    accent: string;
-  };
-};
-
-export const THEME_PRESETS: readonly ThemePreset[] = ${JSON.stringify(presets, null, 2)} as const;
-`;
-
-  await writeFile(THEME_MANIFEST_GENERATED, content, "utf8");
-};
-
-const themeDescription = (id: string, type: "dark" | "light"): string => {
-  if (id.startsWith("brand-")) {
-    return "Brand theme";
-  }
-  if (id.startsWith("tc-")) {
-    return type === "light" ? "Terminal · Light" : "Terminal · Dark";
-  }
-  return type === "light" ? "Shiki · Light" : "Shiki · Dark";
 };
 
 const loadThemeEntries = async (): Promise<ThemeEntry[]> => {
@@ -297,11 +286,10 @@ ${importLines.join("\n")}
 
   await writeFile(THEME_IMPORTS_CSS, importsContent, "utf8");
   await generateThemeIdsFile(entries);
-  await generateManifestFile(entries);
-  await patchOverlayHtml(toOverlayStyles(entries));
+  await generateActiveThemes();
 
   console.log(
-    `Generated ${String(entries.length)} theme CSS files in ${THEME_CSS_DIR}`,
+    `Generated ${BACKGROUNDS.length} theme previews and ${entries.length} legacy fixtures`,
   );
 };
 

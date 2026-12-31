@@ -1,3 +1,4 @@
+import { SettingsSection } from "./SettingsSection";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   AUTOCOMPLETE_INHERIT_ASK_MODEL,
@@ -31,14 +32,8 @@ import type { MessageKey } from "~/features/i18n/shared/message";
  * tab, mounted from `SettingsModal.tsx` — a sibling of Transform rather than a
  * card inside General.
  *
- * The cap is stated with its own limits beside it, not just an input. It is a
- * budget over PRICED spend, so it never fires for a local provider (which costs
- * a real `$0`) nor for a model `computeCost` cannot price (which bills and
- * records `$0`) — and this tab is the one place recommending local providers
- * for privacy, so leaving that unsaid would sell a guarantee the number does
- * not carry. `DAILY_REQUEST_BACKSTOP` in `main/service.ts` covers those cases
- * and is deliberately not surfaced here: it is set past what typing can reach,
- * so showing it would read as a second budget.
+ * The cap tracks priced spend across profiles. Remote Ollama or LM Studio
+ * endpoints can receive text even when the app counts the request as free.
  *
  * `ModelSelect`'s own built-in inherit row (rendered whenever `""` is passed
  * as `selectedModelId`) says "Use global default" — that is the correct copy
@@ -49,12 +44,6 @@ import type { MessageKey } from "~/features/i18n/shared/message";
  * generic copy to carry a meaning it was not written for.
  */
 
-/**
- * The privacy statement's points, in the order they are shown — what
- * autocomplete sends, what else it carries, and only then the local-provider
- * recommendation. The reassuring point comes last on purpose: it must not be
- * able to stand in for the warnings above it.
- */
 const PRIVACY_HINT_KEYS: readonly MessageKey[] = [
   "settings.autocomplete.privacy.typing",
   "settings.autocomplete.privacy.askContext",
@@ -213,8 +202,8 @@ export const SettingAutocomplete: React.FC = () => {
 
   if (isLoading) {
     return (
-      <section className="mb-4">
-        <p className="text-xs text-muted-foreground">
+      <section className="mb-md">
+        <p className="text-caption text-muted-foreground">
           {t("settings.autocomplete.loading")}
         </p>
       </section>
@@ -260,150 +249,152 @@ export const SettingAutocomplete: React.FC = () => {
   );
 
   return (
-    <section className="mb-4">
-      <h2 className="text-sm font-medium text-card-foreground">
-        {t("settings.autocomplete.heading")}
-      </h2>
-      <p className="mt-1 text-xs text-muted-foreground">
-        {t("settings.autocomplete.hint")}
-      </p>
-
-      <div className="mt-3">
-        <Checkbox
-          checked={settings.enabled}
-          onChange={(enabled) =>
-            void persist(settings, { ...settings, enabled })
-          }
-          label={t("settings.autocomplete.enabled.label")}
-          className="text-card-foreground"
-        />
-      </div>
-
-      <div className="mt-3">
-        <ModelSelect
-          persistSelection={false}
-          selectedModelId={settings.model}
-          onChange={(model) => void persist(settings, { ...settings, model })}
-          labelKey="settings.autocomplete.model.label"
-          descriptionKey="settings.autocomplete.model.description"
-        />
-        {settings.model === AUTOCOMPLETE_INHERIT_ASK_MODEL && (
-          <p className="mt-1 text-xs text-muted-foreground">
-            {t("settings.autocomplete.model.sameAsAskAI")}
-          </p>
-        )}
-      </div>
-
-      <div className="mt-3 flex flex-col gap-2">
-        <label
-          htmlFor="autocomplete-daily-cap"
-          className="block text-sm text-card-foreground"
-        >
-          {t("settings.autocomplete.dailyCap.label")}
-        </label>
-        <Input
-          id="autocomplete-daily-cap"
-          type="number"
-          min={0}
-          max={MAX_DAILY_COST_CAP_USD}
-          step={0.5}
-          inputMode="decimal"
-          aria-label={t("settings.autocomplete.dailyCap.label")}
-          value={capDraft ?? String(settings.dailyCostCapUsd)}
-          onChange={(event) => setCapDraft(event.target.value)}
-          onBlur={commitCap}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") event.currentTarget.blur();
-          }}
-          className="w-32"
-        />
-        <p className="text-xs text-muted-foreground">
-          {t("settings.autocomplete.dailyCap.description", {
-            max: MAX_DAILY_COST_CAP_USD,
-          })}
+    <div className="flex flex-col gap-lg">
+      <SettingsSection>
+        <p className="text-body-sm text-muted-foreground">
+          {t("settings.autocomplete.hint")}
         </p>
-        {/* Stated because a $0 cap looks like a broken feature otherwise: it
+
+        <div className="rounded-md bg-muted p-sm">
+          <ul className="flex list-disc flex-col gap-xs pl-5 text-body-sm text-muted-foreground">
+            {PRIVACY_HINT_KEYS.map((key) => (
+              <li key={key}>{t(key)}</li>
+            ))}
+          </ul>
+        </div>
+
+        <div>
+          <Checkbox
+            checked={settings.enabled}
+            onChange={(enabled) =>
+              void persist(settings, { ...settings, enabled })
+            }
+            label={t("settings.autocomplete.enabled.label")}
+            className="text-foreground"
+          />
+        </div>
+
+        <div>
+          <ModelSelect
+            persistSelection={false}
+            selectedModelId={settings.model}
+            onChange={(model) => void persist(settings, { ...settings, model })}
+            labelKey="settings.autocomplete.model.label"
+            descriptionKey="settings.autocomplete.model.description"
+          />
+          {settings.model === AUTOCOMPLETE_INHERIT_ASK_MODEL && (
+            <p className="mt-xxs text-caption text-muted-foreground">
+              {t("settings.autocomplete.model.sameAsAskAI")}
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-xs">
+          <label
+            htmlFor="autocomplete-daily-cap"
+            className="block text-body-sm text-foreground"
+          >
+            {t("settings.autocomplete.dailyCap.label")}
+          </label>
+          <Input
+            id="autocomplete-daily-cap"
+            aria-describedby="autocomplete-cap-description autocomplete-cap-coverage"
+            type="number"
+            min={0}
+            max={MAX_DAILY_COST_CAP_USD}
+            step={0.5}
+            inputMode="decimal"
+            aria-label={t("settings.autocomplete.dailyCap.label")}
+            value={capDraft ?? String(settings.dailyCostCapUsd)}
+            onChange={(event) => setCapDraft(event.target.value)}
+            onBlur={commitCap}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") event.currentTarget.blur();
+            }}
+            className="w-32"
+          />
+          <p
+            id="autocomplete-cap-description"
+            className="text-caption text-muted-foreground"
+          >
+            {t("settings.autocomplete.dailyCap.description", {
+              max: MAX_DAILY_COST_CAP_USD,
+            })}
+          </p>
+          {/* Stated because a $0 cap looks like a broken feature otherwise: it
             refuses every request, and nothing else on screen says why. */}
-        {settings.dailyCostCapUsd === 0 && (
-          <p className="text-xs text-warning">
-            {t("settings.autocomplete.dailyCap.zero")}
+          {settings.dailyCostCapUsd === 0 && (
+            <p className="text-caption text-warning-foreground">
+              {t("settings.autocomplete.dailyCap.zero")}
+            </p>
+          )}
+          <p
+            id="autocomplete-cap-coverage"
+            className="text-caption text-muted-foreground"
+          >
+            {t("settings.autocomplete.dailyCap.unpricedHint")}
+          </p>
+        </div>
+      </SettingsSection>
+      <SettingsSection title={t("autocomplete.cap.title")}>
+        <div className="grid gap-sm @sm:grid-cols-2">
+          <div className="rounded-md bg-muted p-sm">
+            <p className="text-caption text-muted-foreground">
+              {t("settings.autocomplete.usage.today")}
+            </p>
+            <p className="text-title text-foreground tabular-nums">
+              {t("settings.autocomplete.usage.requests", {
+                count: usage.today.requests,
+              })}
+            </p>
+            {todayCostHint && (
+              <p className="text-caption text-muted-foreground">
+                {todayCostHint}
+              </p>
+            )}
+          </div>
+          <div className="rounded-md bg-muted p-sm">
+            <p className="text-caption text-muted-foreground">
+              {t("settings.autocomplete.usage.month")}
+            </p>
+            <p className="text-title text-foreground tabular-nums">
+              {t("settings.autocomplete.usage.requests", {
+                count: usage.month.requests,
+              })}
+            </p>
+            {monthCostHint && (
+              <p className="text-caption text-muted-foreground">
+                {monthCostHint}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <p className="text-caption text-muted-foreground">
+          {t("settings.autocomplete.usage.requestsHint")}
+        </p>
+
+        <p className="text-caption text-muted-foreground">
+          {cap.spent.kind === "na"
+            ? t("autocomplete.cap.unmeasured", {
+                cap: formatCurrency(cap.capUsd, "USD"),
+              })
+            : t("settings.autocomplete.usage.capUsage", {
+                used: formatCurrency(cap.spent.value, "USD"),
+                cap: formatCurrency(cap.capUsd, "USD"),
+                pct: capPct,
+              })}
+        </p>
+
+        {status && (
+          <p
+            className={`mt-xs text-caption ${statusIsError ? "text-destructive-foreground" : "text-success-ink"}`}
+            role="status"
+          >
+            {resolveStatus(status, t, tm, tl)}
           </p>
         )}
-        {/* The cap only sees spend it can price. A local model bills nothing
-            and never moves it, which is a feature of the provider and a hole in
-            the budget — the user should hear it from us, not discover it. */}
-        <p className="text-xs text-muted-foreground">
-          {t("settings.autocomplete.dailyCap.unpricedHint")}
-        </p>
-      </div>
-
-      {/* The privacy statement is the one thing on this tab a user must not
-          skim past, so it is a list of discrete claims at body scale — the
-          same treatment as Security's "What this can and can't do" — rather
-          than a `text-xs` paragraph competing with the caption below the cap
-          input. The order is deliberate: what is sent, what else rides along,
-          what metadata it carries, and only then the recommendation. */}
-      <div className="mt-3 rounded-md border border-card-control-border bg-background/40 p-3">
-        <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm text-muted-foreground">
-          {PRIVACY_HINT_KEYS.map((key) => (
-            <li key={key}>{t(key)}</li>
-          ))}
-        </ul>
-      </div>
-
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-md border border-card-control-border bg-background/40 p-3">
-          <p className="text-xs text-muted-foreground">
-            {t("settings.autocomplete.usage.today")}
-          </p>
-          <p className="text-sm font-semibold text-foreground">
-            {t("settings.autocomplete.usage.requests", {
-              count: usage.today.requests,
-            })}
-          </p>
-          {todayCostHint && (
-            <p className="text-xs text-muted-foreground">{todayCostHint}</p>
-          )}
-        </div>
-        <div className="rounded-md border border-card-control-border bg-background/40 p-3">
-          <p className="text-xs text-muted-foreground">
-            {t("settings.autocomplete.usage.month")}
-          </p>
-          <p className="text-sm font-semibold text-foreground">
-            {t("settings.autocomplete.usage.requests", {
-              count: usage.month.requests,
-            })}
-          </p>
-          {monthCostHint && (
-            <p className="text-xs text-muted-foreground">{monthCostHint}</p>
-          )}
-        </div>
-      </div>
-
-      <p className="mt-2 text-xs text-muted-foreground">
-        {t("settings.autocomplete.usage.requestsHint")}
-      </p>
-
-      <p className="mt-1 text-xs text-muted-foreground">
-        {cap.spent.kind === "na"
-          ? t("autocomplete.cap.unmeasured", {
-              cap: formatCurrency(cap.capUsd, "USD"),
-            })
-          : t("settings.autocomplete.usage.capUsage", {
-              used: formatCurrency(cap.spent.value, "USD"),
-              cap: formatCurrency(cap.capUsd, "USD"),
-              pct: capPct,
-            })}
-      </p>
-
-      {status && (
-        <p
-          className={`mt-2 text-xs ${statusIsError ? "text-destructive" : "text-success"}`}
-          role="status"
-        >
-          {resolveStatus(status, t, tm, tl)}
-        </p>
-      )}
-    </section>
+      </SettingsSection>
+    </div>
   );
 };

@@ -1,6 +1,7 @@
 import React from "react";
 import { twJoin } from "tailwind-merge";
 import { Button } from "./Button";
+import { cn } from "./controls/cn";
 
 /**
  * Mutually-exclusive option picker rendered as a segmented control ("pills").
@@ -33,11 +34,6 @@ export type SegmentedControlProps<T extends string> = {
   className?: string;
 };
 
-const SIZE_CLASSES = {
-  sm: "px-3 py-1 text-xs",
-  md: "px-3 py-1.5 text-sm",
-} satisfies Record<SegmentedControlSize, string>;
-
 export function SegmentedControl<T extends string>({
   value,
   onChange,
@@ -49,10 +45,11 @@ export function SegmentedControl<T extends string>({
 }: SegmentedControlProps<T>) {
   return (
     <div
+      data-slot="segmented-control"
       role="group"
       aria-label={ariaLabel}
-      className={twJoin(
-        "flex gap-1 rounded-lg bg-background/60 p-0.5",
+      className={cn(
+        "flex max-w-full flex-wrap items-center gap-xxs",
         className,
       )}
     >
@@ -62,6 +59,7 @@ export function SegmentedControl<T extends string>({
           <Button
             key={option.value}
             variant={isActive ? "primary" : "ghost"}
+            size={size === "sm" ? "xs" : "default"}
             type="button"
             lang={option.lang}
             aria-pressed={isActive}
@@ -71,11 +69,10 @@ export function SegmentedControl<T extends string>({
               onChange(option.value);
             }}
             className={twJoin(
-              "rounded-md font-medium whitespace-nowrap",
-              SIZE_CLASSES[size],
+              "whitespace-nowrap",
               equalWidth && "flex-1",
               isActive
-                ? "shadow"
+                ? "hover:bg-primary active:bg-primary"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >

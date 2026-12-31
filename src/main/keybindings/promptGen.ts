@@ -196,5 +196,5 @@ export const registerPromptGenShortcut = (_mainWindow: BrowserWindow): void => {
       }
     }),
   );
-  checkShortcut(ret);
+  checkShortcut(ret, promptGenShortcut);
 };

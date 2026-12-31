@@ -28,7 +28,7 @@ const LEVEL_CLASS = {
   debug: "text-muted-foreground",
   info: "text-primary",
   warn: "text-yellow-500",
-  error: "text-destructive",
+  error: "text-destructive-foreground",
 } satisfies Record<LogLevel, string>;
 
 /**
@@ -85,6 +85,7 @@ export const LogsPanel = () => {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const loadMoreLock = useRef(false);
 
@@ -112,18 +113,16 @@ export const LogsPanel = () => {
         levels,
         search: debouncedSearch,
       });
+      setLoadFailed(false);
       setLogs(page.entries);
       setNextCursor(page.nextCursor);
       setHasMore(page.hasMore);
-    } catch (error) {
+    } catch {
+      setLoadFailed(true);
       setLogs([]);
       setNextCursor(null);
       setHasMore(false);
-      setStatus(
-        msg("logs.panel.error.loadFailed", {
-          message: error instanceof Error ? error.message : String(error),
-        }),
-      );
+      setStatus(msg("logs.panel.error.loadFailed"));
     } finally {
       setIsLoading(false);
     }
@@ -146,12 +145,8 @@ export const LogsPanel = () => {
       setLogs((current) => mergeNewestFirst(current, page.entries));
       setNextCursor(page.nextCursor);
       setHasMore(page.hasMore);
-    } catch (error) {
-      setStatus(
-        msg("logs.panel.error.loadMoreFailed", {
-          message: error instanceof Error ? error.message : String(error),
-        }),
-      );
+    } catch {
+      setStatus(msg("logs.panel.error.loadMoreFailed"));
     } finally {
       setIsLoadingMore(false);
       loadMoreLock.current = false;
@@ -212,12 +207,8 @@ export const LogsPanel = () => {
       setNextCursor(null);
       setHasMore(false);
       setStatus(msg("logs.panel.status.cleared"));
-    } catch (error) {
-      setStatus(
-        msg("logs.panel.error.clearFailed", {
-          message: error instanceof Error ? error.message : String(error),
-        }),
-      );
+    } catch {
+      setStatus(msg("logs.panel.error.clearFailed"));
     }
   };
 
@@ -225,12 +216,8 @@ export const LogsPanel = () => {
     try {
       const result = await window.electronAPI.copyLogs();
       setStatus(msg("logs.panel.status.copied", { count: result.count }));
-    } catch (error) {
-      setStatus(
-        msg("logs.panel.error.copyFailed", {
-          message: error instanceof Error ? error.message : String(error),
-        }),
-      );
+    } catch {
+      setStatus(msg("logs.panel.error.copyFailed"));
     }
   };
 
@@ -240,16 +227,10 @@ export const LogsPanel = () => {
       if (result.success) {
         setStatus(msg("logs.panel.status.exported"));
       } else if (!result.canceled) {
-        setStatus(
-          msg("logs.panel.error.exportFailed", { message: result.error }),
-        );
+        setStatus(msg("logs.panel.error.exportFailed"));
       }
-    } catch (error) {
-      setStatus(
-        msg("logs.panel.error.exportFailed", {
-          message: error instanceof Error ? error.message : String(error),
-        }),
-      );
+    } catch {
+      setStatus(msg("logs.panel.error.exportFailed"));
     }
   };
 
@@ -260,6 +241,7 @@ export const LogsPanel = () => {
     if (isLoading) {
       return t("common.loading");
     }
+    if (loadFailed && logs.length === 0) return null;
     if (isLoadingMore) {
       return t("logs.panel.footer.loadingMore", { count: logs.length });
     }
@@ -267,7 +249,7 @@ export const LogsPanel = () => {
       return t("logs.panel.footer.moreAvailable", { count: logs.length });
     }
     return t("logs.panel.footer.count", { count: logs.length });
-  }, [hasMore, isLoading, isLoadingMore, logs.length, t]);
+  }, [hasMore, isLoading, isLoadingMore, loadFailed, logs.length, t]);
 
   const levelOptions = useMemo(
     () =>
@@ -302,16 +284,29 @@ export const LogsPanel = () => {
     [],
   );
 
+  const hasFilters =
+    debouncedSearch.trim().length > 0 ||
+    (levels.length > 0 && levels.length < LOG_LEVEL_ORDER.length);
+  const recovery =
+    status?.key === "logs.panel.error.exportFailed"
+      ? "logs.panel.recovery.export"
+      : status?.key === "logs.panel.error.loadFailed" ||
+          status?.key === "logs.panel.error.loadMoreFailed"
+        ? "logs.panel.recovery.load"
+        : "logs.panel.recovery.retry";
+
   return (
-    <section className="flex h-full min-h-0 flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="min-w-48 flex-1">
-          <span className="sr-only">{t("logs.panel.search")}</span>
+    <section className="flex h-full min-h-0 flex-col gap-sm">
+      <div className="flex flex-wrap items-end gap-xs">
+        <label className="stack-xxs min-w-48 flex-1">
+          <span className="text-body-sm font-medium">
+            {t("logs.panel.search")}
+          </span>
           <Input
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder={t("logs.panel.search")}
+            placeholder={t("logs.panel.searchPlaceholder")}
             className="w-full"
           />
         </label>
@@ -321,7 +316,9 @@ export const LogsPanel = () => {
           selected={levels}
           onChange={(values) => setLevels(values.filter(isLogLevel))}
           triggerLabel={levelTriggerLabel}
-          ariaLabel={t("logs.panel.levelLabel")}
+          ariaLabel={t("logs.panel.levelSelection", {
+            selection: levelTriggerLabel,
+          })}
           className="w-44"
         />
 
@@ -329,51 +326,59 @@ export const LogsPanel = () => {
           checked={autoScroll}
           onChange={setAutoScroll}
           label={t("logs.panel.autoScroll")}
-          className="text-muted-foreground"
+          className="min-h-control text-muted-foreground"
         />
 
         <Button
+          aria-describedby="logs-scope"
           variant="destructive"
           onClick={() => void handleClear()}
-          className="rounded-md px-3 py-1.5 text-sm"
         >
           {t("logs.panel.clearButton")}
         </Button>
         <Button
+          aria-describedby="logs-scope"
           variant="secondary"
           onClick={() => void handleCopy()}
-          className="rounded-md px-3 py-1.5 text-sm"
         >
           {t("logs.panel.copyAllButton")}
         </Button>
         <Button
+          aria-describedby="logs-scope"
           variant="primary"
           onClick={() => void handleExport()}
-          className="rounded-md px-3 py-1.5 text-sm"
         >
           {t("logs.panel.exportButton")}
         </Button>
       </div>
 
-      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span>
-          {footerLabel}
-          {" · "}
-          {t("logs.panel.footer.timezone", { zone: timezone })}
-        </span>
+      <p className="text-caption text-muted-foreground" id="logs-scope">
+        {t("logs.panel.scope")}
+      </p>
+      <div className="flex flex-wrap items-center justify-between gap-xs text-caption text-muted-foreground">
+        {footerLabel && (
+          <span>
+            {footerLabel}
+            {" · "}
+            {t("logs.panel.footer.timezone", { zone: timezone })}
+          </span>
+        )}
         <span role="status" aria-live="polite">
-          {status ? tm(status) : ""}
+          {status &&
+            (status.key.startsWith("logs.panel.error.")
+              ? t(status.key, { message: t(recovery) })
+              : tm(status))}
         </span>
       </div>
 
       <div
         ref={listRef}
-        className="min-h-0 flex-1 overflow-auto rounded-lg border border-card-control-border bg-card font-mono text-xs"
+        className="min-h-0 flex-1 overflow-auto surface-card font-mono text-mono"
         aria-label={t("logs.panel.listAriaLabel")}
       >
-        {logs.length === 0 && !isLoading ? (
-          <p className="p-4 text-center text-muted-foreground">
-            {t("logs.panel.empty")}
+        {logs.length === 0 && !isLoading && !loadFailed ? (
+          <p className="p-md text-center text-muted-foreground">
+            {t(hasFilters ? "logs.panel.noMatches" : "logs.panel.empty")}
           </p>
         ) : (
           <div
@@ -390,12 +395,12 @@ export const LogsPanel = () => {
                   key={entry.id}
                   data-index={virtualRow.index}
                   ref={virtualizer.measureElement}
-                  className="absolute top-0 left-0 w-full border-b border-card-control-border"
+                  className="absolute top-0 left-0 w-full border-b border-border"
                   style={{
                     transform: `translateY(${String(virtualRow.start)}px)`,
                   }}
                 >
-                  <div className="grid grid-cols-[auto_auto_1fr] gap-2 p-2">
+                  <div className="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-xs p-2">
                     <time className="whitespace-nowrap text-muted-foreground">
                       {/* No offset here — the footer states the zone once. */}
                       {format(
@@ -406,7 +411,7 @@ export const LogsPanel = () => {
                     </time>
                     <span
                       className={twJoin(
-                        "font-semibold uppercase",
+                        "font-medium",
                         LEVEL_CLASS[entry.level],
                       )}
                     >

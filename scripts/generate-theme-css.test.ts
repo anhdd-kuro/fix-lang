@@ -71,39 +71,23 @@ const canonicalSemanticKeys = [
 ] as const;
 
 const interactionThemeContract = [
-  {
-    token: "--primary-hover",
-    themeVariable: "--color-primary-hover",
-    utility: "bg-primary-hover",
-  },
-  {
-    token: "--primary-active",
-    themeVariable: "--color-primary-active",
-    utility: "bg-primary-active",
-  },
-  {
-    token: "--secondary-hover",
-    themeVariable: "--color-secondary-hover",
-    utility: "bg-secondary-hover",
-  },
-  {
-    token: "--secondary-active",
-    themeVariable: "--color-secondary-active",
-    utility: "bg-secondary-active",
-  },
-  {
-    token: "--destructive-hover",
-    themeVariable: "--color-destructive-hover",
-    utility: "bg-destructive-hover",
-  },
-  {
-    token: "--destructive-active",
-    themeVariable: "--color-destructive-active",
-    utility: "bg-destructive-active",
-  },
+  ["primary-hover", "var(--primary-hover)"],
+  ["primary-pressed", "var(--primary-pressed)"],
+  ["fill", "var(--surface-fill, var(--muted))"],
+  ["hover", "var(--surface-hover, var(--muted))"],
+  ["accent", "var(--accent)"],
+  ["surface-button", "var(--surface-button, transparent)"],
+  ["tint-destructive", "var(--tint-destructive)"],
 ] as const;
 
-const interactionKeys = interactionThemeContract.map(({ token }) => token);
+const interactionKeys = [
+  "--primary-hover",
+  "--primary-active",
+  "--secondary-hover",
+  "--secondary-active",
+  "--destructive-hover",
+  "--destructive-active",
+] as const;
 
 const generatedPresetFiles = (): string[] =>
   readdirSync(generatedDir)
@@ -190,17 +174,6 @@ const assertGeneratedSemanticContract = (): void => {
   }
 };
 
-const inlineThemeDeclarations = (): string => {
-  const mainCss = readFileSync(
-    path.join(projectRoot, "src/renderer/main.css"),
-    "utf8",
-  );
-  const block = mainCss.match(/@theme inline \{([\s\S]*?)\n\}/);
-
-  expect(block?.[1]).toBeDefined();
-  return block?.[1] ?? "";
-};
-
 const compiledRendererCss = (): string => {
   const rendererDir = path.join(projectRoot, "out/renderer");
   const files = readdirSync(rendererDir).filter((file) =>
@@ -272,24 +245,25 @@ describe("generated theme CSS selectors", () => {
   });
 
   it("bridges every button interaction token through Tailwind and emits its utility", () => {
-    const declarations = inlineThemeDeclarations();
-
-    for (const { token, themeVariable } of interactionThemeContract) {
-      const mapping = new RegExp(
-        `^\\s*${themeVariable}:\\s*var\\(${token}\\);\\s*$`,
-        "gm",
-      );
-      expect([...declarations.matchAll(mapping)]).toHaveLength(1);
-    }
-
+    const globals = readFileSync(
+      path.join(projectRoot, "src/renderer/styles/globals.css"),
+      "utf8",
+    );
+    const mappings = cssDeclarations(globals);
     buildRenderer();
     const css = compiledRendererCss();
-    for (const { token, utility } of interactionThemeContract) {
-      expect(css).toMatch(
-        new RegExp(
-          `${utility}[^\\{]*\\{\\s*background-color:\\s*var\\(${token}\\);`,
-        ),
+    for (const [role, value] of interactionThemeContract) {
+      expect(mappings.get(`--color-${role}`)).toEqual([value]);
+      const emitted = css.matchAll(
+        new RegExp(`bg-${role}[^{}]*\\{\\s*background-color:\\s*([^;]+);`, "g"),
       );
+      expect(
+        Array.from(emitted, ([, color]) => color),
+        role,
+      ).toContain(value);
     }
+    expect(css).toContain("data-theme-background-dark");
+    expect(css).toContain("data-theme-background-light");
+    expect(css).not.toContain('data-theme="brand-codex-dark"');
   });
 });

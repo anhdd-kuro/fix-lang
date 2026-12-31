@@ -117,7 +117,7 @@ describe("SecurityStatsPanel", () => {
     expect(text).toContain("3 values masked");
     expect(text).toContain("2 placeholders used");
     // Reads from the local logs, and says so — clearing Logs resets the counts.
-    expect(text).toContain("Logs");
+    expect(text).toContain("Clearing logs resets the counts.");
   });
 
   /** The two counts move independently, so each picks its own plural form. */
@@ -146,13 +146,15 @@ describe("SecurityStatsPanel", () => {
 
     const text = container.textContent ?? "";
     expect(text).toContain("2 earlier events are not in the counts above");
-    expect(text).not.toContain("No guard has fired in this range");
+    expect(text).not.toContain("No guard activity recorded in this range");
   });
 
   it("says nothing has fired instead of leaving an empty page", async () => {
     await render(vi.fn().mockResolvedValue(stats()));
 
-    expect(container.textContent).toContain("No guard has fired in this range");
+    expect(container.textContent).toContain(
+      "No guard activity recorded in this range",
+    );
   });
 
   /** Zeros would read as "no guard ever fired" — a different claim entirely. */

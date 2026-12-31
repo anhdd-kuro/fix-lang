@@ -75,16 +75,18 @@ const HotkeyChips = ({
   fallback: string;
 }) => {
   if (keys.length === 0) {
-    return <span className="text-xs text-muted-foreground">{fallback}</span>;
+    return (
+      <span className="text-caption text-muted-foreground">{fallback}</span>
+    );
   }
   return (
-    <ul className="inline-flex flex-wrap items-center gap-1">
+    <ul className="inline-flex flex-wrap items-center gap-xxs">
       {/* Index-keyed: a combo can legitimately repeat a token, and a duplicate
           React key would drop a chip the user has to press. */}
       {keys.map((key, index) => (
         <li
           key={`${String(index)}-${key}`}
-          className="inline-block rounded-lg border border-control-border bg-muted px-2 py-1 text-xs font-semibold text-foreground"
+          className="inline-block rounded-lg border border-input bg-muted px-2 py-1 text-caption font-semibold text-foreground"
         >
           {key}
         </li>
@@ -103,7 +105,7 @@ const GuideSection = ({
   children: ReactNode;
 }) => (
   <section aria-labelledby={id} className="mt-6 first:mt-0">
-    <h3 id={id} className="text-base font-medium text-card-foreground">
+    <h3 id={id} className="heading-3">
       {title}
     </h3>
     {children}
@@ -169,7 +171,10 @@ export const UserGuidePanel = ({
     };
   }, []);
 
-  const noHotkeyText = t("guide.presets.noHotkey");
+  const noHotkeyText =
+    phase === "ready"
+      ? t("guide.presets.noHotkey")
+      : t("guide.presets.shortcutUnknown");
   const output = outputModeDescriptor(snapshot.outputMode);
   const dashboardRows = buildDashboardRows();
   const profileSwitchText =
@@ -179,14 +184,14 @@ export const UserGuidePanel = ({
 
   return (
     <div className="mx-auto max-w-3xl pb-2">
-      <h2 className="text-base font-medium text-card-foreground">
-        {t("guide.title")}
-      </h2>
-      <p className="mt-1 text-sm text-muted-foreground">{t("guide.intro")}</p>
+      <h2 className="heading-3">{t("guide.title")}</h2>
+      <p className="mt-1 text-body-sm text-muted-foreground">
+        {t("guide.intro")}
+      </p>
 
       {phase === "loading" && (
         <p
-          className="mt-2 text-sm text-muted-foreground"
+          className="mt-2 text-body-sm text-muted-foreground"
           role="status"
           aria-live="polite"
         >
@@ -196,7 +201,7 @@ export const UserGuidePanel = ({
       )}
       {phase === "error" && (
         <p
-          className="mt-2 text-sm text-warning"
+          className="mt-2 text-body-sm text-warning-foreground"
           role="status"
           aria-live="polite"
         >
@@ -206,14 +211,14 @@ export const UserGuidePanel = ({
 
       <GuideSection id="guide-setup-heading" title={t("guide.setup.title")}>
         <ol className="mt-2 list-decimal space-y-3 pl-5">
-          <li className="text-sm text-muted-foreground">
-            <span className="font-semibold text-card-foreground">
+          <li className="text-body-sm text-muted-foreground">
+            <span className="font-medium text-foreground">
               {t("guide.setup.provider.title")}
             </span>
             <p className="mt-0.5">{t("guide.setup.provider.body")}</p>
             {phase === "ready" &&
               (snapshot.providers.length === 0 ? (
-                <p className="mt-1 text-warning">
+                <p className="mt-1 text-warning-foreground">
                   {t("guide.setup.provider.none")}
                 </p>
               ) : (
@@ -226,22 +231,22 @@ export const UserGuidePanel = ({
                 </p>
               ))}
           </li>
-          <li className="text-sm text-muted-foreground">
-            <span className="font-semibold text-card-foreground">
+          <li className="text-body-sm text-muted-foreground">
+            <span className="font-medium text-foreground">
               {t("guide.setup.model.title")}
             </span>
             <p className="mt-0.5">{t("guide.setup.model.body")}</p>
           </li>
-          <li className="text-sm text-muted-foreground">
-            <span className="font-semibold text-card-foreground">
+          <li className="text-body-sm text-muted-foreground">
+            <span className="font-medium text-foreground">
               {t("guide.setup.permission.title")}
             </span>
             <p className="mt-0.5">{t("guide.setup.permission.body")}</p>
           </li>
         </ol>
         <Button
-          onClick={() => onOpenSettings()}
-          className="mt-3 rounded px-3 py-1.5 text-sm"
+          onClick={() => onOpenSettings("general")}
+          className="mt-3 rounded-md px-3 py-1.5 text-body-sm"
         >
           {t("guide.openSettings")}
         </Button>
@@ -251,14 +256,14 @@ export const UserGuidePanel = ({
         id="guide-transform-heading"
         title={t("guide.transform.title")}
       >
-        <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+        <ol className="mt-2 list-decimal space-y-1 pl-5 text-body-sm text-muted-foreground">
           <li>{t("guide.transform.select")}</li>
           <li>{t("guide.transform.press")}</li>
           <li>{t("guide.transform.copy")}</li>
           <li>{t("guide.transform.receive")}</li>
         </ol>
 
-        <h4 className="mt-3 text-sm font-semibold text-card-foreground">
+        <h4 className="mt-3 text-body-sm font-medium text-foreground">
           {t("guide.presets.heading")}
         </h4>
         {/* Loading gets skeleton rows rather than an empty bordered box, which
@@ -268,29 +273,29 @@ export const UserGuidePanel = ({
             was reading them. */}
         {phase === "loading" && (
           <ul
-            className="mt-1 divide-y divide-card-control-border rounded border border-card-control-border"
+            className="mt-1 divide-y divide-border rounded-md border border-border"
             aria-hidden="true"
           >
             {[0, 1, 2].map((row) => (
               <li key={row} className="px-3 py-2">
-                <div className="h-4 w-40 animate-pulse rounded bg-muted" />
+                <div className="h-4 w-40 animate-pulse rounded-md bg-muted" />
               </li>
             ))}
           </ul>
         )}
         {phase === "ready" &&
           (snapshot.presets.length === 0 ? (
-            <p className="mt-1 text-sm text-muted-foreground">
+            <p className="mt-1 text-body-sm text-muted-foreground">
               {t("guide.presets.empty")}
             </p>
           ) : (
-            <ul className="mt-1 divide-y divide-card-control-border rounded border border-card-control-border">
+            <ul className="mt-1 divide-y divide-border rounded-md border border-border">
               {snapshot.presets.map((preset) => (
                 <li
                   key={preset.id}
-                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+                  className="flex flex-wrap items-center justify-between gap-xs px-3 py-2"
                 >
-                  <span className="min-w-0 wrap-break-word text-sm text-card-foreground">
+                  <span className="min-w-0 wrap-break-word text-body-sm text-card-foreground">
                     {preset.name}
                   </span>
                   <HotkeyChips keys={preset.keys} fallback={noHotkeyText} />
@@ -299,10 +304,10 @@ export const UserGuidePanel = ({
             </ul>
           ))}
 
-        <h4 className="mt-3 text-sm font-semibold text-card-foreground">
+        <h4 className="mt-3 text-body-sm font-medium text-foreground">
           {t("guide.output.heading")}
         </h4>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-1 text-body-sm text-muted-foreground">
           {output === null
             ? t("guide.output.unknown")
             : t("guide.output.current", {
@@ -312,20 +317,17 @@ export const UserGuidePanel = ({
         </p>
       </GuideSection>
       <GuideSection id="guide-result-heading" title={t("guide.result.title")}>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-1 text-body-sm text-muted-foreground">
           {t("guide.result.body")}
         </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button
-            onClick={() => onOpenSettings("general")}
-            className="rounded px-3 py-1.5 text-sm"
-          >
+        <div className="mt-3 flex flex-wrap gap-xs">
+          <Button onClick={() => onOpenSettings("general")}>
             {t("guide.result.openSettings")}
           </Button>
           <Button
             variant="secondary"
             onClick={() => void window.electronAPI.previewCorrectionResult?.()}
-            className="rounded px-3 py-1.5 text-sm font-medium"
+            className="rounded-md px-3 py-1.5 text-body-sm font-medium"
           >
             {t("guide.result.viewExample")}
           </Button>
@@ -333,10 +335,10 @@ export const UserGuidePanel = ({
       </GuideSection>
 
       <GuideSection id="guide-topics-heading" title={t("guide.topics.title")}>
-        <dl className="mt-2 grid gap-3 sm:grid-cols-2">
+        <dl className="mt-2 grid gap-sm sm:grid-cols-2">
           {GUIDE_TOPICS.map((topic) => (
             <div key={topic.id}>
-              <dt className="text-sm font-semibold">
+              <dt className="text-body-sm font-semibold">
                 <Button
                   variant="ghost"
                   onClick={() => onOpenSettings(topic.settingsTab)}
@@ -345,7 +347,7 @@ export const UserGuidePanel = ({
                   {t(topic.titleKey)}
                 </Button>
               </dt>
-              <dd className="mt-0.5 text-sm text-muted-foreground">
+              <dd className="mt-0.5 text-body-sm text-muted-foreground">
                 {topic.interpolatesHotkey
                   ? t(topic.bodyKey, { hotkey: profileSwitchText })
                   : t(topic.bodyKey)}
@@ -354,7 +356,7 @@ export const UserGuidePanel = ({
           ))}
           {isPromptGenEnabled() && (
             <div>
-              <dt className="text-sm font-semibold">
+              <dt className="text-body-sm font-semibold">
                 <Button
                   variant="ghost"
                   onClick={() => onOpenSettings("promptGen")}
@@ -363,7 +365,7 @@ export const UserGuidePanel = ({
                   {t("guide.topic.promptGen.title")}
                 </Button>
               </dt>
-              <dd className="mt-0.5 text-sm text-muted-foreground">
+              <dd className="mt-0.5 text-body-sm text-muted-foreground">
                 {t("guide.topic.promptGen.body", {
                   hotkey:
                     snapshot.promptGenKeys.length === 0
@@ -382,7 +384,7 @@ export const UserGuidePanel = ({
       >
         <dl className="mt-2 space-y-1">
           {dashboardRows.map((row) => (
-            <div key={row.id} className="flex flex-wrap gap-x-2 text-sm">
+            <div key={row.id} className="flex flex-wrap gap-x-2 text-body-sm">
               <dt className="font-semibold">
                 <Button
                   variant="ghost"
@@ -401,7 +403,7 @@ export const UserGuidePanel = ({
       </GuideSection>
 
       <GuideSection id="guide-privacy-heading" title={t("guide.privacy.title")}>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-1 text-body-sm text-muted-foreground">
           {t("guide.privacy.body")}
         </p>
         <a
@@ -410,7 +412,7 @@ export const UserGuidePanel = ({
             event.preventDefault();
             void window.electronAPI.openExternalLink(DOCS_URL);
           }}
-          className="mt-2 inline-block text-sm text-primary underline hover:no-underline"
+          className="mt-2 inline-block text-body-sm text-primary underline hover:no-underline"
         >
           {t("guide.docsLink")}
         </a>

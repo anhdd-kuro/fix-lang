@@ -14,6 +14,15 @@ import {
   type CSSProperties,
   type RefObject,
 } from "react";
+import {
+  CalendarDays,
+  Clock3,
+  Boxes,
+  Flame,
+  Coins,
+  MessageSquare,
+} from "lucide-react";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "./Card";
 import { twJoin } from "tailwind-merge";
 import { heatmapCellClass, heatmapLevelClass } from "./heatmapIntensity";
 import { formatOverviewCostHint } from "./overviewCostView";
@@ -54,7 +63,7 @@ type OverviewPanelProps = {
   range: AnalyticsRange;
 };
 
-const MIN_CELL_SIZE_PX = 12;
+const MIN_CELL_SIZE_PX = 7;
 const CELL_GAP_PX = 4;
 const CALENDAR_ROWS = 7;
 
@@ -140,7 +149,7 @@ const tokenActivityStyle = (
 });
 
 const monthLabelStyle = (column: number, cellSize: number): CSSProperties => ({
-  left: column * (cellSize + CELL_GAP_PX),
+  left: `min(${column * (cellSize + CELL_GAP_PX)}px, 100% - 2.5em)`,
 });
 
 export const OverviewPanel = ({ history, range }: OverviewPanelProps) => {
@@ -196,131 +205,134 @@ export const OverviewPanel = ({ history, range }: OverviewPanelProps) => {
   const dayFmt = dayKeyDateFormatter(formatDate);
 
   return (
-    <div className="mx-auto flex w-full flex-col gap-6">
+    <div className="stack-sm @container w-full">
       {/* Summary stat cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-sm @2xl:grid-cols-3">
         <StatCard
+          icon={MessageSquare}
           label={t(STAT_CARD_KEYS.messages)}
           value={formatNumber(view.messages)}
         />
         <StatCard
+          icon={Coins}
           label={t(STAT_CARD_KEYS.totalTokens)}
           value={formatNumber(view.tokens)}
           hint={formatOverviewCostHint(view.cost, t, formatNumber)}
         />
         <StatCard
+          icon={CalendarDays}
           label={t(STAT_CARD_KEYS.activeDays)}
           value={formatNumber(view.days)}
         />
         <StatCard
+          icon={Flame}
           label={t(STAT_CARD_KEYS.streaks)}
           value={t("overview.value.streakPair", {
             current: view.streak.current,
             longest: view.streak.longest,
           })}
         />
-        <StatCard label={t(STAT_CARD_KEYS.peakHour)} value={peakValue} />
         <StatCard
+          icon={Clock3}
+          label={t(STAT_CARD_KEYS.peakHour)}
+          value={peakValue}
+        />
+        <StatCard
+          icon={Boxes}
           label={t(STAT_CARD_KEYS.favoriteModel)}
           value={view.favorite ?? t("overview.value.empty")}
         />
       </div>
 
-      {/* Correction preset weight distribution (Chart.js). */}
-      {view.presetWeights.length === 0 ? (
-        <PresetWeightChart
-          weights={view.presetWeights}
-          overTime={view.presetOverTime}
-        />
-      ) : (
-        <section className="rounded-lg border border-card-control-border bg-card p-4">
-          <PresetWeightChart
-            weights={view.presetWeights}
-            overTime={view.presetOverTime}
-          />
-        </section>
-      )}
+      <PresetWeightChart
+        weights={view.presetWeights}
+        overTime={view.presetOverTime}
+      />
 
-      <section className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-semibold text-foreground">
-            {t("overview.tokenActivity.title")}
-          </h2>
-          <SegmentedControl
-            value={activityMode}
-            onChange={setActivityMode}
-            ariaLabel={t("overview.tokenActivity.mode.ariaLabel")}
-            options={TOKEN_ACTIVITY_TABS.map((tab) => ({
-              value: tab.mode,
-              label: t(tab.labelKey),
-            }))}
-          />
-        </div>
-
-        <div ref={activityWidthRef} className="overflow-x-auto pb-1">
-          <div
-            key={activityMode}
-            className="token-activity-switch flex w-full flex-col gap-3"
-            style={tokenActivityStyle(
-              tokenCalendar.columns,
-              tokenActivityCellSize,
-            )}
-          >
-            <div className="flex" style={{ gap: CELL_GAP_PX }}>
-              {tokenCalendarColumns.map((column, columnIndex) => (
-                <div
-                  key={`${activityMode}-${columnIndex}`}
-                  className="flex flex-col"
-                  style={{ gap: CELL_GAP_PX }}
-                >
-                  {column.map((cell, rowIndex) => {
-                    // Resolve once per cell — never call `tm()` twice for the
-                    // same value (spec.i18n-dashboard.md §5.3 trap 10).
-                    const tooltipMessage = tooltipMessageForCell(
-                      activityMode,
-                      cell,
-                      dayFmt,
-                    );
-                    const tooltipText = tooltipMessage
-                      ? tm(tooltipMessage)
-                      : undefined;
-                    return (
-                      <div
-                        key={`${columnIndex}-${rowIndex}-${cell.date ?? "empty"}`}
-                        title={tooltipText}
-                        aria-label={tooltipText}
-                        style={{
-                          width: tokenActivityCellSize,
-                          height: tokenActivityCellSize,
-                        }}
-                        className={twJoin(
-                          heatmapCellClass(heatmapLevelClass(cell.level)),
-                          cell.kind === "placeholder" && "opacity-45",
-                        )}
-                      />
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-
+      <Card size="sm">
+        <CardHeader>
+          <CardTitle>
+            <h2>{t("overview.tokenActivity.title")}</h2>
+          </CardTitle>
+          <CardAction>
+            <SegmentedControl
+              value={activityMode}
+              onChange={setActivityMode}
+              ariaLabel={t("overview.tokenActivity.mode.ariaLabel")}
+              options={TOKEN_ACTIVITY_TABS.map((tab) => ({
+                value: tab.mode,
+                label: t(tab.labelKey),
+              }))}
+            />
+          </CardAction>
+        </CardHeader>
+        <CardContent>
+          <div ref={activityWidthRef} className="overflow-x-auto pb-1">
             <div
-              className="relative h-5 text-sm leading-none text-muted-foreground"
-              style={{ width: "100%" }}
+              key={activityMode}
+              className="token-activity-switch flex w-full flex-col gap-3"
+              style={tokenActivityStyle(
+                tokenCalendar.columns,
+                tokenActivityCellSize,
+              )}
             >
-              {tokenCalendar.monthLabels.map((label) => (
-                <span
-                  key={`${label.key}-${label.column}`}
-                  className="absolute top-0 whitespace-nowrap"
-                  style={monthLabelStyle(label.column, tokenActivityCellSize)}
-                >
-                  {t(label.key)}
-                </span>
-              ))}
+              <div className="flex" style={{ gap: CELL_GAP_PX }}>
+                {tokenCalendarColumns.map((column, columnIndex) => (
+                  <div
+                    key={`${activityMode}-${columnIndex}`}
+                    className="flex flex-col"
+                    style={{ gap: CELL_GAP_PX }}
+                  >
+                    {column.map((cell, rowIndex) => {
+                      // Resolve once per cell — never call `tm()` twice for the
+                      // same value (spec.i18n-dashboard.md §5.3 trap 10).
+                      const tooltipMessage = tooltipMessageForCell(
+                        activityMode,
+                        cell,
+                        dayFmt,
+                      );
+                      const tooltipText = tooltipMessage
+                        ? tm(tooltipMessage)
+                        : undefined;
+                      return (
+                        <div
+                          key={`${columnIndex}-${rowIndex}-${cell.date ?? "empty"}`}
+                          role={tooltipText ? "img" : undefined}
+                          title={tooltipText}
+                          aria-label={tooltipText}
+                          style={{
+                            width: tokenActivityCellSize,
+                            height: tokenActivityCellSize,
+                          }}
+                          className={twJoin(
+                            heatmapCellClass(heatmapLevelClass(cell.level)),
+                            cell.kind === "placeholder" && "opacity-45",
+                          )}
+                        />
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+
+              <div
+                className="relative h-5 text-caption text-muted-foreground"
+                style={{ width: "100%" }}
+              >
+                {tokenCalendar.monthLabels.map((label) => (
+                  <span
+                    key={`${label.key}-${label.column}`}
+                    className="absolute top-0 whitespace-nowrap"
+                    style={monthLabelStyle(label.column, tokenActivityCellSize)}
+                  >
+                    {t(label.key)}
+                  </span>
+                ))}
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </CardContent>
+      </Card>
     </div>
   );
 };

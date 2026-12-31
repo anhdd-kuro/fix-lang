@@ -31,6 +31,7 @@ import {
 } from "~/main/llm/providers/aiSdkCallSettings";
 import { messageContentText } from "~/main/llm/providers/messageContentText";
 import { keepAliveFetch } from "~/main/llm/httpKeepAlive";
+import { msg } from "~/features/i18n/shared/message";
 import { notifyRequestError } from "~/main/notifications/error";
 
 /**
@@ -53,7 +54,13 @@ export const makeOpenRouterAIRequest = async (options: AIRequestOptions) => {
     "";
   if (!apiKey) {
     const error = new Error("OpenRouter API key is missing.");
-    notifyRequestError(options, error);
+    notifyRequestError(
+      options,
+      error,
+      msg("notifications.error.providerCredentials.body", {
+        provider: "OpenRouter",
+      }),
+    );
     throw error;
   }
 
@@ -181,7 +188,9 @@ export const makeOpenRouterAIRequest = async (options: AIRequestOptions) => {
     notifyRequestError(
       options,
       error,
-      "Failed to get a response from the AI provider.",
+      msg("notifications.error.providerRequest.body", {
+        provider: "OpenRouter",
+      }),
     );
     throw error;
   }

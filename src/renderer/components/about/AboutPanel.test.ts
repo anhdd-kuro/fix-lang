@@ -79,8 +79,8 @@ const buildApi = (overrides: ApiOverrides = {}) => ({
 describe("AboutPanel", () => {
   let container: HTMLDivElement;
   let root: Root;
-  let onOpenSettings: ReturnType<typeof vi.fn>;
-  let onNavigateToTab: ReturnType<typeof vi.fn>;
+  let onOpenSettings: Mock<(tabId?: string) => void>;
+  let onNavigateToTab: Mock<(tabId: string) => void>;
   let api: ReturnType<typeof buildApi>;
 
   const render = async (overrides: ApiOverrides = {}) => {
@@ -257,7 +257,7 @@ describe("AboutPanel", () => {
     );
     expect(settingsButton).toBeDefined();
     await click(settingsButton as Element);
-    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+    expect(onOpenSettings).toHaveBeenCalledExactlyOnceWith("general");
 
     const link = [...container.querySelectorAll("a")].find(
       (anchor) => anchor.textContent === t("guide.docsLink"),
@@ -279,8 +279,8 @@ describe("AboutPanel", () => {
       (button) => button.textContent === t("guide.result.viewExample"),
     );
     expect(exampleButton).toBeDefined();
-    expect(exampleButton?.classList).toContain("bg-secondary");
-    expect(exampleButton?.classList).toContain("text-secondary-foreground");
+    expect(exampleButton?.dataset.variant).toBe("secondary");
+    expect(exampleButton?.classList).toContain("bg-fill");
     expect(exampleButton?.classList).toContain("font-medium");
 
     await click(exampleButton as Element);

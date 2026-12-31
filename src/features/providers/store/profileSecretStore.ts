@@ -9,7 +9,10 @@
 import { rm, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { app, safeStorage } from "electron";
-import { findKeyFamilyMismatch } from "~/features/providers/shared/providerKeyFamilies";
+import {
+  findKeyFamilyMismatch,
+  type KeySlotKind,
+} from "~/features/providers/shared/providerKeyFamilies";
 import {
   PROVIDER_IDS,
   PROVIDER_LOG_LABELS,
@@ -18,7 +21,7 @@ import {
 } from "~/features/providers/shared/providers";
 import type { ProviderId } from "~/features/providers/store/apiStore";
 
-export type SecretKind = "api" | "provisioning" | "secret";
+export type SecretKind = KeySlotKind;
 
 export type SecretWriteResult = {
   success: boolean;

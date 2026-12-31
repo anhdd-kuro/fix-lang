@@ -31,12 +31,13 @@ export const fetchBedrockModels = async (
     if (!modelId || !(entry.outputModalities ?? []).includes("TEXT")) {
       return [];
     }
+    const launchedAt = entry.modelLifecycle?.startOfLifeTime?.getTime() ?? 0;
     return [
       {
         id: modelId,
         name: entry.modelName ?? modelId,
-        created: entry.modelLifecycle?.creationTime
-          ? Math.floor(entry.modelLifecycle.creationTime.getTime() / 1000)
+        created: Number.isFinite(launchedAt)
+          ? Math.floor(launchedAt / 1000)
           : 0,
         provider: "bedrock" as const,
       },

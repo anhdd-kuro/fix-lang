@@ -375,7 +375,8 @@ describe("normalizeCorrectionSettings — stored-shape edge cases", () => {
 
 describe("getProfileSetting — stored-shape edge cases", () => {
   const seedSettings = (settings: StoredJson): void => {
-    apiStore.set("profiles", [
+    // Seed the raw storage overload with legacy JSON before the profile reader runs.
+    apiStore.set<string>("profiles", [
       {
         id: "profile_eq",
         name: "Equivalence",

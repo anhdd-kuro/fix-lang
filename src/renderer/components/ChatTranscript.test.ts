@@ -55,7 +55,7 @@ describe("ChatTranscript", () => {
   const section = (id: string): HTMLElement =>
     container.querySelector(`[data-chat-section="${id}"]`) as HTMLElement;
 
-  it("renders a system message as a fold that starts closed, under an uppercase summary", async () => {
+  it("renders a system message as a fold that starts closed, under a focusable summary", async () => {
     await render({
       messages: [
         {
@@ -73,7 +73,7 @@ describe("ChatTranscript", () => {
 
     const summary = details.querySelector("summary") as HTMLElement;
     expect(summary.textContent).toBe("System prompt …");
-    expect(summary.className).toContain("uppercase");
+    expect(summary.className).toContain("focus-visible:outline-ring");
 
     expect(details.querySelector("pre")?.textContent).toBe(
       "You are a careful editor.",
@@ -135,15 +135,15 @@ describe("ChatTranscript", () => {
     expect(item.querySelector("summary")).toBeNull();
 
     const card = item.querySelector("div") as HTMLElement;
-    expect(card.className).toContain("border-card-control-border");
+    expect(card.className).not.toContain("border");
     expect(card.className).toContain("bg-card");
-    expect(card.className).toContain("p-3");
+    expect(card.className).toContain("px-sm");
 
     const heading = card.querySelector("h3") as HTMLElement;
     // No trailing " …": the ellipsis only ever meant "click me for the rest",
     // and the rest is already on screen.
     expect(heading.textContent).toBe("System prompt");
-    expect(heading.className).toContain("uppercase");
+    expect(heading.className).toContain("font-medium");
 
     expect(card.querySelector("pre")?.textContent).toBe(
       "You are a careful editor.",
@@ -186,7 +186,7 @@ describe("ChatTranscript", () => {
     expect(container.querySelector("pre")?.textContent).toBe(hostile);
   });
 
-  it("renders a user message as a right-hand primary bubble", async () => {
+  it("renders a user message as a right-hand muted bubble", async () => {
     await render({
       messages: [
         { role: "user", label: "Question", content: "Why?", sectionId: "q" },
@@ -196,14 +196,14 @@ describe("ChatTranscript", () => {
     const item = section("q");
     expect(item.className).toContain("justify-end");
     const bubble = item.querySelector("div") as HTMLElement;
-    expect(bubble.className).toContain("bg-primary");
+    expect(bubble.className).toContain("bg-muted");
     expect(bubble.className).toContain("max-w-[80%]");
     expect(bubble.querySelector("h3")?.textContent).toBe("Question");
     expect(bubble.querySelector("pre")?.textContent).toBe("Why?");
   });
 
   it.each(["assistant", "reasoning", "tool"])(
-    "renders a %s message as a left-hand bordered bubble",
+    "renders a %s message as a full-width left-aligned response",
     async (role) => {
       await render({
         messages: [
@@ -215,7 +215,7 @@ describe("ChatTranscript", () => {
       expect(item.className).toContain("justify-start");
       const bubble = item.querySelector("div") as HTMLElement;
       expect(bubble.className).not.toContain("bg-primary");
-      expect(bubble.className).toContain("border");
+      expect(bubble.className).toContain("w-full");
     },
   );
 

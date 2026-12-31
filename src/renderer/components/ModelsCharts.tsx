@@ -19,7 +19,11 @@ import {
   type ChartOptions,
   type TooltipItem,
 } from "chart.js";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
+import {
+  categoryToken,
+  useChartPalette,
+} from "~/renderer/analytics/chartPalette";
 import { Bar, Doughnut } from "react-chartjs-2";
 import { z } from "zod";
 import {
@@ -43,64 +47,11 @@ ChartJS.register(
   Tooltip,
 );
 
-const CHART_COLOR_VARS = [
-  "--chart-1",
-  "--chart-3",
-  "--chart-4",
-  "--chart-5",
-  "--success",
-  "--warning",
-  "--primary",
-  "--destructive",
-] as const;
-
-const FALLBACK_COLORS = [
-  "#6366f1",
-  "#ec4899",
-  "#14b8a6",
-  "#f59e0b",
-  "#22c55e",
-  "#f59e0b",
-  "#3b82f6",
-  "#ef4444",
-] as const;
-
 const BAR_HEIGHT_PX = 220;
 const DONUT_HEIGHT_PX = 240;
 
-const readCssColor = (varName: string, fallback: string): string => {
-  if (!("document" in globalThis)) {
-    return fallback;
-  }
-  const value = getComputedStyle(document.documentElement)
-    .getPropertyValue(varName)
-    .trim();
-  return value.length > 0 ? value : fallback;
-};
-
-const paletteColor = (index: number, paletteTick: number): string => {
-  void paletteTick;
-  return readCssColor(
-    CHART_COLOR_VARS[index % CHART_COLOR_VARS.length],
-    FALLBACK_COLORS[index % FALLBACK_COLORS.length],
-  );
-};
-
-const useThemePaletteTick = (): number => {
-  const [tick, setTick] = useState(0);
-
-  useEffect(() => {
-    const removeListener = window.electronAPI.onThemeChanged(() => {
-      setTick((current) => current + 1);
-    });
-    return removeListener;
-  }, []);
-
-  return tick;
-};
-
 export const ModelsTokenUsageChart = ({ bars }: { bars: TokenDayBar[] }) => {
-  const paletteTick = useThemePaletteTick();
+  const readCssColor = useChartPalette();
   const { t, tm, formatDate, formatNumber } = useI18n();
 
   const hasActivity = bars.some((bar) => bar.tokens > 0);
@@ -117,7 +68,7 @@ export const ModelsTokenUsageChart = ({ bars }: { bars: TokenDayBar[] }) => {
         {
           label: t(MODEL_USAGE_CHART_KEYS.datasetLabel),
           data: bars.map((bar) => bar.tokens),
-          backgroundColor: paletteColor(0, paletteTick),
+          backgroundColor: readCssColor(categoryToken(0), foreground),
           borderRadius: 2,
         },
       ],
@@ -183,22 +134,24 @@ export const ModelsTokenUsageChart = ({ bars }: { bars: TokenDayBar[] }) => {
     };
 
     return { data: chartData, options: chartOptions };
-  }, [bars, paletteTick, t, tm, formatDate, formatNumber]);
+  }, [bars, readCssColor, t, tm, formatDate, formatNumber]);
 
   return (
-    <div className="rounded-lg border border-card-control-border bg-card p-4">
-      <div className="mb-1 text-xs uppercase tracking-wide text-muted-foreground">
-        {t(MODEL_USAGE_CHART_KEYS.title)}
-      </div>
-      <p className="mb-3 text-xs text-muted-foreground">
+    <div className="surface-card p-md">
+      <div className="mb-1 heading-3">{t(MODEL_USAGE_CHART_KEYS.title)}</div>
+      <p className="mb-3 text-caption text-muted-foreground">
         {t(MODEL_USAGE_CHART_KEYS.description)}
       </p>
       {hasActivity ? (
         <div style={{ height: BAR_HEIGHT_PX }} className="min-w-0">
-          <Bar data={data} options={options} />
+          <Bar
+            aria-label={t(MODEL_USAGE_CHART_KEYS.title)}
+            data={data}
+            options={options}
+          />
         </div>
       ) : (
-        <p className="py-6 text-center text-sm text-muted-foreground">
+        <p className="py-6 text-center text-body-sm text-muted-foreground">
           {t("models.usage.empty")}
         </p>
       )}
@@ -207,7 +160,7 @@ export const ModelsTokenUsageChart = ({ bars }: { bars: TokenDayBar[] }) => {
 };
 
 export const ModelsBreakdownDonut = ({ rows }: { rows: ModelRow[] }) => {
-  const paletteTick = useThemePaletteTick();
+  const readCssColor = useChartPalette();
   const { t, tl, tm, formatNumber } = useI18n();
 
   const { data, options } = useMemo(() => {
@@ -225,7 +178,7 @@ export const ModelsBreakdownDonut = ({ rows }: { rows: ModelRow[] }) => {
           label: t("models.breakdown.datasetLabel"),
           data: percents,
           backgroundColor: rows.map((_, index) =>
-            paletteColor(index, paletteTick),
+            readCssColor(categoryToken(index), foreground),
           ),
           borderColor: card,
           borderWidth: 2,
@@ -271,7 +224,7 @@ export const ModelsBreakdownDonut = ({ rows }: { rows: ModelRow[] }) => {
     };
 
     return { data: chartData, options: chartOptions };
-  }, [rows, paletteTick, t, tl, tm, formatNumber]);
+  }, [rows, readCssColor, t, tl, tm, formatNumber]);
 
   if (rows.length === 0) {
     return null;
@@ -281,9 +234,12 @@ export const ModelsBreakdownDonut = ({ rows }: { rows: ModelRow[] }) => {
     <div
       style={{ height: DONUT_HEIGHT_PX }}
       className="mx-auto w-full max-w-md min-w-0"
-      aria-label={t(MODEL_BREAKDOWN_TITLE_KEY)}
     >
-      <Doughnut data={data} options={options} />
+      <Doughnut
+        aria-label={t(MODEL_BREAKDOWN_TITLE_KEY)}
+        data={data}
+        options={options}
+      />
     </div>
   );
 };

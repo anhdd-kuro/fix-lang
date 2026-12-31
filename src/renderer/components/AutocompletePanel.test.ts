@@ -222,7 +222,7 @@ describe("AutocompletePanel", () => {
     // merely "2" and "3" as loose substrings, which the rendered amount
     // ("$0.03") and token count ("240") already satisfy on their own even if
     // `formatAutocompleteCoverage` were never called.
-    expect(container.textContent).toContain("2 of 3 known");
+    expect(container.textContent).toContain("Data for 2 of 3 responses");
   });
 
   it("locale-switches the section titles", async () => {

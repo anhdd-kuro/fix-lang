@@ -1,5 +1,6 @@
+import { Check } from "lucide-react";
 import React from "react";
-import Select from "react-select";
+import Select, { components as reactSelectComponents } from "react-select";
 import { normalizeForSearch } from "~/const";
 import { controlFocusBoxShadow } from "./Input";
 import { selectOptionStyle, withThemeColors } from "./selectOptionSurface";
@@ -7,6 +8,7 @@ import type {
   CSSObjectWithLabel,
   GroupBase,
   GroupHeadingProps,
+  OptionProps,
   SelectComponentsConfig,
 } from "react-select";
 
@@ -51,6 +53,16 @@ export type SearchableSelectProps<Option extends SearchableOption> = {
 
 const DEFAULT_MENU_MAX_HEIGHT = 200;
 
+const indicatorStyle = (base: CSSObjectWithLabel): CSSObjectWithLabel => ({
+  ...base,
+  color: "var(--muted-foreground)",
+  padding: "var(--spacing-xxs)",
+  "&:hover": { color: "var(--foreground)", backgroundColor: "var(--muted)" },
+  borderRadius: "var(--radius)",
+  marginRight: "var(--spacing-xxs)",
+  "& svg": { width: "var(--icon-size)", height: "var(--icon-size)" },
+});
+
 /** Replaces react-select's own heading, which ignores the theme CSS vars. */
 export const DefaultGroupHeading = <Option extends SearchableOption>({
   data,
@@ -62,7 +74,7 @@ export const DefaultGroupHeading = <Option extends SearchableOption>({
   const label = data.label ?? "";
   if (label === "") return null;
   return (
-    <div className="px-3 pt-2 pb-1 text-xxs font-semibold uppercase tracking-wide text-muted-foreground">
+    <div className="px-xs pt-xs pb-xxs text-caption font-medium text-popover-foreground">
       {label}
     </div>
   );
@@ -85,11 +97,36 @@ export const matchesSearch = (
   return haystack.includes(query);
 };
 
+export function SelectOption<Option extends SearchableOption>(
+  props: OptionProps<Option, false, GroupBase<Option>>,
+) {
+  return (
+    <reactSelectComponents.Option {...props}>
+      {props.isFocused && !props.isDisabled && (
+        <span
+          aria-hidden="true"
+          data-slot="combobox-highlight-marker"
+          className="pointer-events-none absolute inset-y-xxs left-xxs w-0.5 rounded-full bg-ring"
+        />
+      )}
+      {props.children}
+      {props.isSelected && !props.isDisabled && (
+        <Check
+          aria-hidden="true"
+          data-slot="combobox-check"
+          className="pointer-events-none absolute right-xs size-4"
+        />
+      )}
+    </reactSelectComponents.Option>
+  );
+}
+
 /** Caller entries win over the defaults. */
 export const withDefaultComponents = <Option extends SearchableOption>(
   components?: SelectComponentsConfig<Option, false, GroupBase<Option>>,
 ): SelectComponentsConfig<Option, false, GroupBase<Option>> => ({
   GroupHeading: DefaultGroupHeading,
+  Option: SelectOption,
   ...components,
 });
 
@@ -136,50 +173,32 @@ export const SearchableSelect = <Option extends SearchableOption>({
       theme={withThemeColors}
       styles={{
         option: selectOptionStyle,
-        // Control chrome matches Settings → General → API key (`--secondary`).
-        // Text uses the paired `--secondary-foreground` (4.5:1 in all 149);
-        // `foreground` on `secondary` fails that floor. See selectContrast.test.ts.
         placeholder: (base) => ({
           ...base,
-          color: "var(--secondary-foreground)",
+          color: "var(--placeholder)",
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
         }),
-        // Renders inside the menu, so its surface is `popover`, where
-        // `muted-foreground` drops to 2.02:1 (`#9e9e9e` on `#e0e0e0`). It is
-        // also the select's only feedback when a search matches nothing.
         noOptionsMessage: (base) => ({
           ...base,
           color: "var(--popover-foreground)",
         }),
-        // Icons, so the floor is 3:1 (WCAG 1.4.11) rather than 4.5:1 — which is
-        // what lets these stay dimmer than the text beside them. Hover lifts to
-        // the same token the value uses.
-        dropdownIndicator: (base) => ({
-          ...base,
-          color: "var(--accent-foreground)",
-          "&:hover": {
-            color: "var(--secondary-foreground)",
-          },
-        }),
-        clearIndicator: (base) => ({
-          ...base,
-          color: "var(--accent-foreground)",
-          "&:hover": {
-            color: "var(--secondary-foreground)",
-          },
-        }),
-        indicatorSeparator: (base) => ({
-          ...base,
-          backgroundColor: "var(--card-control-border)",
-        }),
+        dropdownIndicator: indicatorStyle,
+        clearIndicator: indicatorStyle,
+        indicatorSeparator: () => ({ display: "none" }),
+        valueContainer: (base) => ({ ...base, padding: "0 var(--spacing-sm)" }),
         control: (base, state) => ({
           ...base,
-          backgroundColor: "var(--secondary)",
-          borderColor: "var(--control-border)",
-          borderRadius: "0.25rem",
+          backgroundColor: "var(--background)",
+          borderColor: "var(--input)",
+          borderRadius: "var(--radius)",
+          minHeight: "var(--spacing-control)",
+          fontSize: "var(--text-body-sm)",
           outline: "none",
           boxShadow: state.isFocused ? controlFocusBoxShadow : "none",
           "&:hover": {
-            borderColor: "var(--ring)",
+            borderColor: state.isDisabled ? "var(--input)" : "var(--ring)",
           },
         }),
         menu: (base) => {
@@ -187,7 +206,10 @@ export const SearchableSelect = <Option extends SearchableOption>({
             ...base,
             backgroundColor: "var(--popover)",
             zIndex: menuPortal ? 9999 : 10,
-            borderRadius: "8px",
+            borderRadius: "calc(var(--radius) * 1.5)",
+            boxShadow: "var(--shadow-popup)",
+            fontSize: "var(--text-body-sm)",
+            marginBlock: "var(--spacing-xxs)",
           };
           if (menuPortal && menuWidth) {
             menuStyle.width = menuWidth;
@@ -199,21 +221,24 @@ export const SearchableSelect = <Option extends SearchableOption>({
           ...base,
           maxHeight: menuPortal ? resolvedMaxHeight : base.maxHeight,
           overflowY: "auto",
+          padding: "var(--spacing-xxs)",
         }),
         singleValue: (base) => ({
           ...base,
-          color: "var(--secondary-foreground)",
+          color: "var(--foreground)",
         }),
         input: (base) => ({
           ...base,
-          color: "var(--secondary-foreground)",
+          color: "var(--foreground)",
+          padding: 0,
+          margin: 0,
           outline: "none",
           boxShadow: "none",
         }),
         group: (base) => ({
           ...base,
           paddingTop: 0,
-          paddingBottom: 4,
+          paddingBottom: "var(--spacing-xxs)",
         }),
         groupHeading: (base) => ({
           ...base,

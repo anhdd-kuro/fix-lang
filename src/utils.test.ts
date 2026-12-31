@@ -20,6 +20,8 @@
  */
 import type { ExecOptions } from "node:child_process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createTranslator } from "~/features/i18n/shared/translate";
+import { getLocale } from "~/features/i18n/store/localeStore";
 import { redactLogContext } from "~/features/logs/shared/logging";
 import { logger } from "~/main/logging/logService";
 import { AccessibilityPermissionError } from "~/main/notifications/error";
@@ -712,10 +714,21 @@ describe("promptAccessibilityPermission", () => {
       .mockResolvedValueOnce({ response: 0 })
       .mockResolvedValue({ response: 1 });
 
+    vi.mocked(getLocale).mockReturnValue("ja");
+    const t = createTranslator("ja");
     await promptAccessibilityPermission();
     await promptAccessibilityPermission();
     await promptAccessibilityPermission();
     await promptAccessibilityPermission();
+    expect(showMessageBoxMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        buttons: [t("notifications.accessibility.open"), t("common.cancel")],
+        title: t("notifications.accessibility.title"),
+        message: t("notifications.accessibility.message"),
+        detail: t("notifications.accessibility.detail"),
+        cancelId: 1,
+      }),
+    );
 
     expect(showMessageBoxMock).toHaveBeenCalledTimes(1);
     expect(openExternalMock).toHaveBeenCalledWith(

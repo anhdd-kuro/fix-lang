@@ -26,8 +26,8 @@ describe("option surface", () => {
       isFocused: true,
       isSelected: false,
     });
-    expect(focused.backgroundColor).toBe("var(--secondary)");
-    expect(focused.color).toBe("var(--secondary-foreground)");
+    expect(focused.backgroundColor).toBe("var(--muted)");
+    expect(focused.color).toBe("var(--foreground)");
     expect(REACT_SELECT_BLUES).not.toContain(focused.backgroundColor);
   });
 
@@ -36,13 +36,13 @@ describe("option surface", () => {
       isFocused: true,
       isSelected: true,
     });
-    expect(selected.backgroundColor).toBe("var(--primary)");
-    expect(selected.color).toBe("var(--primary-foreground)");
+    expect(selected.backgroundColor).toBe("var(--accent)");
+    expect(selected.color).toBe("var(--accent-foreground)");
     // react-select's `:active` affordance is its own blue (`primary50`) unless
     // overridden, so the pressed row is asserted too.
     expect(selected[":active"]).toEqual({
-      backgroundColor: "var(--primary)",
-      color: "var(--primary-foreground)",
+      backgroundColor: "var(--accent)",
+      color: "var(--accent-foreground)",
     });
   });
 
@@ -52,8 +52,8 @@ describe("option surface", () => {
       isSelected: false,
     });
     expect(focused[":active"]).toEqual({
-      backgroundColor: "var(--secondary)",
-      color: "var(--secondary-foreground)",
+      backgroundColor: "var(--accent)",
+      color: "var(--accent-foreground)",
     });
   });
 
@@ -103,29 +103,27 @@ describe("option surface", () => {
     }
   });
 
-  it("pairs every background with its own foreground token, never the ambient one", () => {
-    // `foreground` over `secondary` is identical in `tc-night-owl-light` and
-    // under 3:1 in 36 of the 149 themes; over `primary` it fails in 123.
-    const pairs = [
-      { state: { isFocused: true, isSelected: false }, bg: "secondary" },
-      { state: { isFocused: false, isSelected: true }, bg: "primary" },
-      { state: { isFocused: false, isSelected: false }, bg: "popover" },
-    ];
-    for (const { state, bg } of pairs) {
-      expect(selectOptionSurface(state).color).toBe(`var(--${bg}-foreground)`);
-      expect(selectOptionSurface(state).className).toContain(
-        `text-${bg}-foreground`,
-      );
-    }
+  it("distinguishes a keyboard or pointer highlight from the saved selection", () => {
+    const rows = [
+      { isFocused: false, isSelected: false },
+      { isFocused: true, isSelected: false },
+      { isFocused: false, isSelected: true },
+    ].map(selectOptionSurface);
+    expect(new Set(rows.map((row) => row.backgroundColor)).size).toBe(3);
+    expect(rows.map((row) => row.color)).toEqual([
+      "var(--popover-foreground)",
+      "var(--foreground)",
+      "var(--accent-foreground)",
+    ]);
   });
 
   it("gives a custom Option renderer the same surface as the default one", () => {
     // `ModelSelect` renders its own rows; both must resolve through this.
     expect(selectOptionClassName({ isFocused: true, isSelected: false })).toBe(
-      "bg-secondary text-secondary-foreground",
+      "bg-muted text-foreground",
     );
     expect(selectOptionClassName({ isFocused: false, isSelected: true })).toBe(
-      "bg-primary text-primary-foreground",
+      "bg-accent text-accent-foreground",
     );
     expect(selectOptionClassName({ isFocused: false, isSelected: false })).toBe(
       "bg-transparent text-popover-foreground",
@@ -139,11 +137,11 @@ describe("option surface", () => {
     ).toBe("bg-transparent text-muted-foreground");
   });
 
-  it("prefers selected over focused in both representations", () => {
+  it("uses the menu highlight for the focused selection", () => {
     const state = { isFocused: true, isSelected: true };
-    expect(selectOptionSurface(state).backgroundColor).toBe("var(--primary)");
+    expect(selectOptionSurface(state).backgroundColor).toBe("var(--accent)");
     expect(selectOptionSurface(state).className).toBe(
-      "bg-primary text-primary-foreground",
+      "bg-accent text-accent-foreground",
     );
   });
 
@@ -163,9 +161,9 @@ describe("withThemeColors", () => {
   it("remaps every react-select blue onto a theme var", () => {
     const { colors } = withThemeColors(reactSelectTheme);
     expect(colors.primary).toBe("var(--primary)");
-    expect(colors.primary75).toBe("var(--secondary)");
-    expect(colors.primary50).toBe("var(--secondary)");
-    expect(colors.primary25).toBe("var(--secondary)");
+    expect(colors.primary75).toBe("var(--accent)");
+    expect(colors.primary50).toBe("var(--accent)");
+    expect(colors.primary25).toBe("var(--accent)");
     expect(colors.neutral0).toBe("var(--popover)");
     expect(colors.danger).toBe("var(--destructive)");
   });

@@ -39,10 +39,6 @@ vi.mock("../components/Tooltip", () => ({
 vi.mock("./components/TrayToolbar", () => ({
   TrayToolbar: () => createElement("div", { "data-stub": "tray-toolbar" }),
 }));
-vi.mock("./components/TrayActivityHeatmap", () => ({
-  TrayActivityHeatmapLoader: () =>
-    createElement("div", { "data-stub": "heatmap" }),
-}));
 vi.mock("../hooks/useTheme", () => ({
   useTheme: () => ({ themeId: "default", setTheme: vi.fn(), isLoading: false }),
 }));
@@ -90,7 +86,10 @@ describe("TrayWindowMain", () => {
    *   after the first commit — the ordering that made the profile key change from
    *   "" to a real id, which is what triggered the duplicate.
    */
-  const render = async (resolveProfileAfterMount: boolean): Promise<void> => {
+  const render = async (
+    resolveProfileAfterMount: boolean,
+    loadFails = false,
+  ): Promise<void> => {
     const profileResult = {
       currentProfileId: "profile_1",
       currentProfile: null,
@@ -113,9 +112,14 @@ describe("TrayWindowMain", () => {
         ),
         onActiveProfileChanged: vi.fn(() => vi.fn()),
         onSettingsUpdated: vi.fn(() => vi.fn()),
-        // No connected provider: the card renders its empty state, which is all
-        // this file needs — one card, whatever is inside it.
-        getProviderStates: vi.fn().mockResolvedValue({}),
+        getProviderStates: loadFails
+          ? vi.fn().mockRejectedValue(new Error("IPC failed"))
+          : vi.fn().mockResolvedValue({}),
+        getHistory: loadFails
+          ? vi.fn().mockRejectedValue(new Error("IPC failed"))
+          : vi
+              .fn()
+              .mockResolvedValue([{ timestamp: "2000-01-01T00:00:00.000Z" }]),
       },
     });
 
@@ -153,6 +157,20 @@ describe("TrayWindowMain", () => {
   it("renders exactly one Providers card when the profile id is known up front", async () => {
     await render(false);
     expect(cardTitleCount()).toBe(1);
+  });
+
+  it("does not count older history as this week's activity", async () => {
+    await render(false);
+    expect(container?.textContent).toContain(tEn("tray.heatmap.empty"));
+    expect(container?.textContent).toContain(tEn("tray.providers.empty"));
+  });
+
+  it("distinguishes failed loads from empty provider accounts and activity", async () => {
+    await render(false, true);
+    expect(container?.textContent).toContain(tEn("tray.heatmap.failed"));
+    expect(container?.textContent).toContain(tEn("tray.providers.failed"));
+    expect(container?.textContent).not.toContain(tEn("tray.heatmap.empty"));
+    expect(container?.textContent).not.toContain(tEn("tray.providers.empty"));
   });
 
   it("keeps every profile-keyed sibling on a distinct key prefix", () => {

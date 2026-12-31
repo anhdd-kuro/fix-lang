@@ -1283,12 +1283,10 @@ describe("correction preset hotkeys — nothing is pasted on a failed or cancell
     expect(showCorrectionResultWindow).not.toHaveBeenCalled();
 
     expect(Notification).toHaveBeenCalledTimes(1);
-    const [payload] = (Notification as Mock).mock.calls[0] as [
-      { title: string; body: string },
-    ];
+    const [payload] = vi.mocked(Notification).mock.calls[0];
     // "Step 2 of 2 — Summarize" — position and preset name of the failing step.
-    expect(payload.body).toContain("2");
-    expect(payload.body).toContain("Summarize");
+    expect(payload?.body).toContain("2");
+    expect(payload?.body).toContain("Summarize");
   });
 
   it("delivers nothing and shows a distinct cancel notification (not the step-failed one) when Control+Escape aborts the run mid-chain", async () => {

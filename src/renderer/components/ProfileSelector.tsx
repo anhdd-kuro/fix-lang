@@ -24,9 +24,9 @@ const ProfileSelector: React.FC<ProfileSelectorProps> = ({
 
   // Size-based styles
   const sizeStyles = {
-    sm: "text-xs py-1 px-2",
-    md: "text-sm py-1.5 px-3",
-    lg: "text-base py-2 px-4",
+    sm: "text-caption py-xxs px-xs",
+    md: "text-body-sm py-xxs px-sm",
+    lg: "text-body py-xs px-md",
   };
 
   const fetchProfiles = async () => {
@@ -83,14 +83,14 @@ const ProfileSelector: React.FC<ProfileSelectorProps> = ({
   }
 
   return (
-    <div className={`${className} flex items-center gap-2`}>
+    <div className={`${className} flex items-center gap-xs`}>
       <label
         htmlFor="profile-selector"
-        className="text-card-foreground flex items-center gap-1.5"
+        className="flex items-center gap-xs text-foreground"
       >
         <span className="hidden sm:inline">{t("profiles.selector.label")}</span>
         {isLoading && (
-          <span className="size-3.5 border-t-2 border-r-2 border-primary rounded-full animate-spin"></span>
+          <span className="size-3.5 animate-spin rounded-full border-t-2 border-r-2 border-primary"></span>
         )}
       </label>
       <Select

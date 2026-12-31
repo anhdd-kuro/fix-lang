@@ -33,6 +33,7 @@
  * is wrapped in its own try/catch rather than assuming the bridge already
  * handled it.
  */
+import { SettingsSection } from "../SettingsSection";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_DENIED_BUNDLE_IDS,
@@ -308,7 +309,7 @@ export const SettingSecurity = () => {
 
   if (state.status === "loading") {
     return (
-      <p className="p-4 text-sm text-muted-foreground">
+      <p role="status" className="p-md text-body-sm text-muted-foreground">
         {t("security.loading")}
       </p>
     );
@@ -316,7 +317,7 @@ export const SettingSecurity = () => {
 
   if (state.status === "error" || view === null) {
     return (
-      <p className="p-4 text-sm text-muted-foreground">
+      <p role="alert" className="p-md text-body-sm text-muted-foreground">
         {t("security.error.loadFailed")}
       </p>
     );
@@ -737,16 +738,14 @@ export const SettingSecurity = () => {
   };
 
   return (
-    <div className="mx-auto flex h-full min-h-0 w-full flex-col gap-6 pb-8">
+    <div className="flex flex-col gap-lg">
       {/* 1. Blocked apps — also the drop target for `.app` bundles. The whole
           section accepts the drop (not a narrow strip) so aiming is forgiving;
           the Choose app button is the keyboard-reachable equivalent, since a
           drag-and-drop cannot be performed from the keyboard at all. */}
       <section
-        className={`flex flex-col gap-3 rounded-lg border bg-card p-4 transition-colors ${
-          isDropTarget
-            ? "border-primary bg-primary/10"
-            : "border-card-control-border"
+        className={`rounded-lg transition-colors ${
+          isDropTarget ? "ring-2 ring-ring" : ""
         }`}
         onDragOver={(event) => {
           event.preventDefault();
@@ -764,118 +763,124 @@ export const SettingSecurity = () => {
         }}
         onDrop={handleAppDrop}
       >
-        <h2 className="text-base font-semibold text-foreground">
-          {t("security.deniedApps.title")}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {t("security.deniedApps.description")}
-        </p>
-
-        {view.deniedApps.deniedBundleIds.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            {resolve(view.deniedApps.listHint)}
+        <SettingsSection title={t("security.deniedApps.title")}>
+          <p className="text-body-sm text-muted-foreground">
+            {t("security.deniedApps.description")}
           </p>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            {view.deniedApps.deniedBundleIds.map((bundleId) => (
-              <span
-                key={bundleId}
-                className="inline-flex items-center gap-1 rounded-full bg-secondary px-3 py-1 text-sm text-secondary-foreground"
-              >
-                {bundleId}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  aria-label={t("security.deniedApps.removeLabel", {
-                    app: bundleId,
-                  })}
-                  onClick={() => handleRemoveDeniedApp(bundleId)}
-                  className="px-1 py-0 text-xs leading-none"
-                >
-                  ×
-                </Button>
-              </span>
-            ))}
-          </div>
-        )}
 
-        {/* Wraps rather than squeezing: two buttons beside the field leave it
-            unusably narrow in the settings modal's narrower column. */}
-        <div className="flex flex-wrap items-center gap-2">
-          <Input
-            type="text"
-            value={newBundleId}
-            onChange={(event) => setNewBundleId(event.target.value)}
-            placeholder={t("security.deniedApps.addPlaceholder")}
-            aria-label={t("security.deniedApps.addLabel")}
-            className="min-w-48 flex-1"
-          />
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={!canAddBundleId}
-            onClick={handleAddDeniedApp}
-            className="shrink-0 rounded px-3 py-2 text-sm font-semibold"
-          >
-            {t("security.deniedApps.addLabel")}
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={handleChooseApps}
-            className="shrink-0 rounded px-3 py-2 text-sm font-semibold"
-          >
-            {t("security.deniedApps.chooseLabel")}
-          </Button>
-        </div>
-
-        <p
-          className={`text-sm ${isDropTarget ? "text-primary" : "text-muted-foreground"}`}
-        >
-          {t("security.deniedApps.dropHint")}
-        </p>
-
-        <div className="flex flex-col gap-2">
-          <h3 className="text-sm font-medium text-card-foreground">
-            {t("security.deniedApps.recentHeading")}
-          </h3>
-          {view.deniedApps.recentApps.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              {resolve(view.deniedApps.recentHint)}
+          {view.deniedApps.deniedBundleIds.length === 0 ? (
+            <p className="text-body-sm text-muted-foreground">
+              {resolve(view.deniedApps.listHint)}
             </p>
           ) : (
-            <div className="flex flex-wrap gap-2">
-              {view.deniedApps.recentApps.map((chip, index) => (
-                <Button
-                  key={recentAppChipKey(chip, index)}
-                  type="button"
-                  variant={chip.blocked ? "destructive" : "secondary"}
-                  aria-pressed={chip.blocked}
-                  disabled={chip.app.bundleId === null}
-                  onClick={() => handleToggleRecentApp(chip)}
-                  className="rounded-full px-3 py-1 text-sm"
+            <div className="flex flex-wrap gap-xs">
+              {view.deniedApps.deniedBundleIds.map((bundleId) => (
+                <span
+                  key={bundleId}
+                  className="inline-flex max-w-full items-center gap-xxs rounded-md bg-fill py-xxs pr-xxs pl-xs text-body-sm wrap-anywhere text-foreground"
                 >
-                  {chip.app.name}
-                </Button>
+                  {bundleId}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    aria-label={t("security.deniedApps.removeLabel", {
+                      app: bundleId,
+                    })}
+                    onClick={() => handleRemoveDeniedApp(bundleId)}
+                    size="icon-xs"
+                    className="shrink-0"
+                  >
+                    ×
+                  </Button>
+                </span>
               ))}
             </div>
           )}
-        </div>
+
+          <label
+            htmlFor="security-bundle-id"
+            className="text-body-sm text-foreground"
+          >
+            {t("security.deniedApps.bundleId")}
+          </label>
+          {/* Wraps rather than squeezing: two buttons beside the field leave it
+            unusably narrow in the settings modal's narrower column. */}
+          <div className="flex flex-wrap items-center gap-xs">
+            <Input
+              type="text"
+              value={newBundleId}
+              onChange={(event) => setNewBundleId(event.target.value)}
+              placeholder={t("security.deniedApps.addPlaceholder")}
+              id="security-bundle-id"
+              className="flex-1 basis-64"
+            />
+            <div className="ml-auto flex flex-wrap justify-end gap-xs">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={!canAddBundleId}
+                onClick={handleAddDeniedApp}
+                className="shrink-0"
+              >
+                {t("security.deniedApps.addLabel")}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={handleChooseApps}
+                className="shrink-0"
+              >
+                {t("security.deniedApps.chooseLabel")}
+              </Button>
+            </div>
+          </div>
+
+          <p
+            className={`text-body-sm ${isDropTarget ? "text-primary" : "text-muted-foreground"}`}
+          >
+            {t("security.deniedApps.dropHint")}
+          </p>
+
+          <div className="flex flex-col gap-xs">
+            <h3 className="heading-4">
+              {t("security.deniedApps.recentHeading")}
+            </h3>
+            {view.deniedApps.recentApps.length === 0 ? (
+              <p className="text-body-sm text-muted-foreground">
+                {resolve(view.deniedApps.recentHint)}
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-xs">
+                {view.deniedApps.recentApps.map((chip, index) => (
+                  <Button
+                    key={recentAppChipKey(chip, index)}
+                    type="button"
+                    variant={chip.blocked ? "destructive" : "secondary"}
+                    aria-pressed={chip.blocked}
+                    disabled={chip.app.bundleId === null}
+                    onClick={() => handleToggleRecentApp(chip)}
+                    className="max-w-full wrap-anywhere whitespace-normal"
+                  >
+                    {chip.app.name}
+                  </Button>
+                ))}
+              </div>
+            )}
+          </div>
+        </SettingsSection>
       </section>
 
       {/* 2. Large selections */}
-      <section className="flex flex-col gap-3 rounded-lg border border-card-control-border bg-card p-4">
-        <h2 className="text-base font-semibold text-foreground">
-          {t("security.selectionSize.title")}
-        </h2>
-        <div className="flex flex-col gap-1">
+
+      <SettingsSection title={t("security.selectionSize.title")}>
+        <div className="flex flex-col gap-xxs">
           <label
             htmlFor="security-selection-size"
-            className="text-sm text-card-foreground"
+            className="text-body-sm text-foreground"
           >
             {t("security.selectionSize.limitLabel")}
           </label>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-xs">
             <Input
               id="security-selection-size"
               type="number"
@@ -884,27 +889,25 @@ export const SettingSecurity = () => {
               onChange={handleSelectionSizeChange}
               className="w-32"
             />
-            <span className="text-sm text-muted-foreground">
+            <span className="text-body-sm text-muted-foreground">
               {t("security.selectionSize.limitUnit")}
             </span>
           </div>
         </div>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body-sm text-muted-foreground">
           {resolve(view.selectionSize.hint)}
         </p>
-      </section>
+      </SettingsSection>
 
       {/* 3. Secret guard */}
-      <section className="flex flex-col gap-3 rounded-lg border border-card-control-border bg-card p-4">
-        <h2 className="text-base font-semibold text-foreground">
-          {t("security.secretGuard.title")}
-        </h2>
-        <p className="text-sm text-muted-foreground">
+
+      <SettingsSection title={t("security.secretGuard.title")}>
+        <p className="text-body-sm text-muted-foreground">
           {t("security.secretGuard.description")}
         </p>
 
-        <div className="flex flex-col gap-1">
-          <span className="text-sm text-card-foreground">
+        <div className="flex flex-col gap-xxs">
+          <span className="text-body-sm text-foreground">
             {t("security.secretGuard.mode.label")}
           </span>
           {/* `SegmentedControl` is a flex row; in this `flex-col` parent it
@@ -925,7 +928,7 @@ export const SettingSecurity = () => {
           />
         </div>
         {view.secretGuard.maskHint && (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-body-sm text-muted-foreground">
             {resolve(view.secretGuard.maskHint)}
           </p>
         )}
@@ -934,9 +937,9 @@ export const SettingSecurity = () => {
           checked={view.secretGuard.highEntropyRule}
           onChange={handleHighEntropyChange}
           label={t("security.secretGuard.highEntropy.label")}
-          className="text-card-foreground"
+          className="text-foreground"
         />
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body-sm text-muted-foreground">
           {t("security.secretGuard.highEntropy.hint")}
         </p>
 
@@ -945,28 +948,28 @@ export const SettingSecurity = () => {
             sent", which was false), and a wall of text is the form in which a
             reader skips it. The order comes from
             `SECRET_GUARD_LIMITATION_KEYS`, not from this file. */}
-        <div className="flex flex-col gap-2 rounded-md bg-background/60 p-3">
-          <h3 className="text-sm font-semibold text-card-foreground">
+        <div className="flex flex-col gap-xs rounded-md bg-muted p-sm">
+          <h3 className="heading-4">
             {t("security.secretGuard.limitations.title")}
           </h3>
-          <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm text-muted-foreground">
+          <ul className="flex list-disc flex-col gap-xs pl-5 text-body-sm text-muted-foreground">
             {SECRET_GUARD_LIMITATION_KEYS.map((key) => (
               <li key={key}>{t(key)}</li>
             ))}
           </ul>
         </div>
-      </section>
+      </SettingsSection>
 
-      <div className="flex items-center gap-3 border-t border-card-control-border pt-4">
+      <div className="flex flex-wrap items-center justify-end gap-sm">
         <Button
           type="button"
           variant="secondary"
           onClick={handleRestoreDefaults}
-          className="rounded px-3 py-2 text-sm font-semibold"
+          className="order-last"
         >
           {t("security.restoreDefaults")}
         </Button>
-        <span className="text-sm text-muted-foreground" role="status">
+        <span className="text-body-sm text-muted-foreground" role="status">
           {resolve(saveStatus)}
         </span>
       </div>

@@ -25,6 +25,7 @@ import {
   aiSdkCallSettings,
   aiSdkSystemOption,
 } from "~/main/llm/providers/aiSdkCallSettings";
+import { msg } from "~/features/i18n/shared/message";
 import { notifyRequestError } from "~/main/notifications/error";
 import { resolveLmStudioApiKey } from "./client";
 
@@ -82,7 +83,9 @@ export const makeLmStudioAIRequest = async (options: AIRequestOptions) => {
     notifyRequestError(
       options,
       error,
-      "Failed to get a response from LM Studio.",
+      msg("notifications.error.providerRequest.body", {
+        provider: "LM Studio",
+      }),
     );
     throw error;
   }

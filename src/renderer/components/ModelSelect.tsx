@@ -1,4 +1,5 @@
 import { format as formatDateFns } from "date-fns";
+import { RefreshCw } from "lucide-react";
 import React, {
   useState,
   useEffect,
@@ -8,11 +9,7 @@ import React, {
 } from "react";
 import { components as reactSelectComponents } from "react-select";
 import { twJoin } from "tailwind-merge";
-import {
-  messageLabel,
-  textLabel,
-  type Label,
-} from "~/features/i18n/shared/message";
+import { messageLabel, type Label } from "~/features/i18n/shared/message";
 // Value import: `~/features/providers/store/apiStore`'s re-export shim would pull
 // `electron-store` into the renderer bundle.
 import { isProviderId } from "~/features/providers/shared/providers";
@@ -28,9 +25,9 @@ import {
   type ModelOption,
   type ModelOptionGroup,
 } from "./modelSelectOptions";
-import { SearchableSelect } from "./SearchableSelect";
+import { SearchableSelect, SelectOption } from "./SearchableSelect";
 import { selectOptionClassName } from "./selectOptionSurface";
-import SettingsButton from "./SettingsIcon";
+import { SettingsButton } from "./SettingsIcon";
 import { useI18n } from "../i18n/useI18n";
 import type { GroupBase, GroupHeadingProps } from "react-select";
 import type { TranslationKey } from "~/features/i18n/shared/keys";
@@ -89,6 +86,10 @@ export const ModelSelect: React.FC<{
   const containerRef = useRef<HTMLDivElement>(null);
   const [menuWidth, setMenuWidth] = useState<number | undefined>(undefined);
 
+  // The tray provides its own label. A settings picker can coexist with the
+  // Models tab in the same document, so each other instance needs its own ID.
+  const instanceId = React.useId();
+  const inputId = compact ? "model-input" : `model-input-${instanceId}`;
   const copy = resolveModelSelectCopy({
     labelKey,
     descriptionKey,
@@ -114,18 +115,8 @@ export const ModelSelect: React.FC<{
     };
   }, [menuPortal]);
 
-  // Stores a `Label` descriptor (never resolved prose) so this callback does
-  // NOT close over `t` — `t` changes identity on every locale switch (see
-  // `useI18n`/`I18nProvider`), and this callback is itself a dependency of
-  // the mount effect and the `onSettingsUpdated` subscription effect below.
-  // Closing over `t` would force switching languages to re-run
-  // `fetchAIModels()` for every mounted `<ModelSelect>` (including the
-  // always-mounted tray instance) and to tear down/re-register that IPC
-  // listener on every switch — see spec.i18n-dashboard.md and the review
-  // finding this fixes. `result.error` is already a `Label` built by main
-  // (raw `textLabel` passthrough for provider/exception text, `messageLabel`
-  // for app-authored validation copy) — the catalog fallback below only
-  // covers a missing/malformed `error` field.
+  // Keep validation messages translatable across locale changes. Provider and
+  // IPC exceptions can include request details and must stay out of the UI.
   const fetchModels = useCallback(async (refetch = false) => {
     setModelsLoading(true);
     setModelsError(null);
@@ -141,15 +132,13 @@ export const ModelSelect: React.FC<{
         setProviderErrors(result.errors ?? NO_PROVIDER_ERRORS);
       } else {
         setModelsError(
-          result.error ?? messageLabel("models.select.error.fetchFailed"),
+          result.error?.kind === "message"
+            ? result.error
+            : messageLabel("models.select.error.fetchFailed"),
         );
       }
-    } catch (err) {
-      setModelsError(
-        err instanceof Error
-          ? textLabel(err.message)
-          : messageLabel("models.select.error.unknown"),
-      );
+    } catch {
+      setModelsError(messageLabel("models.select.error.fetchFailed"));
     } finally {
       setModelsLoading(false);
     }
@@ -279,21 +268,20 @@ export const ModelSelect: React.FC<{
     connectedProviders !== undefined && connectedProviders.length === 0;
 
   return (
-    <div className={compact ? "mb-0" : "mb-4"}>
+    <div className="flex min-w-0 flex-col gap-xs">
       {!compact && (
         <label
-          htmlFor="model-select"
-          className="mb-1 flex items-center gap-2 text-sm font-medium text-card-foreground"
+          htmlFor={inputId}
+          className="text-body-sm font-medium text-foreground"
         >
           {t(copy.labelKey)}
         </label>
       )}
-      <div ref={containerRef} className="flex gap-2 items-center">
+      <div ref={containerRef} className="flex min-w-0 items-center gap-xxs">
         <SearchableSelect<ModelOption>
-          id="model-select"
-          inputId="model-input"
-          className="w-full"
-          ariaLabel={t("models.select.ariaLabel")}
+          id={`model-select-${instanceId}`}
+          inputId={inputId}
+          className="min-w-0 flex-1"
           value={selectedOption}
           onChange={(option) => option && handleModelChange(option.value)}
           options={optionGroups}
@@ -302,7 +290,11 @@ export const ModelSelect: React.FC<{
             modelsLoading
               ? t("models.select.loading")
               : hasNoConnectedProviders
-                ? t("models.select.placeholder.noProviders")
+                ? t(
+                    compact
+                      ? "guide.setup.provider.title"
+                      : "models.select.placeholder.noProviders",
+                  )
                 : t("models.select.placeholder")
           }
           noOptionsMessage={t("models.select.noOptions")}
@@ -322,15 +314,15 @@ export const ModelSelect: React.FC<{
               const group = props.data as ModelOptionGroup;
               if (!group.label && !group.error) return null;
               return (
-                <div className="px-3 pt-2 pb-1">
+                <div className="px-xs pt-xs pb-xxs">
                   {group.label ? (
-                    <span className="block text-xxs font-semibold uppercase tracking-wide text-muted-foreground">
+                    <span className="block text-caption font-medium text-muted-foreground">
                       {group.label}
                     </span>
                   ) : null}
                   {group.error ? (
                     <span
-                      className="block text-xxs text-destructive"
+                      className="block text-caption text-destructive-foreground"
                       role="alert"
                     >
                       {group.error}
@@ -347,107 +339,61 @@ export const ModelSelect: React.FC<{
                 {selectedModelOptionText(props.data, t)}
               </reactSelectComponents.SingleValue>
             ),
-            Option: ({ data, isFocused, isSelected, innerProps }) => {
+            Option: (props) => {
+              const { data } = props;
               const text = modelOptionText(data, t);
-
-              if (data.isDisabled) {
-                return (
-                  <p
-                    className={twJoin(
-                      "px-4 py-1.5 text-xs italic",
-                      selectOptionClassName({
-                        isFocused,
-                        isSelected,
-                        isDisabled: true,
-                      }),
-                    )}
-                    title={text}
-                    {...innerProps}
-                  >
-                    {text}
-                  </p>
-                );
-              }
-
-              if (!showAdditionalInfo || data.kind !== "model") {
-                return (
-                  <p
-                    className={twJoin(
-                      "px-4 py-1.5 cursor-pointer truncate",
-                      selectOptionClassName({ isFocused, isSelected }),
-                    )}
-                    title={text}
-                    {...innerProps}
-                  >
-                    {text}
-                  </p>
-                );
-              }
-
-              // `date-fns` reads no locale from the i18n context — pass it.
+              const details =
+                showAdditionalInfo && data.kind === "model" && !data.isDisabled
+                  ? data
+                  : null;
               const createdAt =
-                data.createdAt === null
+                details?.createdAt == null
                   ? null
-                  : formatDateFns(new Date(data.createdAt), "yyyy-MM-dd", {
+                  : formatDateFns(new Date(details.createdAt), "yyyy-MM-dd", {
                       locale: dateFnsLocale,
                     });
 
               return (
-                <p
-                  className={twJoin(
-                    "flex flex-wrap items-center gap-1.5 px-3 py-1.5 cursor-pointer",
-                    selectOptionClassName({ isFocused, isSelected }),
-                  )}
-                  title={text}
-                  {...innerProps}
+                <SelectOption
+                  {...props}
+                  className={selectOptionClassName(props)}
                 >
                   <span
-                    className={twJoin(
-                      compact ? "min-w-0 break-all" : "truncate min-w-0",
-                    )}
+                    className="flex min-w-0 flex-wrap items-center gap-xs"
+                    title={text}
                   >
-                    {text}
-                  </span>
-                  {createdAt ? (
                     <span
-                      className={twJoin(
-                        "shrink-0 text-xs rounded px-2 py-1",
-                        // Each badge background takes its own paired foreground:
-                        // `text-foreground` over `card`/`secondary` drops below
-                        // 3:1 in 37 of the 149 themes.
-                        isFocused || isSelected
-                          ? "bg-card text-card-foreground"
-                          : "bg-secondary text-secondary-foreground",
-                      )}
+                      className={
+                        compact ? "min-w-0 wrap-anywhere" : "min-w-0 truncate"
+                      }
                     >
-                      {createdAt}
+                      {text}
                     </span>
-                  ) : null}
-                  {data.detail ? (
-                    <span
-                      className={twJoin(
-                        "shrink-0 text-xs rounded px-2 py-1",
-                        data.isLocal
-                          ? "bg-success text-success-foreground"
-                          : isFocused || isSelected
-                            ? "bg-card text-card-foreground"
-                            : "bg-secondary text-secondary-foreground",
-                      )}
-                    >
-                      {data.isLocal ? (
-                        <>
+                    {createdAt ? (
+                      <span className="text-caption text-muted-foreground tabular-nums">
+                        {createdAt}
+                      </span>
+                    ) : null}
+                    {details?.detail ? (
+                      <span
+                        className={twJoin(
+                          "min-w-0 text-caption wrap-anywhere",
+                          details.isLocal
+                            ? "text-success-ink"
+                            : "text-muted-foreground",
+                        )}
+                      >
+                        {details.isLocal && (
                           <span
-                            className="inline-block w-2 h-2 rounded-full bg-success mr-1"
+                            className="mr-xxs inline-block size-2 rounded-full bg-success"
                             title={t("models.select.localModelTitle")}
                           />
-                          {data.detail}
-                        </>
-                      ) : (
-                        data.detail
-                      )}
-                    </span>
-                  ) : null}
-                </p>
+                        )}
+                        {details.detail}
+                      </span>
+                    ) : null}
+                  </span>
+                </SelectOption>
               );
             },
           }}
@@ -456,14 +402,12 @@ export const ModelSelect: React.FC<{
           variant="ghost"
           aria-label={t("models.select.refetch")}
           title={t("models.select.refetch")}
-          className={twJoin(
-            "rounded leading-none",
-            compact ? "px-2.5 py-2 text-lg" : "px-2.5 py-1.5 text-base",
-          )}
+          size="icon"
+          className="shrink-0 text-muted-foreground"
           onClick={() => fetchModels(true)}
           disabled={modelsLoading}
         >
-          &#x21bb;
+          <RefreshCw aria-hidden="true" className="size-4" />
         </Button>
 
         {/* Add button to manage local models if any exist */}
@@ -487,7 +431,7 @@ export const ModelSelect: React.FC<{
             variant="ghost"
             aria-label={t("models.select.resetToDefault")}
             title={t("models.select.resetToDefault")}
-            className="px-2 py-1 rounded"
+            className="shrink-0 px-xs"
             onClick={async () => {
               if (window.electronAPI?.setFeatureModel) {
                 try {
@@ -508,12 +452,12 @@ export const ModelSelect: React.FC<{
         )}
       </div>
       {modelsError && (
-        <p className="text-xs text-destructive mt-1" role="alert">
+        <p className="text-caption text-destructive-foreground" role="alert">
           {tl(modelsError)}
         </p>
       )}
       {!compact && (
-        <p className="text-xs text-muted-foreground mt-1">
+        <p className="text-caption text-muted-foreground">
           {t(copy.descriptionKey)}
         </p>
       )}

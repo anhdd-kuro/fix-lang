@@ -138,12 +138,14 @@ describe("SettingSecurity", () => {
     ];
     expect(fields.length).toBeGreaterThanOrEqual(2);
     for (const field of fields) {
-      expect(field.className).toContain("bg-secondary");
-      expect(field.className).toContain("p-2");
-      expect(field.className).toContain("border-control-border");
+      expect(field.className).toContain("bg-background");
+      expect(field.className).toContain("px-sm");
+      expect(field.className).toContain("py-xxs");
+      expect(field.className).toContain("border-input");
+      expect(field.className).toContain("placeholder:text-placeholder");
       expect(field.className).toContain("focus-visible:ring-ring");
       expect(field.className).not.toContain("bg-input");
-      expect(field.className).not.toContain("rounded-md");
+      expect(field.className).toContain("rounded-md");
     }
   });
 
@@ -151,11 +153,11 @@ describe("SettingSecurity", () => {
     await render();
 
     expect(container.textContent).toContain(
-      "This is a pattern check, not a guarantee.",
+      "The guard checks patterns. It can miss secrets or flag ordinary text.",
     );
-    expect(container.textContent).toContain("It cannot un-send.");
+    expect(container.textContent).toContain("Sent text can’t be recalled.");
     expect(container.textContent).toContain(
-      "The selection is still copied and restored — it just never reaches a provider.",
+      "FixLang may still copy text from a blocked app, but won’t send it to a provider. Ask AI opens without that context.",
     );
   });
 
@@ -295,7 +297,7 @@ describe("SettingSecurity", () => {
     });
 
     expect(container.textContent).toContain(
-      "Masking replaces the values it recognizes before your text is sent. A secret it doesn't recognize is sent just as it would be with the guard off, and a value it can't cover completely asks you first instead.",
+      "For individual transforms, FixLang masks detected secrets and tries to restore them in the result. Ask AI and combos ask for confirmation instead. Undetected secrets are sent unchanged.",
     );
     // The retired claim, pinned as a NEGATIVE: both halves of it were false in
     // the shipped UI — unrecognized secrets are sent unchanged, and a
@@ -1150,8 +1152,9 @@ describe("SettingSecurity", () => {
     });
 
     const input = container.querySelector<HTMLInputElement>(
-      'input[aria-label="Block an app"]',
+      "#security-bundle-id",
     );
+    expect(input?.labels?.[0]?.textContent).toBe("Bundle ID");
     if (!input) throw new Error("Expected the bundle-id input");
     await act(async () => {
       Object.getOwnPropertyDescriptor(
@@ -1188,7 +1191,7 @@ describe("SettingSecurity", () => {
       (item) => item.textContent,
     );
     expect(points).toContain(
-      "It cannot un-send. Text you send is saved to your local history on this machine, including when you choose Send anyway.",
+      "Sent text can’t be recalled. If you choose Send anyway, unmasked text can also be saved in local history.",
     );
     expect(points.length).toBeGreaterThanOrEqual(5);
   });

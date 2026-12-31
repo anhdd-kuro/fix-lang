@@ -36,6 +36,13 @@ const KINDS: ProfileNotificationKind[] = [
 describe("buildProfileNotification", () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it("uses the title alone if the profile name is unavailable", () => {
+    localeStoreMocks.getLocale.mockReturnValue("ja");
+    const payload = buildProfileNotification("applied", "   ");
+    expect(payload.title).not.toBe("");
+    expect(payload.body).toBe("");
+  });
+
   it.each(KINDS)(
     "builds the English payload for kind %s with the profile name interpolated",
     (kind) => {

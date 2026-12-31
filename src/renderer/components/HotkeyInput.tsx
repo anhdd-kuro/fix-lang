@@ -210,14 +210,14 @@ export const HotkeyInput: React.FC<HotkeyInputProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-xs">
       <label
         htmlFor={`hotkey-${hotkeyKey}`}
-        className="block text-sm font-medium text-card-foreground"
+        className="block text-body-sm font-medium text-card-foreground"
       >
         {label}
       </label>
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-xs">
         <Input
           id={`hotkey-${hotkeyKey}`}
           type="text"
@@ -227,32 +227,38 @@ export const HotkeyInput: React.FC<HotkeyInputProps> = ({
           onBlur={handleBlur}
           readOnly
           placeholder={t("settings.hotkeys.pressShortcut")}
-          aria-label={t("settings.hotkeys.ariaLabel", { hotkeyKey })}
-          className={`flex-1 ${fieldError ? "border-destructive" : ""}`}
+          aria-describedby={
+            fieldError ? `hotkey-error-${hotkeyKey}` : undefined
+          }
+          aria-invalid={!!fieldError}
+          className="flex-1 font-mono"
         />
         <Button
           type="button"
           onClick={handleApply}
           disabled={!pendingCombo || !!fieldError}
-          className="px-3 py-1.5 text-xs font-semibold rounded"
         >
           {t("settings.hotkeys.applyButton")}
         </Button>
       </div>
       {fieldError && (
-        <p className="text-xs text-destructive" role="alert">
+        <p
+          id={`hotkey-error-${hotkeyKey}`}
+          className="text-caption text-destructive-foreground"
+          role="alert"
+        >
           {tm(fieldError)}
         </p>
       )}
       {(loadError || status) && (
         <p
           role="status"
-          className={`text-xs ${
+          className={`text-caption ${
             statusKind === "error"
-              ? "text-destructive"
+              ? "text-destructive-foreground"
               : statusKind === "applying"
-                ? "text-warning"
-                : "text-success"
+                ? "text-warning-foreground"
+                : "text-success-ink"
           }`}
         >
           {loadError ? tm(loadError) : resolveStatus(status, t, tm, tl)}

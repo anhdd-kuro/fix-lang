@@ -30,6 +30,8 @@ import type {
 type HistoryPanelProps = {
   /** Full, already-sorted history list (corrections + promptGen). */
   history: HistoryEntry[];
+  loading: boolean;
+  error?: string;
   /** Select an entry → parent updates the Last Action Preview. */
   onSelectEntry: (entry: HistoryEntry) => void;
   /**
@@ -48,6 +50,8 @@ type HistoryPanelProps = {
 
 export const HistoryPanel = ({
   history,
+  loading,
+  error,
   onSelectEntry,
   onDeleteEntry,
   onClear,
@@ -66,10 +70,26 @@ export const HistoryPanel = ({
   const preFilteredHistory = applyPresetFilter(history, activeFilter);
   const filteredHistory = useFuzzySearch(preFilteredHistory, searchQuery);
 
+  const clearLabel =
+    activeFilter === null
+      ? t("common.trashButton.clearLabel")
+      : activeFilter === "PromptGen"
+        ? t("history.panel.clearPromptGen")
+        : t("history.panel.clearPresets");
+  const warning =
+    activeFilter !== null &&
+    activeFilter !== "PromptGen" &&
+    history.some((entry) => entry.presetName === "PromptGen")
+      ? t("history.panel.clearPresetsWarning")
+      : t("history.panel.clearWarning");
+
   return (
-    <div className="flex h-full flex-col">
-      <div className="mb-4 flex items-center justify-between sticky top-0 bg-card z-10">
-        <div className="w-full">
+    <div className="stack-sm h-full">
+      <div className="flex items-center">
+        <div className="stack-xxs w-full">
+          <label htmlFor="history-search" className="text-body-sm font-medium">
+            {t("common.searchInput.ariaLabel")}
+          </label>
           <SearchInput
             onSearch={setSearchQuery}
             placeholder={t("history.panel.searchPlaceholder")}
@@ -92,20 +112,24 @@ export const HistoryPanel = ({
 
       {/* Dynamic filter tabs — built from preset names present in data */}
       {availableFilters.length > 0 && (
-        <div className="mb-3 flex flex-wrap gap-1">
+        <div className="cluster-xxs max-h-32 overflow-y-auto">
           <Button
-            variant={activeFilter === null ? "primary" : "secondary"}
+            aria-pressed={activeFilter === null}
+            variant={activeFilter === null ? "primary" : "ghost"}
             onClick={() => setActiveFilter(null)}
-            className="px-2 py-0.5 text-xs rounded-sm"
+            size="xs"
+            className="max-w-full wrap-anywhere"
           >
             {t("history.panel.filterAll")}
           </Button>
           {availableFilters.map((name) => (
             <Button
               key={name}
-              variant={activeFilter === name ? "primary" : "secondary"}
+              aria-pressed={activeFilter === name}
+              variant={activeFilter === name ? "primary" : "ghost"}
               onClick={() => setActiveFilter(toggleFilter(activeFilter, name))}
-              className="px-2 py-0.5 text-xs rounded-sm"
+              size="xs"
+              className="max-w-full wrap-anywhere"
             >
               {name}
             </Button>
@@ -113,12 +137,28 @@ export const HistoryPanel = ({
         </div>
       )}
 
-      <ul className="mb-4 min-w-0 flex-1 divide-y divide-border overflow-y-auto overflow-x-hidden">
-        {/* Use our custom fuzzy search hook to filter history entries */}
+      {error && (
+        <p role="alert" className="text-caption text-destructive-foreground">
+          {error}
+        </p>
+      )}
+      <ul className="min-h-0 min-w-0 flex-1 divide-y divide-border overflow-y-auto overflow-x-hidden">
+        {filteredHistory.length === 0 && !error && (
+          <li
+            className="py-sm text-body-sm text-muted-foreground"
+            role="status"
+          >
+            {loading
+              ? t("common.loading")
+              : activeFilter !== null || searchQuery.trim()
+                ? t("history.panel.noMatches")
+                : t("history.panel.empty")}
+          </li>
+        )}
         {filteredHistory.map((entry: HistoryEntry, idx: number) => (
           <li
             key={idx}
-            className="min-w-0 py-2 hover:bg-secondary px-2 relative group/history-entry"
+            className="min-w-0 py-2 rounded-md hover:bg-hover px-2 relative group/history-entry"
           >
             <HistoryEntryItem
               entry={entry}
@@ -132,12 +172,21 @@ export const HistoryPanel = ({
           </li>
         ))}
       </ul>
-      <TrashButton
-        onClick={() => onClear(activeFilter)}
-        className="ml-auto mt-auto"
-        showLabel
-        size="md"
-      />
+      <div className="stack-xs">
+        <p
+          id="history-clear-scope"
+          className="text-caption text-muted-foreground"
+        >
+          {warning}
+        </p>
+        <TrashButton
+          onClick={() => onClear(activeFilter)}
+          className="ml-auto max-w-full"
+          label={clearLabel}
+          descriptionId="history-clear-scope"
+          size="md"
+        />
+      </div>
     </div>
   );
 };

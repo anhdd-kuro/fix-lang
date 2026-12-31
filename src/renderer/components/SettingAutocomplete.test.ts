@@ -157,7 +157,7 @@ describe("SettingAutocomplete", () => {
   };
 
   const openModelMenu = async () => {
-    const input = container.querySelector("input#model-input");
+    const input = container.querySelector('input[id^="model-input-"]');
     await act(async () => {
       input?.dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
@@ -167,7 +167,7 @@ describe("SettingAutocomplete", () => {
   };
 
   const menuRow = (title: string): HTMLElement | null =>
-    container.querySelector<HTMLElement>(`p[title="${title}"]`);
+    container.querySelector<HTMLElement>(`[role="option"] [title="${title}"]`);
 
   it("round-trips the enabled checkbox", async () => {
     const setAutocompleteSettings = vi
@@ -234,12 +234,14 @@ describe("SettingAutocomplete", () => {
 
       const field = capField();
       if (!field) throw new Error("daily cap field not rendered");
-      expect(field.className).toContain("bg-secondary");
-      expect(field.className).toContain("p-2");
-      expect(field.className).toContain("border-control-border");
+      expect(field.className).toContain("bg-background");
+      expect(field.className).toContain("px-sm");
+      expect(field.className).toContain("py-xxs");
+      expect(field.className).toContain("border-input");
+      expect(field.className).toContain("placeholder:text-placeholder");
       expect(field.className).toContain("focus-visible:ring-ring");
       expect(field.className).not.toContain("bg-input");
-      expect(field.className).not.toContain("rounded-md");
+      expect(field.className).toContain("rounded-md");
     });
 
     it("shows the stored cap and persists a new one on blur", async () => {
@@ -375,7 +377,7 @@ describe("SettingAutocomplete", () => {
     });
 
     /**
-     * The tab that recommends a local provider for privacy is the tab that has
+     * The tab that discusses local providers and privacy also has
      * to say the cap cannot see what a local provider spends — otherwise the
      * number reads as a guarantee it does not carry.
      */
@@ -499,14 +501,18 @@ describe("SettingAutocomplete", () => {
    * checking only that "some privacy text is on screen" would let a
    * re-chunking quietly drop one of them.
    */
-  it("states the privacy position honestly, recommending a local provider", async () => {
+  it("warns that a remote Ollama or LM Studio host receives text", async () => {
     await mount(baseElectronAPI());
 
     const localProvider = tEn("settings.autocomplete.privacy.localProvider");
     expect(container.textContent).toContain(localProvider);
     expect(localProvider).toContain("Ollama");
     expect(localProvider).toContain("LM Studio");
-    expect(localProvider).toContain("nothing leaves this machine");
+    expect(localProvider).toContain("remote host receives your text");
+    expect(tJa("settings.autocomplete.privacy.localProvider")).toContain(
+      "別の端末",
+    );
+    expect(localProvider).not.toContain("nothing leaves this machine");
   });
 
   it("still states what metadata rides along with every suggestion", async () => {
@@ -514,9 +520,9 @@ describe("SettingAutocomplete", () => {
 
     const metadata = tEn("settings.autocomplete.privacy.metadata");
     expect(container.textContent).toContain(metadata);
-    expect(metadata).toContain("your macOS system language");
-    expect(metadata).toContain("your five most recent transforms");
-    expect(metadata).toContain("never the text of those transforms");
+    expect(metadata).toContain("app and macOS languages");
+    expect(metadata).toContain("up to five recent transforms");
+    expect(metadata).toContain("Past transform text is excluded");
   });
 
   /**
@@ -525,8 +531,8 @@ describe("SettingAutocomplete", () => {
    * Autocomplete is the only feature that ships text the user has *not* sent
    * anywhere — every other path starts from an explicit selection or an
    * explicit submit. This sentence is their sole notice of that, and it is
-   * the half a reword is most tempted to soften, so the reassuring clauses
-   * above ("Ollama", "nothing leaves this machine") must not be able to carry
+   * the half a reword is most tempted to soften, so the endpoint details
+   * above ("Ollama", "LM Studio") must not be able to carry
    * the test on their own.
    */
   it("warns that in-progress, unsent text is what gets transmitted, in both locales", async () => {
@@ -534,19 +540,17 @@ describe("SettingAutocomplete", () => {
 
     const privacyHintEn = tEn("settings.autocomplete.privacy.typing");
     expect(container.textContent).toContain(privacyHintEn);
-    expect(privacyHintEn).toContain("the text you're typing");
-    expect(privacyHintEn).toContain("before you send it anywhere");
-    expect(privacyHintEn).toContain(
-      "to whichever provider the selected model belongs to",
-    );
+    expect(privacyHintEn).toContain("text around the cursor");
+    expect(privacyHintEn).toContain("Before you submit");
+    expect(privacyHintEn).toContain("to the provider of the selected model");
 
     // Japanese is a real translation here, not an English fallback, so the
     // warning has to be pinned there too or JA users can quietly lose it.
     const privacyHintJa = tJa("settings.autocomplete.privacy.typing");
     expect(privacyHintJa).not.toBe(privacyHintEn);
-    expect(privacyHintJa).toContain("まだどこにも送信していない");
-    expect(privacyHintJa).toContain("入力中のテキスト");
-    expect(privacyHintJa).toContain("選択したモデルが属するプロバイダー");
+    expect(privacyHintJa).toContain("質問を送信する前に");
+    expect(privacyHintJa).toContain("入力中のカーソル周辺のテキスト");
+    expect(privacyHintJa).toContain("選択したモデルのプロバイダー");
   });
 
   /**
@@ -565,15 +569,15 @@ describe("SettingAutocomplete", () => {
 
     const privacyHintEn = tEn("settings.autocomplete.privacy.askContext");
     expect(container.textContent).toContain(privacyHintEn);
-    expect(privacyHintEn).toContain("When Ask AI has context attached");
-    expect(privacyHintEn).toContain("from your clipboard");
-    expect(privacyHintEn).toContain("sent with every suggestion too");
-    expect(privacyHintEn).toContain("before you submit anything");
+    expect(privacyHintEn).toContain("text attached to Ask AI");
+    expect(privacyHintEn).toContain("from your selection or clipboard");
+    expect(privacyHintEn).toContain("each request");
+    expect(privacyHintEn).toContain("Before you submit");
 
     const privacyHintJa = tJa("settings.autocomplete.privacy.askContext");
-    expect(privacyHintJa).toContain("コンテキスト");
+    expect(privacyHintJa).toContain("選択範囲");
     expect(privacyHintJa).toContain("クリップボード");
-    expect(privacyHintJa).toContain("送信ボタンを押す前に");
+    expect(privacyHintJa).toContain("質問の送信前");
   });
 
   it("shows today and month-to-date usage, labelling requests as attempts rather than completions", async () => {

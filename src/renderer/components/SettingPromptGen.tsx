@@ -1,3 +1,4 @@
+import { SettingsSection } from "./SettingsSection";
 import React, { useState, useEffect } from "react";
 import { messageLabel } from "~/features/i18n/shared/message";
 import { Button } from "./Button";
@@ -146,7 +147,7 @@ export const SettingPromptGen: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="flex justify-center items-center p-8 text-card-foreground">
+      <div className="flex items-center justify-center p-xl text-foreground">
         {t("settings.promptGen.loading")}
       </div>
     );
@@ -160,222 +161,219 @@ export const SettingPromptGen: React.FC = () => {
     promptGenSettings.batchCount === null
   ) {
     return (
-      <div className="flex justify-center items-center p-8 text-card-foreground">
+      <div className="flex items-center justify-center p-xl text-foreground">
         {t("settings.promptGen.failedToLoad")}
       </div>
     );
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col">
-      {/* Model Selection */}
-      <ModelSelect
-        featureId="settingsPromptGen"
-        useFeatureModel={true}
-        onChange={(modelId) =>
-          setPromptGenSettings({ ...promptGenSettings, model: modelId })
-        }
-      />
+    <form onSubmit={handleSubmit} className="flex flex-col gap-lg">
+      <SettingsSection>
+        {/* Model Selection */}
+        <ModelSelect
+          featureId="settingsPromptGen"
+          useFeatureModel={true}
+          onChange={(modelId) =>
+            setPromptGenSettings({ ...promptGenSettings, model: modelId })
+          }
+        />
 
-      <fieldset className="flex flex-col gap-4">
-        <div className="grid grid-cols-3 gap-6">
-          <div className="flex flex-col gap-2">
-            <label
-              htmlFor="promptGen-min"
-              className="block text-card-foreground text-sm"
-            >
-              {t("settings.promptGen.minLength")}
-            </label>
-            <Input
-              id="promptGen-min"
-              type="number"
-              name="minLength"
-              required
-              aria-label={t("settings.promptGen.minLengthAria")}
-              value={promptGenSettings.minLength}
-              onChange={(e) =>
-                setPromptGenSettings({
-                  ...promptGenSettings,
-                  minLength: Number(e.target.value),
-                })
-              }
-              className="w-full"
-              placeholder={t("settings.promptGen.minPlaceholder")}
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <label
-              htmlFor="promptGen-max"
-              className="block text-card-foreground text-sm"
-            >
-              {t("settings.promptGen.maxLength")}
-            </label>
-            <Input
-              id="promptGen-max"
-              type="number"
-              name="maxLength"
-              required
-              aria-label={t("settings.promptGen.maxLengthAria")}
-              value={promptGenSettings.maxLength}
-              onChange={(e) =>
-                setPromptGenSettings({
-                  ...promptGenSettings,
-                  maxLength: Number(e.target.value),
-                })
-              }
-              className="w-full"
-              placeholder={t("settings.promptGen.maxPlaceholder")}
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <label
-              htmlFor="promptGen-batch"
-              className="block text-card-foreground text-sm cursor-help"
-              aria-label={t("settings.promptGen.batchCountHint")}
-              title={t("settings.promptGen.batchCountHint")}
-            >
-              {t("settings.promptGen.batchCount")}
-            </label>
-            <Input
-              id="promptGen-batch"
-              type="number"
-              name="batchCount"
-              required
-              value={promptGenSettings.batchCount}
-              onChange={(e) =>
-                setPromptGenSettings({
-                  ...promptGenSettings,
-                  batchCount: Number(e.target.value),
-                })
-              }
-              className="w-20"
-              placeholder={t("settings.promptGen.countPlaceholder")}
-              min="1"
-            />
-          </div>
-        </div>
-      </fieldset>
-
-      <fieldset className="flex flex-col gap-4 mt-4">
-        <div className="flex flex-col gap-2">
-          <label
-            htmlFor="promptGen-context"
-            className="block text-card-foreground text-sm"
-          >
-            {t("settings.promptGen.customContext")}
-            <span className="text-xs text-muted-foreground ml-2">
-              {t("settings.promptGen.customContextHint")}
-            </span>
-          </label>
-          <div className="flex flex-col gap-2 mb-2">
-            {/* Text prompt template row */}
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span>{t("settings.promptGen.textTemplateLabel")}</span>
-              <Tooltip tooltipText={DEFAULT_PROMPT_GEN_PROMPT} />
-              <Button
-                type="button"
-                variant="ghost"
-                className="text-primary hover:text-primary"
-                onClick={() =>
+        <fieldset className="flex flex-col gap-md">
+          <div className="grid gap-md @md:grid-cols-3">
+            <div className="flex flex-col gap-xs">
+              <label
+                htmlFor="promptGen-min"
+                className="block text-body-sm text-foreground"
+              >
+                {t("settings.promptGen.minLength")}
+              </label>
+              <Input
+                id="promptGen-min"
+                type="number"
+                name="minLength"
+                required
+                aria-label={t("settings.promptGen.minLengthAria")}
+                value={promptGenSettings.minLength}
+                onChange={(e) =>
                   setPromptGenSettings({
                     ...promptGenSettings,
-                    context: DEFAULT_PROMPT_GEN_PROMPT.trim(),
+                    minLength: Number(e.target.value),
                   })
                 }
-                title={t("settings.promptGen.useDefaultTextTemplateTitle")}
-              >
-                {t("settings.promptGen.useAsTemplate")}
-              </Button>
+                className="w-full"
+                placeholder={t("settings.promptGen.minPlaceholder")}
+              />
             </div>
-
-            {/* Image prompt template row */}
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span>{t("settings.promptGen.imageTemplateLabel")}</span>
-              <Tooltip tooltipText={DEFAULT_PROMPT_GEN_IMAGE_PROMPT} />
-              <Button
-                type="button"
-                variant="ghost"
-                className="text-primary hover:text-primary"
-                onClick={() =>
+            <div className="flex flex-col gap-xs">
+              <label
+                htmlFor="promptGen-max"
+                className="block text-body-sm text-foreground"
+              >
+                {t("settings.promptGen.maxLength")}
+              </label>
+              <Input
+                id="promptGen-max"
+                type="number"
+                name="maxLength"
+                required
+                aria-label={t("settings.promptGen.maxLengthAria")}
+                value={promptGenSettings.maxLength}
+                onChange={(e) =>
                   setPromptGenSettings({
                     ...promptGenSettings,
-                    context: DEFAULT_PROMPT_GEN_IMAGE_PROMPT.trim(),
+                    maxLength: Number(e.target.value),
                   })
                 }
-                title={t("settings.promptGen.useImageTemplateTitle")}
+                className="w-full"
+                placeholder={t("settings.promptGen.maxPlaceholder")}
+              />
+            </div>
+            <div className="flex flex-col gap-xs">
+              <label
+                htmlFor="promptGen-batch"
+                className="block cursor-help text-body-sm text-foreground"
+                aria-label={t("settings.promptGen.batchCountHint")}
+                title={t("settings.promptGen.batchCountHint")}
               >
-                {t("settings.promptGen.useAsTemplate")}
-              </Button>
+                {t("settings.promptGen.batchCount")}
+              </label>
+              <Input
+                id="promptGen-batch"
+                type="number"
+                name="batchCount"
+                required
+                value={promptGenSettings.batchCount}
+                onChange={(e) =>
+                  setPromptGenSettings({
+                    ...promptGenSettings,
+                    batchCount: Number(e.target.value),
+                  })
+                }
+                className="w-20"
+                placeholder={t("settings.promptGen.countPlaceholder")}
+                min="1"
+              />
             </div>
           </div>
-          <Textarea
-            id="promptGen-context"
-            name="context"
-            aria-label={t("settings.promptGen.customContextAria")}
-            value={promptGenSettings.context}
-            onChange={(e) =>
-              setPromptGenSettings({
-                ...promptGenSettings,
-                context: e.target.value,
-              })
-            }
-            className="min-h-20 w-full"
-            placeholder={t("settings.promptGen.customContextPlaceholder")}
-            rows={4}
-          />
-        </div>
+        </fieldset>
 
-        <div className="flex flex-col gap-2 mt-4">
-          <Checkbox
-            name="nsfw"
-            checked={promptGenSettings.nsfw}
-            onChange={(nsfw) =>
-              setPromptGenSettings({ ...promptGenSettings, nsfw })
-            }
-            label={t("settings.promptGen.allowNsfw")}
-            className="text-card-foreground"
-          />
+        <fieldset className="mt-md flex flex-col gap-md">
+          <div className="flex flex-col gap-xs">
+            <label
+              htmlFor="promptGen-context"
+              className="block text-body-sm text-foreground"
+            >
+              {t("settings.promptGen.customContext")}
+              <span className="ml-xs text-caption text-muted-foreground">
+                {t("settings.promptGen.customContextHint")}
+              </span>
+            </label>
+            <div className="mb-xs flex flex-col gap-xs">
+              {/* Text prompt template row */}
+              <div className="flex items-center gap-xs text-caption text-muted-foreground">
+                <span>{t("settings.promptGen.textTemplateLabel")}</span>
+                <Tooltip tooltipText={DEFAULT_PROMPT_GEN_PROMPT} />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="text-primary hover:text-primary"
+                  onClick={() =>
+                    setPromptGenSettings({
+                      ...promptGenSettings,
+                      context: DEFAULT_PROMPT_GEN_PROMPT.trim(),
+                    })
+                  }
+                  title={t("settings.promptGen.useDefaultTextTemplateTitle")}
+                >
+                  {t("settings.promptGen.useAsTemplate")}
+                </Button>
+              </div>
 
-          <Checkbox
-            name="autoCopy"
-            checked={promptGenSettings.autoCopy}
-            onChange={(autoCopy) =>
-              setPromptGenSettings({ ...promptGenSettings, autoCopy })
-            }
-            label={
-              <>
-                {t("settings.promptGen.autoCopy")}
-                <span className="ml-2 text-xs text-muted-foreground">
-                  {t("settings.promptGen.autoCopyHint")}
-                </span>
-              </>
-            }
-            className="text-card-foreground"
-          />
-        </div>
-      </fieldset>
+              {/* Image prompt template row */}
+              <div className="flex items-center gap-xs text-caption text-muted-foreground">
+                <span>{t("settings.promptGen.imageTemplateLabel")}</span>
+                <Tooltip tooltipText={DEFAULT_PROMPT_GEN_IMAGE_PROMPT} />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="text-primary hover:text-primary"
+                  onClick={() =>
+                    setPromptGenSettings({
+                      ...promptGenSettings,
+                      context: DEFAULT_PROMPT_GEN_IMAGE_PROMPT.trim(),
+                    })
+                  }
+                  title={t("settings.promptGen.useImageTemplateTitle")}
+                >
+                  {t("settings.promptGen.useAsTemplate")}
+                </Button>
+              </div>
+            </div>
+            <Textarea
+              id="promptGen-context"
+              name="context"
+              aria-label={t("settings.promptGen.customContextAria")}
+              value={promptGenSettings.context}
+              onChange={(e) =>
+                setPromptGenSettings({
+                  ...promptGenSettings,
+                  context: e.target.value,
+                })
+              }
+              className="min-h-20 w-full"
+              placeholder={t("settings.promptGen.customContextPlaceholder")}
+              rows={4}
+            />
+          </div>
 
-      {/* Prompt Generator Shortcut — co-located per issue #45 */}
-      <fieldset className="flex flex-col gap-3 mt-6 rounded-lg border border-card-control-border bg-card/60 p-4">
-        <legend className="text-sm font-semibold text-card-foreground px-1">
-          {t("settings.promptGen.shortcutLegend")}
-        </legend>
+          <div className="mt-md flex flex-col gap-xs">
+            <Checkbox
+              name="nsfw"
+              checked={promptGenSettings.nsfw}
+              onChange={(nsfw) =>
+                setPromptGenSettings({ ...promptGenSettings, nsfw })
+              }
+              label={t("settings.promptGen.allowNsfw")}
+              className="text-foreground"
+            />
+
+            <Checkbox
+              name="autoCopy"
+              checked={promptGenSettings.autoCopy}
+              onChange={(autoCopy) =>
+                setPromptGenSettings({ ...promptGenSettings, autoCopy })
+              }
+              label={
+                <>
+                  {t("settings.promptGen.autoCopy")}
+                  <span className="ml-xs text-caption text-muted-foreground">
+                    {t("settings.promptGen.autoCopyHint")}
+                  </span>
+                </>
+              }
+              className="text-foreground"
+            />
+          </div>
+        </fieldset>
+
+        {/* Prompt Generator Shortcut — co-located per issue #45 */}
+      </SettingsSection>
+      <SettingsSection title={t("settings.promptGen.shortcutLegend")}>
         <HotkeyInput
           hotkeyKey="promptGen"
           label={t("settings.promptGen.shortcutLabel")}
         />
-      </fieldset>
+      </SettingsSection>
 
-      <div className="flex flex-col gap-2 mt-8">
-        <Button type="submit" className="px-3 py-2 rounded">
-          {resolveStatus(status, t, tm, tl) || t("common.save")}
-        </Button>
-        <Button
-          type="button"
-          onClick={handleReset}
-          variant="secondary"
-          className="px-3 py-2 rounded"
-        >
+      <div className="flex flex-wrap justify-end gap-xs">
+        {status && (
+          <p className="self-center text-body-sm" role="status">
+            {resolveStatus(status, t, tm, tl)}
+          </p>
+        )}
+        <Button type="submit">{t("common.save")}</Button>
+        <Button type="button" onClick={handleReset} variant="secondary">
           {t("settings.promptGen.resetButton")}
         </Button>
       </div>

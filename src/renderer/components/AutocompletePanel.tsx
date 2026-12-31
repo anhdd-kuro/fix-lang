@@ -1,3 +1,4 @@
+import { SettingsSection } from "./SettingsSection";
 /**
  * @file AutocompletePanel.tsx
  * @description Autocomplete usage, rendered as the Usage tab's Autocomplete
@@ -73,13 +74,15 @@ export const AutocompletePanel = () => {
 
   if (state.status === "loading") {
     return (
-      <p className="p-4 text-sm text-muted-foreground">{t("common.loading")}</p>
+      <p role="status" className="p-md text-body-sm text-muted-foreground">
+        {t("common.loading")}
+      </p>
     );
   }
 
   if (state.status === "error" || view === null) {
     return (
-      <p className="p-4 text-sm text-muted-foreground">
+      <p role="alert" className="p-md text-body-sm text-muted-foreground">
         {t("autocomplete.error.loadFailed")}
       </p>
     );
@@ -112,36 +115,29 @@ export const AutocompletePanel = () => {
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-8">
-      <section className="flex flex-col gap-3">
-        <h2 className="text-base font-semibold text-foreground">
-          {t("autocomplete.section.today")}
-        </h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-lg pb-xl">
+      <section className="flex flex-col gap-sm">
+        <h2 className="heading-3">{t("autocomplete.section.today")}</h2>
+        <div className="grid gap-md sm:grid-cols-3">
           {renderRollupStats(view.today)}
         </div>
       </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-base font-semibold text-foreground">
-          {t("autocomplete.section.monthToDate")}
-        </h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <section className="flex flex-col gap-sm">
+        <h2 className="heading-3">{t("autocomplete.section.monthToDate")}</h2>
+        <div className="grid gap-md sm:grid-cols-3">
           {renderRollupStats(view.month)}
         </div>
       </section>
 
-      <section className="rounded-lg border border-card-control-border bg-card p-4">
-        <div className="mb-2 text-xs uppercase tracking-wide text-muted-foreground">
-          {t("autocomplete.cap.title")}
-        </div>
-        <div className="h-2 w-full overflow-hidden rounded-full bg-card-control-border/40">
+      <SettingsSection title={t("autocomplete.cap.title")}>
+        <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
           <div
             className="h-full rounded-full bg-primary"
             style={{ width: `${String(view.cap.ratio * 100)}%` }}
           />
         </div>
-        <div className="mt-2 text-sm text-card-foreground">
+        <div className="mt-xs text-body-sm text-foreground">
           {/* An unmeasured day gets its own sentence rather than "N/A of $5.00
               spent today (0%)", which reads as a measurement at zero. */}
           {view.cap.spent.kind === "na"
@@ -157,35 +153,33 @@ export const AutocompletePanel = () => {
         {/* The bar above is drawn from priced responses only. Saying so beats
             letting it read as "budget left" over spend nobody can measure. */}
         {capCoverage && (
-          <div className="mt-1 text-xs text-muted-foreground">
+          <div className="mt-xxs text-caption text-muted-foreground">
             {capCoverage}
           </div>
         )}
-      </section>
+      </SettingsSection>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-base font-semibold text-foreground">
-          {t("autocomplete.section.dailyHistory")}
-        </h2>
+      <section className="flex flex-col gap-sm">
+        <h2 className="heading-3">{t("autocomplete.section.dailyHistory")}</h2>
         {isAutocompleteUsageEmpty(view) ? (
-          <p className="p-4 text-sm text-muted-foreground">
+          <p className="p-md text-body-sm text-muted-foreground">
             {t("autocomplete.empty")}
           </p>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-card-control-border bg-card">
-            <table className="w-full text-sm">
+          <div className="overflow-x-auto surface-card">
+            <table className="w-full text-body-sm">
               <thead>
-                <tr className="text-left text-xs uppercase tracking-wide text-muted-foreground">
-                  <th className="px-3 py-2 font-medium">
+                <tr className="bg-muted text-left text-body-sm text-foreground">
+                  <th className="px-sm py-xs font-semibold">
                     {t("autocomplete.day.date")}
                   </th>
-                  <th className="px-3 py-2 text-right font-medium">
+                  <th className="px-sm py-xs text-right font-semibold">
                     {t("autocomplete.day.requests")}
                   </th>
-                  <th className="px-3 py-2 text-right font-medium">
+                  <th className="px-sm py-xs text-right font-semibold">
                     {t("autocomplete.day.tokens")}
                   </th>
-                  <th className="px-3 py-2 text-right font-medium">
+                  <th className="px-sm py-xs text-right font-semibold">
                     {t("autocomplete.day.cost")}
                   </th>
                 </tr>
@@ -194,16 +188,16 @@ export const AutocompletePanel = () => {
                 {view.days.map((row, index) => (
                   <tr
                     key={dayRowKey(row, index)}
-                    className="border-t border-card-control-border/60"
+                    className="border-t border-border"
                   >
-                    <td className="px-3 py-2 text-foreground">
+                    <td className="px-sm py-xs text-foreground">
                       {row.date.length > 0 ? formatDate(row.date) : "—"}
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums text-card-foreground">
+                    <td className="px-sm py-xs text-right text-foreground tabular-nums">
                       {formatNumber(row.requests)}
                     </td>
                     <td
-                      className="px-3 py-2 text-right tabular-nums text-card-foreground"
+                      className="px-sm py-xs text-right text-foreground tabular-nums"
                       title={formatAutocompleteCoverage(row.totalTokens, t)}
                     >
                       {formatAutocompleteCount(
@@ -213,7 +207,7 @@ export const AutocompletePanel = () => {
                       )}
                     </td>
                     <td
-                      className="px-3 py-2 text-right tabular-nums text-card-foreground"
+                      className="px-sm py-xs text-right text-foreground tabular-nums"
                       title={formatAutocompleteCoverage(
                         row.estimatedCostUsd,
                         t,

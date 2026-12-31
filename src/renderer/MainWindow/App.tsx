@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { twJoin } from "tailwind-merge";
+import { PageRail } from "./PageRail";
 import {
   clampTabIndex,
   DASHBOARD_TABS,
@@ -7,7 +7,7 @@ import {
   bucketsForClear,
 } from "./dashboardTabs";
 import { AboutPanel } from "../components/about/AboutPanel";
-import { Button } from "../components/Button";
+import { PageHeader } from "../components/PageHeader";
 import { formatModelLineage } from "../components/historyModel";
 import { HistoryPanel } from "../components/HistoryPanel";
 import HistoryReviewModal from "../components/HistoryReviewModal";
@@ -18,7 +18,6 @@ import { ModelsPanel } from "../components/ModelsPanel";
 import { OverviewPanel } from "../components/OverviewPanel";
 import { SecurityStatsPanel } from "../components/security/SecurityStatsPanel";
 import { SegmentedControl } from "../components/SegmentedControl";
-import { SettingsButton } from "../components/SettingsIcon";
 import {
   SettingsModal,
   settingsTabIndex,
@@ -54,14 +53,6 @@ const RANGES: { id: AnalyticsRange; labelKey: MessageKey }[] = [
 /** Tabs that read the shared time-range pills. */
 const RANGE_AWARE_TABS = new Set(["overview", "models", "security"]);
 
-/**
- * Main App component for FixLang Preview UI.
- *
- * Full-screen dashboard: a top header hosts the tab navigation (left) plus the
- * time-range pills + settings button (right); clicking a tab swaps the whole
- * content area. The History tab hosts the history list alongside the Last
- * Action Preview text areas (the original main view).
- */
 const App: React.FC = () => {
   useTheme();
   useAppearanceTypography();
@@ -72,6 +63,8 @@ const App: React.FC = () => {
   const { t } = useI18n();
   // History state — flat list combining corrections + promptGen buckets
   const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState<MessageKey | null>(null);
 
   const [initialSettingsTab, setInitialSettingsTab] = useState<number>(0);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
@@ -81,8 +74,6 @@ const App: React.FC = () => {
     original: "",
     corrected: "",
     model: "",
-    promptTokens: 0,
-    completionTokens: 0,
     // oxlint-disable-next-line react/purity -- placeholder timestamp; useState keeps only the first render's value
     timestamp: new Date().toISOString(),
   });
@@ -101,20 +92,27 @@ const App: React.FC = () => {
   // Single stable reference shared by both useEffects and the clear handler.
   // Fetches both store buckets, merges, and sorts into the history state.
   const fetchAllHistories = useCallback(async (): Promise<void> => {
-    const [corrections, promptGen] = await Promise.all([
-      window.electronAPI.getHistory("corrections"),
-      window.electronAPI.getHistory("promptGen"),
-    ]);
+    try {
+      const [corrections, promptGen] = await Promise.all([
+        window.electronAPI.getHistory("corrections"),
+        window.electronAPI.getHistory("promptGen"),
+      ]);
 
-    const combined: HistoryEntry[] = [...corrections, ...promptGen];
+      const combined: HistoryEntry[] = [...corrections, ...promptGen];
 
-    // Sort by timestamp (newest first)
-    combined.sort(
-      (a, b) =>
-        new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
-    );
+      // Sort by timestamp (newest first)
+      combined.sort(
+        (a, b) =>
+          new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
+      );
 
-    setHistory(combined);
+      setHistory(combined);
+      setHistoryError(null);
+    } catch {
+      setHistoryError("history.panel.loadFailed");
+    } finally {
+      setHistoryLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -223,12 +221,15 @@ const App: React.FC = () => {
         original: "",
         corrected: "",
         model: "",
-        promptTokens: 0,
-        completionTokens: 0,
         timestamp: new Date().toISOString(),
       });
     }
-    void window.electronAPI.removeHistoryEntry(featureId, entry);
+    void window.electronAPI
+      .removeHistoryEntry(featureId, entry)
+      .then(({ success }) => {
+        if (!success) setHistoryError("history.panel.deleteFailed");
+      })
+      .catch(() => setHistoryError("history.panel.deleteFailed"));
   };
 
   // Clear the buckets implied by the active filter, then re-fetch so the UI
@@ -238,8 +239,12 @@ const App: React.FC = () => {
     Promise.all(
       buckets.map((featureId) => window.electronAPI.clearHistory(featureId)),
     )
-      .then(() => fetchAllHistories())
-      .catch((err: Error) => console.error(`Failed to clear history`, err));
+      .then(async (results) => {
+        await fetchAllHistories();
+        if (results.some((result) => !result.success))
+          setHistoryError("history.panel.clearFailed");
+      })
+      .catch(() => setHistoryError("history.panel.clearFailed"));
   };
 
   // Corrections-bucket subset for the analytics tabs (aggregate corrections
@@ -250,21 +255,29 @@ const App: React.FC = () => {
 
   // History tab body: the history list beside the Last Action Preview.
   const historyTab = (
-    <div className="flex h-full gap-4">
-      <aside className="flex w-96 shrink-0 flex-col overflow-hidden rounded-lg border border-card-control-border bg-card p-3">
+    <div className="grid h-full grid-cols-[minmax(17rem,38%)_minmax(0,1fr)] gap-md">
+      <aside className="surface-card min-h-0 p-sm">
         <HistoryPanel
           history={history}
+          loading={historyLoading}
+          error={historyError ? t(historyError) : undefined}
           onSelectEntry={handleSelectEntry}
           onDeleteEntry={handleDeleteEntry}
           onClear={handleClear}
         />
       </aside>
-      <section className="flex flex-1 flex-col gap-6 overflow-y-auto">
-        <h2 className="text-center text-2xl font-bold text-primary">
-          {t("dashboard.lastActionPreview.title")}
-        </h2>
-        <div className="flex flex-1 flex-col gap-8">
+      <section className="stack-sm min-h-0 overflow-y-auto">
+        <div className="stack-xxs">
+          <h2 className="heading-2">
+            {t("dashboard.lastActionPreview.title")}
+          </h2>
+          <p className="text-caption text-muted-foreground">
+            {t("history.panel.previewHint")}
+          </p>
+        </div>
+        <div className="stack-md flex-1">
           <TextAreaBox
+            kind="original"
             label={t("dashboard.lastActionPreview.originalLabel")}
             value={lastHistoryData.original}
             onChange={(value) =>
@@ -282,6 +295,7 @@ const App: React.FC = () => {
             className="flex-1"
           />
           <TextAreaBox
+            kind="result"
             label={t("dashboard.lastActionPreview.resultLabel")}
             value={lastHistoryData.corrected}
             onChange={(value) =>
@@ -307,7 +321,10 @@ const App: React.FC = () => {
     models: <ModelsPanel history={correctionsHistory} range={range} />,
     usage: (
       <UsagePanel
-        onOpenSettings={() => setIsSettingsOpen(true)}
+        onOpenSettings={() => {
+          setInitialSettingsTab(settingsTabIndex("general"));
+          setIsSettingsOpen(true);
+        }}
         requestedProvider={requestedUsageProvider}
       />
     ),
@@ -336,73 +353,53 @@ const App: React.FC = () => {
     ),
   } satisfies Record<DashboardTabId, React.ReactNode>;
 
-  const activeTabId = DASHBOARD_TABS[activeDashboardTab]?.id ?? "overview";
+  const activeTab = DASHBOARD_TABS[activeDashboardTab];
+  const activeTabId = activeTab.id;
   const showRange = RANGE_AWARE_TABS.has(activeTabId);
 
   return (
-    <div className="flex h-screen flex-col bg-background font-sans text-foreground">
-      {/* Shared header: tabs (left) + range pills & settings (right). */}
-      <header className="flex items-center justify-between gap-4 border-b border-card-control-border bg-card px-4 py-2">
-        <div
-          className="flex gap-1"
-          role="tablist"
-          aria-label={t("dashboard.tabs.ariaLabel")}
-        >
-          {DASHBOARD_TABS.map((tab, index) => {
-            const isActive = activeDashboardTab === index;
-            return (
-              <Button
-                key={tab.id}
-                variant={isActive ? "primary" : "ghost"}
-                role="tab"
-                id={`dashboard-tab-${tab.id}`}
-                aria-selected={isActive}
-                aria-controls={`dashboard-panel-${tab.id}`}
-                tabIndex={isActive ? 0 : -1}
-                onClick={() => setActiveDashboardTab(index)}
-                type="button"
-                className={twJoin(
-                  "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-                  isActive
-                    ? "bg-primary text-primary-foreground shadow"
-                    : "text-muted-foreground hover:bg-secondary hover:text-foreground",
-                )}
-              >
-                {t(tab.labelKey)}
-              </Button>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center gap-3">
-          {showRange && (
-            <SegmentedControl
-              value={range}
-              onChange={setRange}
-              ariaLabel={t("dashboard.range.ariaLabel")}
-              options={RANGES.map((r) => ({
-                value: r.id,
-                label: t(r.labelKey),
-              }))}
-            />
-          )}
-          <LanguageTabs />
-          <SettingsButton onClick={() => setIsSettingsOpen(true)} />
-        </div>
-      </header>
-
-      {/* Content area — only the active tab's panel is rendered. */}
-      <main className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-background p-6">
-        <div
-          id={`dashboard-panel-${activeTabId}`}
-          role="tabpanel"
-          aria-labelledby={`dashboard-tab-${activeTabId}`}
-          tabIndex={0}
-          className="h-full bg-background"
-        >
-          {tabPanels[activeTabId]}
-        </div>
-      </main>
+    <div className="flex h-screen overflow-hidden bg-background font-sans text-foreground">
+      <div
+        inert={isSettingsOpen || showHistoryReview || showModelManager}
+        className="flex size-full"
+      >
+        <PageRail
+          activeIndex={activeDashboardTab}
+          onNavigate={setActiveDashboardTab}
+          onSettings={() => setIsSettingsOpen(true)}
+        />
+        <main className="flex min-w-0 flex-1 flex-col">
+          <header className="window-drag flex shrink-0 flex-wrap items-center justify-between gap-sm px-md py-sm">
+            <PageHeader title={t(activeTab.labelKey)} />
+            <div className="window-no-drag cluster-sm">
+              {showRange && (
+                <SegmentedControl
+                  value={range}
+                  onChange={setRange}
+                  ariaLabel={t("dashboard.range.ariaLabel")}
+                  options={RANGES.map((r) => ({
+                    value: r.id,
+                    label: t(r.labelKey),
+                  }))}
+                />
+              )}
+              <LanguageTabs />
+            </div>
+          </header>
+          <div
+            key={activeTabId}
+            id={`dashboard-panel-${activeTabId}`}
+            role="tabpanel"
+            aria-labelledby={`dashboard-tab-${activeTabId}`}
+            tabIndex={0}
+            className="focus-ring min-h-0 flex-1 overflow-y-auto px-md pb-md"
+          >
+            <div className="mx-auto h-full max-w-page @container/content">
+              {tabPanels[activeTabId]}
+            </div>
+          </div>
+        </main>
+      </div>
 
       <SettingsModal
         isOpen={isSettingsOpen}
