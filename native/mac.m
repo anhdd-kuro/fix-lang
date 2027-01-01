@@ -281,6 +281,14 @@ static void render(NSDictionary *d) {
     [window displayIfNeeded];
 }
 
+static void showDashboard(void) {
+    if (testing) return;
+    if (NSApp.activationPolicy != NSApplicationActivationPolicyRegular)
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+    [window makeKeyAndOrderFront:nil];
+    [NSApp activateIgnoringOtherApps:YES];
+}
+
 @interface FLApp : NSObject <NSApplicationDelegate, NSWindowDelegate>
 @end
 @implementation FLApp
@@ -290,11 +298,17 @@ static void render(NSDictionary *d) {
         if ([FLSelect isPickerPanel:child]) return;
     FLFlushSettings(scroll.documentView);
 }
+- (void)windowWillClose:(NSNotification *)notification {
+    if (notification.object != window) return;
+    FLFlushSettings(scroll.documentView);
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+}
 - (void)quit:(id)sender {
     FLAction(@"quit",@"");
 }
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)shown {
-    [window makeKeyAndOrderFront:nil]; return YES;
+    showDashboard();
+    return YES;
 }
 - (void)windowDidEndLiveResize:(NSNotification *)note {
     [window makeFirstResponder:nil];
@@ -355,7 +369,7 @@ static NSString *start(NSString *testPath) {
     window.delegate=delegate;
     window.minSize=NSMakeSize(760,540);
     [window center];
-    if(!testing){[window makeKeyAndOrderFront:nil];[NSApp activateIgnoringOtherApps:YES];}
+    showDashboard();
     return directory;
 }
 
@@ -467,7 +481,7 @@ static NSString *command(NSString *op, NSString *key, NSString *v) {
         return event;
     }
     if([op isEqual:@"render"]){ render(decode(v)); return @""; }
-    if([op isEqual:@"show"]){ [window makeKeyAndOrderFront:nil]; [NSApp activateIgnoringOtherApps:YES]; return @""; }
+    if([op isEqual:@"show"]){ showDashboard(); return @""; }
     if([op isEqual:@"popup"]){ if(!testing) FLPopup(decode(v)); return @""; }
     if([op isEqual:@"tray"]){ if(!testing) { NSDictionary *view=decode(v); useTypography(view); FLTray(view); } return @""; }
     if([op isEqual:@"bind"]) return testing?@"{}":json(FLBind(decode(v)));
