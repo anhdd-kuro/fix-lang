@@ -80,9 +80,9 @@ const selectProviderTab = async (root: HTMLElement, label: string) => {
 };
 
 const segmentedGroup = (root: HTMLElement, ariaLabel: string): HTMLElement => {
-  const group = [...root.querySelectorAll<HTMLElement>('[role="group"]')].find(
-    (candidate) => candidate.getAttribute("aria-label") === ariaLabel,
-  );
+  const group = [
+    ...root.querySelectorAll<HTMLElement>('[role="radiogroup"]'),
+  ].find((candidate) => candidate.getAttribute("aria-label") === ariaLabel);
   if (!group) {
     throw new Error(`Expected a segmented control named "${ariaLabel}"`);
   }
@@ -632,8 +632,8 @@ describe("SettingGeneral", () => {
     const outputModeGroup = (): HTMLElement =>
       segmentedGroup(container, tEn("settings.general.correctionOutput.title"));
 
-    const outputModeButtons = (): HTMLButtonElement[] =>
-      Array.from(outputModeGroup().querySelectorAll("button"));
+    const outputModeOptions = (): HTMLLabelElement[] =>
+      Array.from(outputModeGroup().querySelectorAll("label"));
 
     it("renders paste and popup as a segmented control", async () => {
       await render({ success: true });
@@ -641,13 +641,35 @@ describe("SettingGeneral", () => {
       expect(outputModeGroup().getAttribute("aria-label")).toBe(
         tEn("settings.general.correctionOutput.title"),
       );
-      expect(outputModeButtons().map((button) => button.textContent)).toEqual([
+      expect(outputModeOptions().map((option) => option.textContent)).toEqual([
         tEn("settings.general.correctionOutput.paste.label"),
         tEn("settings.general.correctionOutput.popup.label"),
       ]);
       expect(
         container.querySelector("input#correction-output-mode"),
       ).toBeNull();
+    });
+
+    it("keeps language and output in separate native radio groups", async () => {
+      await render({ success: true });
+
+      const language = segmentedGroup(
+        container,
+        tEn("settings.general.language.label"),
+      );
+      const names = [language, outputModeGroup()].map((group) => {
+        const radios = group.querySelectorAll<HTMLInputElement>(
+          'input[type="radio"]',
+        );
+        expect(radios.length).toBeGreaterThan(1);
+        expect([...radios].filter((radio) => radio.checked)).toHaveLength(1);
+        expect(radios[0].name).toBeTruthy();
+        expect(
+          [...radios].every((radio) => radio.name === radios[0].name),
+        ).toBe(true);
+        return radios[0].name;
+      });
+      expect(names[0]).not.toBe(names[1]);
     });
 
     it("persists the chosen mode through setCorrectionOutputMode", async () => {
@@ -657,17 +679,17 @@ describe("SettingGeneral", () => {
         mode: "popup",
       });
 
-      const popup = outputModeButtons().find(
-        (button) =>
-          button.textContent ===
+      const popup = outputModeOptions().find(
+        (option) =>
+          option.textContent ===
           tEn("settings.general.correctionOutput.popup.label"),
       );
-      if (!popup) throw new Error("popup button not rendered");
+      if (!popup) throw new Error("popup option not rendered");
       await click(popup);
       await waitForUi();
 
       expect(api.setCorrectionOutputMode).toHaveBeenCalledWith("popup");
-      expect(popup.getAttribute("aria-pressed")).toBe("true");
+      expect(popup.control?.matches(":checked")).toBe(true);
     });
   });
 

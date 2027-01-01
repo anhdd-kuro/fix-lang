@@ -33,12 +33,12 @@ const click = async (element: Element) => {
   });
 };
 
-const buttons = (container: HTMLElement): HTMLButtonElement[] =>
-  Array.from(container.querySelectorAll("button"));
+const options = (container: HTMLElement): HTMLLabelElement[] =>
+  Array.from(container.querySelectorAll("label"));
 
 const group = (container: HTMLElement): HTMLElement => {
-  const el = container.querySelector<HTMLElement>('[role="group"]');
-  if (!el) throw new Error("no role=group container rendered");
+  const el = container.querySelector<HTMLElement>('[role="radiogroup"]');
+  if (!el) throw new Error("no role=radiogroup container rendered");
   return el;
 };
 
@@ -102,31 +102,31 @@ describe("LanguageTabs", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders one button per registered locale, labelled natively", async () => {
+  it("renders one option per registered locale, labelled natively", async () => {
     await mount("en");
 
     // Driven off the registry, not a hardcoded list: adding a third locale
     // must surface here automatically rather than silently failing to render.
-    expect(buttons(container).map((b) => b.textContent)).toEqual(
+    expect(options(container).map((b) => b.textContent)).toEqual(
       LOCALE_OPTIONS.map((o) => o.nativeLabel),
     );
   });
 
-  it("marks only the active locale as pressed", async () => {
+  it("marks only the active locale as checked", async () => {
     await mount("ja");
 
-    const pressed = buttons(container)
-      .filter((b) => b.getAttribute("aria-pressed") === "true")
+    const checked = options(container)
+      .filter((b) => b.control?.matches(":checked"))
       .map((b) => b.textContent);
 
-    expect(pressed).toEqual(["日本語"]);
+    expect(checked).toEqual(["日本語"]);
   });
 
   it("requests a locale change when an inactive option is clicked", async () => {
     await mount("en");
 
-    const japanese = buttons(container).find((b) => b.textContent === "日本語");
-    if (!japanese) throw new Error("Japanese button not rendered");
+    const japanese = options(container).find((b) => b.textContent === "日本語");
+    if (!japanese) throw new Error("Japanese option not rendered");
     await click(japanese);
 
     expect(setLocale).toHaveBeenCalledExactlyOnceWith("ja");
@@ -135,8 +135,8 @@ describe("LanguageTabs", () => {
   it("does not re-request the locale already active", async () => {
     await mount("en");
 
-    const english = buttons(container).find((b) => b.textContent === "English");
-    if (!english) throw new Error("English button not rendered");
+    const english = options(container).find((b) => b.textContent === "English");
+    if (!english) throw new Error("English option not rendered");
     await click(english);
 
     expect(setLocale).not.toHaveBeenCalled();
@@ -145,17 +145,17 @@ describe("LanguageTabs", () => {
   it("follows the main-process broadcast rather than flipping optimistically", async () => {
     await mount("en");
 
-    const japanese = buttons(container).find((b) => b.textContent === "日本語");
-    if (!japanese) throw new Error("Japanese button not rendered");
+    const japanese = options(container).find((b) => b.textContent === "日本語");
+    if (!japanese) throw new Error("Japanese option not rendered");
     await click(japanese);
 
     // `setLocale` resolved, but no broadcast yet — the highlight must not have
     // moved, otherwise a rejected change would leave the UI lying about the
     // locale main actually holds.
-    expect(japanese.getAttribute("aria-pressed")).toBe("false");
+    expect(japanese.control?.matches(":checked")).toBe(false);
 
     await broadcast("ja");
-    expect(japanese.getAttribute("aria-pressed")).toBe("true");
+    expect(japanese.control?.matches(":checked")).toBe(true);
   });
 
   it("translates its accessible name, and EN and JA differ", async () => {
@@ -178,7 +178,7 @@ describe("LanguageTabs", () => {
   it("tags each option with its own lang for screen-reader pronunciation", async () => {
     await mount("en");
 
-    expect(buttons(container).map((b) => b.getAttribute("lang"))).toEqual(
+    expect(options(container).map((b) => b.getAttribute("lang"))).toEqual(
       LOCALE_OPTIONS.map((o) => o.code),
     );
   });

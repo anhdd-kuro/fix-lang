@@ -1,0 +1,91 @@
+namespace fixlang.providers
+
+// An admin key is supplied for this call only. No chat request uses it.
+fn openai_page(mut a: Account, body: str, costs: bool) -> str fails { std.json.Bad } {
+    let root = std.json.Cursor.new(body)
+    let days = root.field("data")?
+    while days.next_elem()? is .Some(day) {
+        let rows = day.field("results")?
+        while rows.next_elem()? is .Some(row) {
+            if costs {
+                let amount = row.field("amount")?
+                let value = amount.as_f64() catch {
+                    std.json.Bad { .. } => amount.field("value")?.as_f64()?
+                }
+                a.spend += value
+            } else {
+                a.input_tokens = std.u64.saturating_add(a.input_tokens, row.u64_or("input_tokens", 0)?)
+                a.output_tokens = std.u64.saturating_add(a.output_tokens, row.u64_or("output_tokens", 0)?)
+                a.requests = std.u64.saturating_add(a.requests, row.u64_or("num_model_requests", 0)?)
+            }
+        }
+    }
+    if !root.bool_or("has_more", false)? { return "" }
+    root.field("next_page")?.as_str()?
+}
+
+fn openai_usage(mut a: Account, c: Config, start: u64, costs: bool) -> str needs { std.sys.Process } {
+    let endpoint = if costs { "costs" } else { "usage/completions" }
+    let base = "/organization/$endpoint?start_time=$start&bucket_width=1d&limit=31"
+    let url = base.clone()
+    for _page in 0..20 {
+        let r = send(request(c, url, "", true))
+        if !r.error.is_empty() { return r.error }
+        let token = openai_page(mut a, r.body, costs) catch {
+            std.json.Bad { .. } => return "invalid_response"
+        }
+        if token.is_empty() { return "" }
+        url = "$base&page="
+        std.url.encode_component(mut url, token)
+    }
+    "incomplete_usage"
+}
+
+fn router_balance(body: str) -> f64 fails { std.json.Bad } {
+    let root = std.json.Cursor.new(body)
+    let row = root.opt_field("data")? ?? root
+    if row.opt_f64("total_credits")? is .Some(credits) {
+        return credits - row.field("total_usage")?.as_f64()?
+    }
+    if row.opt_f64("limit_remaining")? is .Some(remaining) { return remaining }
+    row.field("credits")?.as_f64()?
+}
+
+fn router_activity(mut a: Account, body: str, start: u64) fails { std.json.Bad } {
+    let items = std.json.Cursor.new(body).field("data")?
+    while items.next_elem()? is .Some(row) {
+        if start > 0 {
+            let day = row.str_or("date", "")?
+            let epoch = if day.len() == 10 { epoch_seconds("${day}T00:00:00Z") } else { epoch_seconds(day) }
+            if epoch / 86400 < start / 86400 { continue }
+        }
+        a.input_tokens = std.u64.saturating_add(a.input_tokens, row.u64_or("prompt_tokens", 0)?)
+        a.output_tokens = std.u64.saturating_add(a.output_tokens, row.u64_or("completion_tokens", 0)?)
+        a.requests = std.u64.saturating_add(a.requests, row.u64_or("requests", 0)?)
+        a.spend += row.f64_or("usage", row.f64_or("cost", 0.0)?)?
+    }
+}
+
+pub fn usage(c: Config, start: u64) -> Account needs { std.sys.Process } {
+    let error = validate(c, true)
+    if !error.is_empty() { return Account { error } }
+    let a = Account { spend: 0.0 }
+    if c.provider == "openai" {
+        let costs = openai_usage(mut a, c, start, true)
+        if !costs.is_empty() { return Account { error: costs } }
+        let tokens = openai_usage(mut a, c, start, false)
+        if !tokens.is_empty() { return Account { error: tokens } }
+        return a
+    }
+    let credits = send(request(c, "/credits", "", true))
+    if !credits.error.is_empty() { return Account { error: credits.error } }
+    a.balance = router_balance(credits.body) catch {
+        std.json.Bad { .. } => return Account { error: "invalid_response" }
+    }
+    let activity = send(request(c, "/activity", "", true))
+    if !activity.error.is_empty() { return Account { error: activity.error, balance: a.balance } }
+    router_activity(mut a, activity.body, start) catch {
+        std.json.Bad { .. } => return Account { error: "invalid_response", balance: a.balance }
+    }
+    a
+}

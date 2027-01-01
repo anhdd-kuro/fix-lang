@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2=".45" y2="1">
+      <stop stop-color="#3B1721"/>
+      <stop offset=".53" stop-color="#1B0E13"/>
+      <stop offset="1" stop-color="#10090C"/>
+    </linearGradient>
+    <linearGradient id="ruby" gradientUnits="userSpaceOnUse" x1="176" y1="111" x2="314" y2="410">
+      <stop stop-color="#FF5261"/>
+      <stop offset=".48" stop-color="#F32B44"/>
+      <stop offset=".83" stop-color="#DC1F3A"/>
+      <stop offset="1" stop-color="#B70C2C"/>
+    </linearGradient>
+  </defs>
+  <path id="tile-shape" fill="url(#tile)" stroke="#50232E" stroke-width="2" d="M256 46C351 46 395 46 430 81S466 161 466 256 466 396 431 431 351 466 256 466 116 466 81 431 46 351 46 256 46 116 81 81 161 46 256 46Z"/>
+  <g fill="url(#ruby)">
+    <path d="M146 118Q146 110 154 110H369Q377 110 377 118V163Q377 171 369 171H217V225H331Q339 225 339 233V277Q339 285 331 285H217V361Q217 369 209 369H154Q146 369 146 361Z"/>
+    <path d="M264 319H372A17 17 0 0 1 372 353H362C349 353 343 360 348 371C353 382 360 389 360 401A29 29 0 0 1 302 401C302 389 309 381 314 371C319 360 313 353 300 353H264A17 17 0 0 1 264 319Z"/>
+  </g>
+  <path fill="#FF7C85" d="M315 402Q315 409 322 413C325 415 322 420 318 418Q307 413 309 401C310 397 315 398 315 402Z"/>
+</svg>

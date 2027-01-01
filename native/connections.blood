@@ -1,0 +1,252 @@
+namespace fixlang
+
+pub fn provider_ids() -> Vec<str> {
+    ["openai", "openrouter", "anthropic", "bedrock", "ollama", "lmstudio"]
+}
+
+fn provider_title(p: str) -> str {
+    match p {
+        "openai" => "OpenAI",
+        "openrouter" => "OpenRouter",
+        "anthropic" => "Anthropic",
+        "bedrock" => "AWS Bedrock",
+        "ollama" => "Ollama",
+        "lmstudio" => "LM Studio",
+        _ => "",
+    }
+}
+
+fn billing_provider(p: str) -> bool {
+    p == "openai" || p == "openrouter"
+}
+
+pub fn catalog(s: State, provider: str) -> Vec<providers.Model> {
+    std.json.decode<Vec<providers.Model>>(get(s, "models/$provider", "[]")) ?? []
+}
+
+pub fn models(s: State) -> Vec<str> {
+    let all: Vec<str> = []
+    for p in provider_ids() {
+        for model in catalog(s, p) {
+            if model.provider == p { all.push("$p::${model.id}") }
+        }
+    }
+    all
+}
+
+fn connection_host(s: State, p: str) -> str {
+    get(s, "host/$p", if p == "bedrock" { "us-east-1" } else { "127.0.0.1" })
+}
+
+fn connection_port(s: State, p: str) -> str {
+    get(s, "port/$p", if p == "ollama" { "11434" } else { "1234" })
+}
+
+pub fn connection(s: State, provider: str, admin: bool) -> providers.Config needs { Mac } {
+    let p = provider
+    if !provider_ids().contains(p) || (admin && !billing_provider(p)) {
+        return providers.Config { provider: "" }
+    }
+    let kind = if admin { "admin" } else { "api" }
+    let local = p == "lmstudio" || p == "ollama"
+    providers.Config {
+        provider: p.clone(),
+        key: if p == "ollama" { "" } else { send("secret", slot(s, p, kind), "") },
+        secret: if p == "bedrock" { send("secret", slot(s, p, "secret"), "") } else { "" },
+        host: if local || p == "bedrock" { connection_host(s, p) } else { "" },
+        port: if local { std.num.parse_u64(connection_port(s, p)) ?? 65536 } else { 0 },
+        project: if p == "openai" && !admin { get(s, "project/openai", "") } else { "" }
+    }
+}
+
+fn account_rows(s: State, mut rows: Vec<Widget>) {
+    let a = s.account
+    rows.push(Widget { kind: "segment", id: "connect/days", text: tr(s, "Days", "日数"), value: get(s, "usageDays", "30"), options: ["7", "30"] })
+    rows.push(Widget { kind: "button", id: "connect/refresh", text: tr(s, "Refresh usage", "使用状況を更新"), extra: "primary" })
+    if !a.error.is_empty() || a.spend < 0.0 { return }
+    rows.push(Widget { kind: "row", text: tr(s, "Spend", "利用額"), extra: "USD ${std.text.fmt_f64_fixed(a.spend, 4)}" })
+    if a.balance >= 0.0 && s.provider == "openrouter" {
+        rows.push(Widget { kind: "row", text: tr(s, "Credit balance", "クレジット残高"), extra: "USD ${std.text.fmt_f64_fixed(a.balance, 2)}" })
+    }
+    rows.push(Widget { kind: "row", text: tr(s, "Requests", "リクエスト数"), extra: "${a.requests}" })
+    rows.push(Widget { kind: "row", text: tr(s, "Input tokens", "入力トークン"), extra: "${a.input_tokens}" })
+    rows.push(Widget { kind: "row", text: tr(s, "Output tokens", "出力トークン"), extra: "${a.output_tokens}" })
+}
+
+pub fn connections(s: State, mut rows: Vec<Widget>) needs { Mac } {
+    let usage = s.page == "usage"
+    let p = if usage && !billing_provider(s.provider) { "openai" } else { s.provider.clone() }
+    let choices: Vec<str> = []
+    for key in provider_ids() {
+        if !usage || billing_provider(key) { choices.push(provider_title(key)) }
+    }
+    if !usage { rows.push(Widget { kind: "section", text: tr(s, "Connections", "接続") }) }
+    rows.push(Widget { kind: if usage { "segment" } else { "select" }, id: "connect/provider", text: tr(s, "Provider", "プロバイダー"), value: provider_title(p), options: choices })
+    if usage {
+        account_rows(s, mut rows)
+        return
+    }
+    let local = p == "lmstudio" || p == "ollama"
+    if local || p == "bedrock" {
+        rows.push(Widget { kind: "field", id: "connect/host", text: if local { tr(s, "Host", "ホスト") } else { tr(s, "AWS region", "AWS リージョン") }, value: connection_host(s, p) })
+    }
+    if local {
+        rows.push(Widget { kind: "field", id: "connect/port", text: tr(s, "Port", "ポート"), value: connection_port(s, p) })
+    }
+    if p == "openai" {
+        rows.push(Widget { kind: "field", id: "connect/project", text: tr(s, "Project ID (optional)", "プロジェクト ID（任意）"), value: get(s, "project/openai", "") })
+    }
+    for kind in ["api", "secret", "admin"] {
+        if p == "ollama" || (kind == "secret" && p != "bedrock") || (kind == "admin" && !billing_provider(p)) { continue }
+        let label = match kind {
+            "admin" => if p == "openai" { tr(s, "Admin key for Usage", "使用状況用の管理キー") } else { tr(s, "Provisioning key for Usage", "使用状況用のプロビジョニングキー") },
+            "secret" => tr(s, "Secret access key", "シークレットアクセスキー"),
+            _ => if p == "bedrock" { tr(s, "Access key ID", "アクセスキー ID") } else if p == "lmstudio" { tr(s, "API key (optional)", "API キー（任意）") } else { tr(s, "API key", "API キー") },
+        }
+        let stored = get(s, "stored/$p/$kind", "") == "1"
+        let hint = if stored { tr(s, "Saved in Keychain", "キーチェーンに保存済み") } else { "" }
+        rows.push(Widget { kind: "password", id: "connect/$kind", text: label, extra: hint })
+        if stored && kind == "admin" {
+            rows.push(Widget { kind: "button", id: "connect/removeAdmin", text: tr(s, "Remove usage key", "使用状況用キーを削除"), extra: "danger" })
+        }
+    }
+    let count = catalog(s, p).len()
+    rows.push(Widget { kind: "button", id: "connect/discover", text: if count > 0 { tr(s, "Refresh $count models", "$count 件のモデルを更新") } else { tr(s, "Connect and load models", "接続してモデルを取得") }, extra: "primary" })
+    if count > 0 || get(s, "stored/$p/api", "") == "1" || get(s, "stored/$p/secret", "") == "1" || get(s, "stored/$p/admin", "") == "1" {
+        rows.push(Widget { kind: "button", id: "connect/disconnect", text: tr(s, "Disconnect ${provider_title(p)} and remove its keys", "${provider_title(p)} の接続を解除してキーを削除"), extra: "danger" })
+    }
+}
+
+fn connection_error(s: State, error: str) -> str {
+    match error {
+        "missing_key" => tr(s, "Add the required key in General.", "一般設定に必要なキーを入力してください。"),
+        "wrong_key" | "invalid_key" | "unauthorized" => tr(s, "Check the provider and key type in General.", "一般設定でプロバイダーとキーの種類を確認してください。"),
+        "invalid_endpoint" | "invalid_aws_region" => tr(s, "Check the provider address.", "接続先を確認してください。"),
+        "rate_limited" => tr(s, "Request limit reached. Try again later.", "リクエスト上限に達しました。しばらくしてから再試行してください。"),
+        "timeout" => tr(s, "Connection timed out.", "接続がタイムアウトしました。"),
+        "incomplete" => tr(s, "The response was cut short. Try shorter text or another model.", "応答が途中で終了しました。テキストを短くするか、別のモデルをお試しください。"),
+        "filtered" => tr(s, "The provider blocked this request. Edit the text and try again.", "プロバイダーがリクエストをブロックしました。テキストを編集して再試行してください。"),
+        "invalid_response" => tr(s, "Could not read the provider response.", "プロバイダーの応答を読み取れませんでした。"),
+        _ => tr(s, "Cannot connect. Check the provider settings.", "接続できません。プロバイダーの設定を確認してください。"),
+    }
+}
+
+fn update_key(mut s: State, p: str, kind: str, key: str) needs { Mac } {
+    if !key.is_empty() {
+        let error = providers.key_error(p, key, kind == "admin")
+        if !error.is_empty() {
+            s.notice = connection_error(s, error)
+            return
+        }
+    }
+    if send("store", slot(s, p, kind), key) != "1" {
+        s.notice = tr(s, "Could not update Keychain.", "キーチェーンを更新できませんでした。")
+        return
+    }
+    put(mut s, "stored/$p/$kind", if key.is_empty() { "" } else { "1" })
+    if kind == "admin" { s.account = providers.Account {} }
+}
+
+fn clear_connection(mut s: State, p: str) needs { Mac } {
+    if send("confirm", tr(s, "Disconnect ${provider_title(p)}?", "${provider_title(p)} の接続を解除しますか？"), tr(s, "Remove this profile’s provider keys and models. History stays on this Mac.", "このプロファイルのキーとモデルを削除します。履歴は残ります。")) != "1" { return }
+    for kind in ["api", "secret", "admin"] {
+        update_key(mut s, p, kind, "")
+    }
+    put(mut s, "models/$p", "[]")
+    if get(s, "model", "").starts_with("$p::") { put(mut s, "model", "") }
+}
+
+fn receive_catalog(mut s: State, value: str) {
+    let result = std.json.decode<providers.Catalog>(value) ?? providers.Catalog { error: "invalid_response" }
+    if !result.error.is_empty() {
+        s.notice = connection_error(s, result.error)
+        return
+    }
+    let p = s.provider.clone()
+    for m in result.models {
+        if m.provider != p {
+            s.notice = connection_error(s, "invalid_response")
+            return
+        }
+    }
+    put(mut s, "models/$p", std.json.encode(result.models))
+    let n = result.models.len()
+    if n == 0 {
+        s.notice = tr(s, "No compatible text models found.", "対応するテキストモデルがありません。")
+        return
+    }
+    if get(s, "model", "").is_empty() {
+        if p == "openai" {
+            // The models endpoint also returns unknown or special-purpose IDs.
+            // Never infer Chat Completions support from their position in the list.
+            s.notice = tr(s, "Choose a default model in General.", "一般設定でデフォルトモデルを選択してください。")
+            return
+        }
+        put(mut s, "model", "$p::${result.models[0].id}")
+    }
+    s.notice = tr(s, "Models loaded: $n", "$n 件のモデルを取得しました")
+}
+
+pub fn connection_event(mut s: State, id: str, value: str) -> bool needs { Mac } {
+    if id == "done/discover" {
+        receive_catalog(mut s, value)
+        return true
+    }
+    if id == "done/usage" {
+        s.account = std.json.decode<providers.Account>(value) ?? providers.Account { error: "invalid_response" }
+        if !s.account.error.is_empty() { s.notice = connection_error(s, s.account.error) }
+        return true
+    }
+    if !id.starts_with("connect/") { return false }
+    if !s.busy.is_empty() { return true }
+    let p = s.provider.clone()
+    let clean = value.trim()
+    match id {
+        "connect/provider" => {
+            for key in provider_ids() {
+                if provider_title(key) == value {
+                    s.provider = key.clone()
+                    s.account = providers.Account {}
+                }
+            }
+        },
+        "connect/days" => {
+            if value == "7" || value == "30" {
+                put(mut s, "usageDays", value)
+                s.account = providers.Account {}
+            }
+        },
+        "connect/host" => {
+            let error = providers.endpoint_error(p, clean, 0)
+            if !error.is_empty() || clean.is_empty() {
+                s.notice = connection_error(s, "invalid_endpoint")
+            } else { put(mut s, "host/$p", clean) }
+        },
+        "connect/port" => {
+            let port = std.num.parse_u64(clean) ?? 0
+            if port == 0 || port > 65535 {
+                s.notice = tr(s, "Enter a port from 1 to 65535.", "1〜65535 のポートを入力してください。")
+            } else { put(mut s, "port/$p", clean) }
+        },
+        "connect/project" => put(mut s, "project/openai", clean),
+        "connect/api" | "connect/secret" | "connect/admin" => {
+            if !clean.is_empty() { update_key(mut s, p, id[8..], clean) }
+        },
+        "connect/removeAdmin" => update_key(mut s, p, "admin", ""),
+        "connect/disconnect" => clear_connection(mut s, p),
+        "connect/discover" | "connect/refresh" => {
+            let admin = id == "connect/refresh"
+            if admin && !billing_provider(p) { s.provider = "openai" }
+            let config = connection(s, s.provider, admin)
+            let error = providers.validate(config, admin)
+            if !error.is_empty() {
+                s.notice = connection_error(s, error)
+                return true
+            }
+            let days: u64 = if get(s, "usageDays", "30") == "7" { 7 } else { 30 }
+            start(mut s, Job { kind: if admin { "usage" } else { "discover" }, config, days })
+        },
+        _ => {},
+    }
+    true
+}

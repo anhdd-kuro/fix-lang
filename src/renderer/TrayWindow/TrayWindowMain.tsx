@@ -76,8 +76,8 @@ export const TrayWindowMain: React.FC = () => {
       <div className="flex min-h-0 flex-1 flex-col gap-sm overflow-y-auto p-sm">
         <TrayProviderSummary key={`providers-${profileId}`} />
         <div className="flex flex-col gap-xs rounded-lg bg-card p-sm">
-          <LanguageTabs size="md" />
-          <OutputModeTabs size="md" />
+          <LanguageTabs size="md" className="w-full" />
+          <OutputModeTabs size="md" className="w-full" />
         </div>
         <TrayGlobalSelectors key={`selectors-${profileId}`} />
         <TrayActivityHeatmapLoader />

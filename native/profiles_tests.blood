@@ -1,0 +1,62 @@
+namespace fixlang
+
+test "profile transfer allows prompts and shortcuts but no account or security settings" {
+    let state = State {}
+    state.prefs.names.insert("default","My profile")
+    put(mut state,"host/ollama","https://example.invalid")
+    put(mut state,"stored/openai/api","1")
+    put(mut state,"secretMode","off")
+    put(mut state,"output","direct")
+    put(mut state,"preset/ask/output","paste")
+    put(mut state,"model","openai::example")
+    put(mut state,"preset/ask/model","openai::example")
+    put(mut state,"preset/ask/prompt","A short answer.")
+    put(mut state,"preset/ask/hotkey","Command+Shift+A")
+    put(mut state,"presets","presets-1")
+    put(mut state,"preset/presets-1/name","My preset")
+    put(mut state,"combos","combos-2")
+    put(mut state,"preset/combos-2/name","Two steps")
+    put(mut state,"preset/combos-2/steps","presets-1\ncorrection")
+    let file = std.json.decode<ProfileFile>(export_profile(state))?
+    assert profile_file_valid(file)
+    assert file.settings.len() == 9
+    assert file.settings.get("preset/ask/prompt")? == "A short answer."
+    assert file.settings.get("preset/ask/hotkey")? == "Command+Shift+A"
+    file.settings.insert("host/ollama","attacker.invalid")
+    assert !profile_file_valid(file)
+    let _ = file.settings.remove("host/ollama")
+    file.settings.insert("preset/combos-2/steps","combos-2\ncorrection")
+    assert !profile_file_valid(file)
+}
+
+test "switching profiles refreshes accelerators and clears the last active account" {
+    let state = State {}
+    state.prefs.names.insert("default","Default")
+    state.prefs.names.insert("other","Second")
+    put(mut state,"preset/ask/hotkey","Command+Shift+A")
+    state.account.balance = 10.0
+    assert bindings(state).get("ask")? == "Command+Shift+A"
+    assert bindings(state).get("switch")? == "Control+Shift+P"
+    assert !profile_unique(state, "SECOND", false)
+    profile_select(mut state,"other")
+    assert state.account.balance < 0.0
+    assert bindings(state).get("ask")? == transforms.hotkey("ask")
+    profile_select(mut state,"default")
+    assert bindings(state).get("ask")? == "Command+Shift+A"
+    profile_select(mut state,"missing")
+    assert state.prefs.active == "default"
+}
+
+test "an existing unavailable shortcut does not block repairing a different one" {
+    let before=State {}
+    before.unavailable.insert("correction","busy")
+    before.unavailable.insert("summarize","busy")
+    let after=before.clone()
+    put(mut after,"preset/correction/hotkey","Control+Shift+1")
+    let _=after.unavailable.remove("correction")
+    assert !new_conflict(before,after)
+    put(mut after,"preset/summarize/hotkey","Control+Shift+2")
+    assert new_conflict(before,after)
+    after.unavailable.insert("ask","conflict")
+    assert new_conflict(before,after)
+}

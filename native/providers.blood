@@ -1,0 +1,250 @@
+namespace fixlang.providers
+
+/// Credentials are scoped to a single provider. Never log Config or Request.
+@derive(std.Json)
+pub struct Config {
+    provider: str,
+    key: str = "",
+    secret: str = "",
+    host: str = "",
+    port: u64 = 0,
+    project: str = "",
+}
+
+@derive(std.Json)
+pub struct Reply {
+    text: str = "",
+    model: str = "",
+    input_tokens: u64 = 0,
+    output_tokens: u64 = 0,
+    error: str = "",
+}
+
+@derive(std.Json)
+pub struct Model {
+    id: str,
+    name: str,
+    provider: str,
+    created: u64 = 0,
+    prompt_price: str = "",
+    completion_price: str = "",
+}
+
+@derive(std.Json)
+pub struct Catalog {
+    models: Vec<Model> = [],
+    error: str = "",
+}
+
+@derive(std.Json)
+pub struct Account {
+    spend: f64 = -1.0,
+    balance: f64 = -1.0,
+    requests: u64 = 0,
+    input_tokens: u64 = 0,
+    output_tokens: u64 = 0,
+    error: str = "",
+}
+
+pub struct Request {
+    url: str = "",
+    headers: Vec<str> = [],
+    body: str = "",
+    signing: str = "",
+    credentials: str = "",
+    error: str = "",
+}
+
+fn credential_ok(value: str) -> bool {
+    for ch in value.chars() {
+        if ch < 33 || ch > 126 { return false }
+    }
+    true
+}
+
+fn key_family(key: str) -> str {
+    if key.starts_with("sk-or-") { return "openrouter" }
+    if key.starts_with("sk-ant-") { return "anthropic" }
+    if key.starts_with("sk-admin-") { return "openai-admin" }
+    if key.starts_with("sk-proj-") { return "openai" }
+    ""
+}
+
+fn valid_host(host: str) -> bool {
+    if host.len() > 253 || host == "http" || host == "https" { return false }
+    for ch in host.chars() {
+        if (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '.' || ch == '-' { continue }
+        return false
+    }
+    true
+}
+
+fn valid_aws_region(aws_region: str) -> bool {
+    let parts = aws_region.split("-")
+    if aws_region.len() > 32 || parts.len() != 3 || parts[0].len() != 2 || parts[1].is_empty() || parts[2].len() != 1 { return false }
+    for i in 0..2 {
+        for ch in parts[i].chars() {
+            if ch < 'a' || ch > 'z' { return false }
+        }
+    }
+    parts[2].byte(0) >= '0' && parts[2].byte(0) <= '9'
+}
+
+pub fn endpoint_error(p: str, address: str, port: u64) -> str {
+    let host = std.text.ascii_lower_str(address.trim())
+    if (p == "lmstudio" || p == "ollama") && (!valid_host(host) || port > 65535) { return "invalid_endpoint" }
+    if p == "bedrock" && !host.is_empty() && !valid_aws_region(host) { return "invalid_aws_region" }
+    ""
+}
+
+pub fn key_error(p: str, key: str, admin: bool) -> str {
+    if admin && p != "openai" && p != "openrouter" { return "unsupported_usage" }
+    if !credential_ok(key) { return "invalid_key" }
+    let family = key_family(key)
+    if !family.is_empty() {
+        let expected = if p == "openai" && admin { "openai-admin" } else { p.clone() }
+        if family != expected { return "wrong_key" }
+    }
+    ""
+}
+
+pub fn validate(c: Config, admin: bool) -> str {
+    let p = c.provider
+    let local = p == "lmstudio" || p == "ollama"
+    if !local && p != "openai" && p != "openrouter" && p != "anthropic" && p != "bedrock" { return "unknown_provider" }
+    let endpoint = endpoint_error(p, c.host, c.port)
+    if !endpoint.is_empty() { return endpoint }
+    let key = c.key.trim()
+    if !local && (key.is_empty() || (p == "bedrock" && c.secret.trim().is_empty())) { return "missing_key" }
+    if !credential_ok(c.secret.trim()) || !credential_ok(c.project.trim()) { return "invalid_key" }
+    key_error(p, key, admin)
+}
+
+fn aws_region(c: Config) -> str {
+    let host = std.text.ascii_lower_str(c.host.trim())
+    if host.is_empty() { "us-east-1" } else { host }
+}
+
+fn origin(c: Config, runtime: bool) -> str {
+    match c.provider {
+        "openai" => "https://api.openai.com/v1",
+        "openrouter" => "https://openrouter.ai/api/v1",
+        "anthropic" => "https://api.anthropic.com/v1",
+        "bedrock" => {
+            let service = if runtime { "bedrock-runtime" } else { "bedrock" }
+            "https://$service.${aws_region(c)}.amazonaws.com"
+        },
+        "ollama" | "lmstudio" => {
+            let host = if c.host.trim().is_empty() { "127.0.0.1" } else { c.host.trim() }
+            let port = if c.port > 0 { c.port } else if c.provider == "ollama" { 11434 } else { 1234 }
+            "http://$host:$port"
+        },
+        _ => "",
+    }
+}
+
+fn request(c: Config, path: str, body: str, admin: bool) -> Request {
+    let error = validate(c, admin)
+    if !error.is_empty() { return Request { error } }
+    let r = Request { url: "${origin(c, !body.is_empty())}$path", body: body.clone() }
+    let key = c.key.trim()
+    if !body.is_empty() { r.headers.push("Content-Type: application/json") }
+    match c.provider {
+        "anthropic" => {
+            r.headers.push("x-api-key: $key")
+            r.headers.push("anthropic-version: 2023-06-01")
+        },
+        "bedrock" => {
+            r.signing = "aws:amz:${aws_region(c)}:bedrock"
+            r.credentials = "$key:${c.secret.trim()}"
+        },
+        "ollama" => {},
+        _ => {
+            if !key.is_empty() { r.headers.push("Authorization: Bearer $key") }
+            if c.provider == "openai" && !admin && !c.project.trim().is_empty() {
+                r.headers.push("OpenAI-Project: ${c.project.trim()}")
+            }
+        },
+    }
+    r
+}
+
+pub fn models_request(c: Config) -> Request {
+    let path = match c.provider {
+        "ollama" => "/api/tags",
+        "lmstudio" => "/v1/models",
+        "anthropic" => "/models?limit=1000",
+        "bedrock" => "/foundation-models",
+        _ => "/models",
+    }
+    request(c, path, "", false)
+}
+
+pub fn chat_request(c: Config, model: str, system: str, user: str, effort: str) -> Request {
+    if model.trim().is_empty() { return Request { error: "missing_model" } }
+    let id = std.json.encode(model)
+    let instruction = std.json.encode(system)
+    let text = std.json.encode(user)
+    let messages = "[{\"role\":\"system\",\"content\":$instruction},{\"role\":\"user\",\"content\":$text}]"
+    let extra = reasoning_fields(c.provider, model, effort)
+    match c.provider {
+        "bedrock" => {
+            let encoded = ""
+            std.url.encode_component(mut encoded, model)
+            let body = "{\"system\":[{\"text\":$instruction}],\"messages\":[{\"role\":\"user\",\"content\":[{\"text\":$text}]}]$extra}"
+            request(c, "/model/$encoded/converse", body, false)
+        },
+        "anthropic" => {
+            // Adaptive thinking shares the output budget with the final text.
+            // Keep the lower limit for older models with smaller output windows.
+            let limit: u64 = if adaptive_claude(model) { 16384 }
+                else if model.starts_with("claude-3-5-") || model.starts_with("claude-3-7-") || model.contains("-4-") { 8192 }
+                else { 4096 }
+            request(c, "/messages", "{\"model\":$id,\"system\":$instruction,\"max_tokens\":$limit,\"messages\":[{\"role\":\"user\",\"content\":$text}]$extra}", false)
+        },
+        "ollama" => request(c, "/api/chat", "{\"model\":$id,\"stream\":false,\"messages\":$messages}", false),
+        _ => {
+            let path = if c.provider == "lmstudio" { "/v1/chat/completions" } else { "/chat/completions" }
+            request(c, path, "{\"model\":$id,\"messages\":$messages$extra}", false)
+        },
+    }
+}
+
+fn adaptive_claude(model: str) -> bool {
+    for family in ["claude-opus-4-6", "claude-opus-4-7", "claude-opus-4-8", "claude-sonnet-4-6", "claude-opus-5", "claude-sonnet-5", "claude-fable-5", "claude-haiku-5-5"] {
+        if model.contains(family) { return true }
+    }
+    false
+}
+
+fn reasoning_fields(provider: str, model: str, effort: str) -> str {
+    let level = match effort {
+        "minimal" => "low",
+        "xhigh" => "high",
+        "low" | "medium" | "high" | "none" => effort.clone(),
+        _ => return "",
+    }
+    let reasoning = std.json.encode(level)
+    if provider == "openai" {
+        if model.starts_with("gpt-4") || model.starts_with("gpt-3") { return "" }
+        if level == "none" && (model.starts_with("o") || model == "gpt-5" || model.starts_with("gpt-5-")) { return "" }
+        return ",\"reasoning_effort\":$reasoning"
+    }
+    if provider == "openrouter" { return ",\"reasoning\":{\"effort\":$reasoning}" }
+    if level == "none" { return "" }
+    if provider == "bedrock" {
+        if model.contains("amazon.nova-2-lite-v1:0") {
+            return ",\"additionalModelRequestFields\":{\"reasoningConfig\":{\"type\":\"enabled\",\"maxReasoningEffort\":$reasoning}}"
+        }
+        if model.contains("openai.gpt-oss") {
+            return ",\"additionalModelRequestFields\":{\"reasoning\":{\"effort\":$reasoning}}"
+        }
+        if adaptive_claude(model) {
+            return ",\"additionalModelRequestFields\":{\"thinking\":{\"type\":\"adaptive\"},\"output_config\":{\"effort\":$reasoning}}"
+        }
+    }
+    if provider == "anthropic" && adaptive_claude(model) {
+        return ",\"thinking\":{\"type\":\"adaptive\"},\"output_config\":{\"effort\":$reasoning}"
+    }
+    ""
+}

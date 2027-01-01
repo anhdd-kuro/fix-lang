@@ -1,0 +1,91 @@
+namespace fixlang.transforms
+
+test "stable built-ins and combo plan" {
+    assert ids().len() == 8
+    for id in ids() {
+        assert !prompt(id).trim().is_empty()
+        assert !hotkey(id).is_empty()
+        assert !name(id).is_empty()
+    }
+    assert hotkey("perfect-prompt").is_empty()
+    assert valid_combo(steps("perfect-prompt"), ids())
+    assert !valid_combo(["ask"], ids())
+    assert !valid_combo(["correction", "unknown"], ids())
+    assert !valid_combo(["ask", "ask", "ask", "ask", "ask", "ask"], ids())
+}
+
+test "presets preserve system prefix and input role" {
+    assert system("translate", "", "", "FixLang", " ") == prompt("translate")
+    let query = system("caveman", "Base", "lite", "Te\"st", "ja")
+    assert query.starts_with("Base\n\nLite level:")
+    assert query.contains("# Metadata context")
+    assert query.contains("Te'st")
+    assert query.ends_with("\n\nja")
+    assert !query.contains("Full level:")
+    assert system("structured-text", "", "", "Mail", "").contains("defer to the instructions above")
+    assert user("summarize", "hi", "", "").ends_with("\nInput:\nhi")
+    assert user("prompt-optimization", "hi", "", "").ends_with("\nDraft prompt:\nhi")
+    assert user("ask", "  hi ", "Why? ", "ja") == "Why?\n\n----- context -----\nhi\n----- end context -----\n\nja"
+    assert user("ask", "", " ", "").is_empty()
+}
+
+test "size and app guards retain legacy selection semantics" {
+    assert blocked("COM.APPLE.KEYCHAINACCESS", denied_apps())
+    assert !blocked("com.apple.mail", denied_apps())
+    assert !oversized("文字", 2)
+    assert oversized("文字", 1)
+    assert oversized("💻", 1)
+    assert !oversized("💻", 0)
+}
+
+test "only a spurious own-line label is stripped" {
+    assert clean("foo", " **Input：**\r\nfoo") == "foo"
+    assert clean("Input: foo", "Input:\nfoo") == "Input:\nfoo"
+    assert clean("foo", "Input: bar") == "Input: bar"
+    assert clean("foo", "Draft prompt:\nbar") == "bar"
+}
+
+test "masked values never restore into duplicates or a new link" {
+    let raw = "Hi 日本\nsk-abcdefghijklmnopqrstuvw\nend"
+    let gate = guard(raw, "token=secret-code", "mask", "abc")
+    assert gate.masked
+    assert !gate.confirm
+    assert !gate.text.contains("abcdefg")
+    assert gate.metadata == "[redacted]"
+    assert (restore(gate, gate.text) ?? "") == raw
+    let key = "[[FIXLANG_SECRET_abc_01]]"
+    assert gate.text.contains(key)
+    assert restore(gate, "missing").is_none()
+    assert restore(gate, "$key$key").is_none()
+    assert restore(gate, "https://example.org/$key").is_none()
+    assert restore(gate, "[link]($key)").is_none()
+    assert restore(gate, "$key [[FIXLANG_SECRET_abc_77]]").is_none()
+}
+
+test "confirm guards secrets from either source and fail closed on collisions" {
+    assert guard("hello", "", "confirm", "").confirm == false
+    assert guard("hello", "password: qwerty", "confirm", "").confirm
+    assert guard("AWS AKIA1234567890ABCDEF", "", "confirm", "").confirm
+    assert guard("-----BEGIN PRIVATE KEY-----\nabc", "", "confirm", "").confirm
+    assert guard("token=abc", "", "mask", "").confirm
+    assert guard("token=abc", "FIXLANG_SECRET_X_", "mask", "X").confirm
+    assert !guard("token=abc", "", "off", "").confirm
+}
+
+test "opt-in entropy excludes hashes" {
+    let token = "aBcD1234efGHijkLMNOpmrsTUVWxyz+/89"
+    assert guard(token, "", "mask-entropy", "A").masked
+    assert !guard(token, "", "mask", "A").masked
+    assert !guard("abcdef0123456789abcdef0123456789", "", "confirm-entropy", "B").confirm
+    assert !guard("monkey=business", "", "confirm", "B").confirm
+}
+
+test "autocomplete requires JSON and strips overlap" {
+    assert suggestion("tes", "{\"suggestion\":\"test\"}") == "t"
+    assert suggestion("hi ", "{\"suggestion\":\"there \"}") == "there"
+    assert suggestion("", "hello") == ""
+    assert user("autocomplete", "notes", "abc", "def").contains("Text after the caret:\ndef")
+    let instructions = system("autocomplete", "", "", "", "ja")
+    assert instructions.contains("background only")
+    assert instructions.ends_with("{\"suggestion\":\"\"}")
+}

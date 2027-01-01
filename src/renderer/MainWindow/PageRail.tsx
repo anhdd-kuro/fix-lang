@@ -25,7 +25,7 @@ const icons = {
 } satisfies Record<DashboardTabId, LucideIcon>;
 
 const rowClass =
-  "group/rail flex w-full shrink-0 flex-col items-center justify-center rounded-md py-0.5 text-caption text-sidebar-foreground enabled:hover:bg-transparent aria-selected:font-medium";
+  "group/rail flex w-full shrink-0 flex-col items-center justify-center gap-xxs rounded-md py-xs text-caption text-sidebar-foreground enabled:hover:bg-transparent aria-selected:font-medium";
 const iconClass =
   "flex size-control-sm items-center justify-center rounded-md text-sidebar-muted group-hover/rail:text-sidebar-foreground group-aria-selected/rail:text-sidebar-foreground group-hover/rail:bg-sidebar-rail-accent/55 group-aria-selected/rail:bg-sidebar-rail-accent group-aria-selected/rail:ring-1 group-aria-selected/rail:ring-sidebar-foreground/15";
 

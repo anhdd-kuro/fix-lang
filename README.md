@@ -1,5 +1,7 @@
 # FixLang
 
+This branch also includes a [native macOS preview built with Blood](native/README.md). It has a separate app bundle and data directory. The instructions below cover the Electron release.
+
 A local macOS menu-bar app that fixes grammar, improves writing, and runs other text transformations on selected text via AI. Supports **OpenAI**, **OpenRouter**, **Anthropic**, **AWS Bedrock**, **Ollama**, and **LM Studio**. Runs entirely on your machine; API keys never leave it and are encrypted at rest via the macOS keychain.
 
 ## Features

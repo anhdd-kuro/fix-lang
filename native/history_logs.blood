@@ -1,0 +1,196 @@
+namespace fixlang.history
+
+@derive(std.Json)
+pub struct Log {
+    timestamp: str
+    level: str
+    scope: str
+    message: str
+    event: str = ""
+    matches: u64 = 0
+    placeholders: u64 = 0
+}
+
+@derive(std.Json)
+pub struct Security {
+    masked: u64 = 0
+    blocked: u64 = 0
+    cancelled: u64 = 0
+    confirmed: u64 = 0
+    dropped: u64 = 0
+    failed: u64 = 0
+    legacy: u64 = 0
+    matches: u64 = 0
+    placeholders: u64 = 0
+}
+
+priv fn log_paths(dir: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let root = std.path.join(dir, "logs")
+    let files: Vec<str> = []
+    if !std.sys.Fs.exists(root)? { return files }
+    if std.sys.Fs.stat(root)?.kind != .Dir { return files }
+    for item in std.sys.Fs.list(root)? {
+        if item.kind != .Dir || item.name.len() != 10 { continue }
+        if !(try std.time.parse_rfc3339("${item.name}T00:00:00Z")).is_ok() { continue }
+        let file = std.path.join(std.path.join(root, item.name), "fixlang.jsonl")
+        if std.sys.Fs.exists(file)? && std.sys.Fs.stat(file)?.kind == .File {
+            files.push(move file)
+        }
+    }
+    files.sort()
+    files
+}
+
+priv fn clear_log_files(dir: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    for file in log_paths(dir)? { std.sys.Fs.remove(file)? }
+    true
+}
+
+pub fn clear_logs(dir: str) -> bool needs { std.sys.Fs } {
+    clear_log_files(dir) ?? false
+}
+
+priv fn append_event(dir: str, event: str, matches: u64, placeholders: u64) -> bool needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let scope = match event {
+        "blocked" | "declined" | "context-dropped" => "selectionGuard"
+        "confirmed" | "cancelled" | "masked" => "secretGuard.gate"
+        "restore-failed" => "secretGuard.mask"
+        "completed" | "failed" => "transform"
+        _ => return false
+    }
+    let context = match event {
+        "declined" => r#"{"guardEvent":"declined","guardReason":"large-selection"}"#
+        "blocked" | "context-dropped" => "{\"guardEvent\":\"$event\"}"
+        "confirmed" => r#"{"gateDecision":"confirmed"}"#
+        "cancelled" => r#"{"gateDecision":"declined"}"#
+        "masked" => "{\"gateDecision\":\"masked\",\"matchCount\":$matches,\"placeholderCount\":$placeholders}"
+        _ => "{}"
+    }
+    let level = match event {
+        "failed" | "restore-failed" => "error"
+        "declined" | "cancelled" | "blocked" => "warn"
+        _ => "info"
+    }
+    let now = std.sys.Clock.wall()
+    let timestamp = std.time.format_rfc3339(now)
+    let local = std.time.Timestamp { ns: now.ns + (std.sys.Clock.zone_offset(now) ?? 0) * 1000000000 }
+    let date = std.time.format_rfc3339(local)
+    let root = std.path.join(dir, "logs")
+    if std.sys.Fs.exists(root)? && std.sys.Fs.stat(root)?.kind != .Dir { return false }
+    let day = std.path.join(root, date[0..10].clone())
+    std.sys.Fs.make_dir_all(day)?
+    if std.sys.Fs.stat(day)?.kind != .Dir { return false }
+    let file = std.path.join(day, "fixlang.jsonl")
+    if std.sys.Fs.exists(file)? && std.sys.Fs.stat(file)?.kind != .File { return false }
+    let fd = std.sys.Fs.open(file, .Append)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let line = "{\"id\":\"${now.ns}-$event\",\"timestamp\":\"$timestamp\",\"scope\":\"$scope\",\"message\":\"$event\",\"level\":\"$level\",\"context\":$context}\n"
+    std.sys.Fs.write_all(fd, line)?
+    true
+}
+
+// Accept only recognized events: no clipboard, prompts, keys or provider errors.
+pub fn record(dir: str, event: str) -> bool needs { std.sys.Fs, std.sys.Clock } {
+    append_event(dir, event, 0, 0) ?? false
+}
+
+pub fn record_mask(dir: str, matches: u64, placeholders: u64) -> bool needs { std.sys.Fs, std.sys.Clock } {
+    append_event(dir, "masked", matches, placeholders) ?? false
+}
+
+priv fn selection_event(ctx: std.json.Cursor) -> str {
+    let event = ctx.str_or("guardEvent", "") ?? ""
+    let reason = ctx.str_or("guardReason", "") ?? ""
+    match event {
+        "blocked" | "context-dropped" => event
+        "declined" if reason == "large-selection" => "declined"
+        "" if !reason.is_empty() => "legacy"
+        _ => ""
+    }
+}
+
+priv fn parse_log(line: str) -> Log fails { std.json.Bad } {
+    let obj = std.json.Cursor.new(line)
+    let scope = obj.field("scope")?.as_str()?
+    let row = Log {
+        timestamp: obj.field("timestamp")?.as_str()?
+        level: obj.field("level")?.as_str()?
+        scope: scope.clone()
+        message: obj.field("message")?.as_str()?
+    }
+    if scope == "secretGuard.mask" {
+        row.event = "restore-failed"
+    } else if obj.get_field("context")? is .Some(ctx) {
+        if scope == "secretGuard.gate" {
+            let decision = ctx.str_or("gateDecision", "") ?? ""
+            row.event = match decision {
+                "declined" => "cancelled"
+                "confirmed" | "masked" => decision
+                _ => ""
+            }
+            row.matches = ctx.u64_or("matchCount", 0) ?? 0
+            row.placeholders = ctx.u64_or("placeholderCount", 0) ?? 0
+        } else {
+            row.event = selection_event(ctx)
+        }
+    }
+    row
+}
+
+priv fn read_logs(dir: str, search: str, level: str, guards: bool) -> Vec<Log> needs { std.sys.Fs } {
+    let files = log_paths(dir) ?? []
+    let needle = std.text.lower(search.trim())
+    let result: Vec<Log> = []
+    for n in 0..files.len() {
+        let raw = std.sys.Fs.read_text(files[files.len()-n-1]) ?? ""
+        let lines = raw.lines()
+        for i in 0..lines.len() {
+            let text = lines[lines.len()-i-1]
+            let .Ok(log) = try parse_log(text) else { continue }
+            if guards && log.event.is_empty() { continue }
+            if !level.is_empty() && level != "all" && level != log.level { continue }
+            if !needle.is_empty() && !std.text.lower(text).contains(needle) { continue }
+            match log.level {
+                "info" | "debug" | "warn" | "error" => result.push(move log)
+                _ => {}
+            }
+        }
+    }
+    result
+}
+
+pub fn logs(dir: str, search: str, level: str) -> Vec<Log> needs { std.sys.Fs } {
+    read_logs(dir, search, level, false)
+}
+
+pub fn export_logs(dir: str) -> str needs { std.sys.Fs } {
+    let lines: Vec<str> = []
+    for log in logs(dir, "", "") {
+        lines.push("[${log.timestamp}] [${std.text.upper(log.level)}] [${log.scope}] ${log.message}")
+    }
+    std.text.join(lines, "\n")
+}
+
+pub fn security(dir: str, days: u64) -> Security needs { std.sys.Fs, std.sys.Clock } {
+    let stats = Security {}
+    let earliest = std.sys.Clock.wall().ns - std.num.min(days, 36500).to_i64() * 86400000000000
+    for log in read_logs(dir, "", "", true) {
+        let .Ok(t) = try std.time.parse_rfc3339(log.timestamp) else { continue }
+        if days > 0 && t.ns < earliest { continue }
+        match log.event {
+            "blocked" => stats.blocked += 1
+            "masked" => {
+                stats.masked += 1
+                stats.matches += log.matches
+                stats.placeholders += log.placeholders
+            }
+            "declined" | "cancelled" => stats.cancelled += 1
+            "confirmed" => stats.confirmed += 1
+            "context-dropped" => stats.dropped += 1
+            "restore-failed" => stats.failed += 1
+            "legacy" => stats.legacy += 1
+            _ => {}
+        }
+    }
+    stats
+}

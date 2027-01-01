@@ -1,0 +1,15 @@
+Package {
+    name: "fixlang"
+    version: "0.39.0"
+    entry: "fixlang.main"
+    ffi: Ffi {
+        symbols: ["fl_*","fixlang_sql_*"]
+        macos: Link {
+            c_sources: ["mac.m","shortcuts.m","widgets.m","popups.m","history_sql.c"]
+            libs: ["sqlite3"]
+            c_flags: ["-fobjc-arc"]
+            frameworks: ["Cocoa", "Carbon", "Security"]
+        }
+    }
+    deps: [Dep { name: "regex", source: .Blood }]
+}

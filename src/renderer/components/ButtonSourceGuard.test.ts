@@ -1621,7 +1621,7 @@ const consumerContractRows = [
     "SITE-e843f855355686de-01",
     "LIVE-e843f855355686de",
     "src/renderer/components/HistoryPanel.tsx",
-    116,
+    109,
     11,
   ],
   [
@@ -1629,7 +1629,7 @@ const consumerContractRows = [
     "SITE-08af07ced3d4dbf9-01",
     "LIVE-08af07ced3d4dbf9",
     "src/renderer/components/HistoryPanel.tsx",
-    126,
+    119,
     13,
   ],
   [
@@ -2418,7 +2418,7 @@ const contractConsumer = ([
 });
 const expectedButtonConsumers = consumerContractRows.map(contractConsumer);
 const consumerContractSha256 =
-  "b872a4c2fd8821261f7d173b7e9adbfd8f6c4e5e2e92f91dc088f472c71215b8";
+  "3fe7fc2c774f3de41aac1f83104feff24e1c45992a86e021791aa4bac8f2e911";
 
 const compareConsumers = (
   left: ButtonConsumer,
