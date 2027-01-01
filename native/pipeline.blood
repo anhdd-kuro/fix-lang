@@ -1,0 +1,233 @@
+namespace fixlang
+
+@derive(std.Json)
+struct Focus {
+    app: str = ""
+    bundle: str = ""
+}
+@derive(std.Json)
+struct Selection {
+    text: str = ""
+    source: str = ""
+    error: str = ""
+}
+
+fn inherited(s: State, id: str, field: str, fallback: str) -> str {
+    let value = get(s, "preset/$id/$field", "")
+    if value.is_empty() { get(s,field,fallback) } else { value }
+}
+
+fn system_text(s: State, id: str, metadata: str) -> str {
+    transforms.system(id, get(s,"preset/$id/prompt",""),get(s,"preset/$id/intensity","full"),s.run.app,metadata)
+}
+
+fn popup(s: State, kind: str, answer: str) needs { Mac } {
+    let v = base(s)
+    v.kind = kind.clone()
+    if kind=="busy" && s.run.sequence.len()>1 {
+        v.progress="${s.run.step+1} / ${s.run.sequence.len()}"
+    }
+    v.title = preset_name(s,s.run.preset)
+    v.text = s.run.context.clone()
+    v.source = s.run.source.clone()
+    v.answer = answer.clone()
+    v.question = s.run.question.clone()
+    if kind=="ask" {
+        v.system = system_text(s,"ask",s.run.metadata)
+        v.metadata = s.run.metadata.clone()
+        v.autocomplete = get(s,"autocomplete","0")
+    }
+    let _ = send("popup","",std.json.encode(v))
+}
+
+fn stop_run(mut s: State, message: str) needs { Mac } {
+    popup(s,"idle","")
+    s.run = Run {}
+    s.notice = message.clone()
+    let _ = send("alert","FixLang",message)
+}
+
+fn context_metadata(s: State) -> str needs { Mac, history.SQLite } {
+    let text = "App language: ${s.prefs.language}\n"
+    text.push(send("environment","",""))
+    for item in history.recent(s.dir) { text.push("\n${item.preset} · ${item.timestamp}") }
+    text
+}
+
+fn safe_mode(s: State, ask: bool) -> str {
+    let mode = get(s,"secretMode","confirm")
+    if ask || s.run.sequence.len()>1 { mode.replace("mask","confirm") } else { mode }
+}
+
+fn run_step(mut s: State) needs { Mac, std.sys.Fs, std.sys.Clock } {
+    let step = s.run.step
+    if step>=s.run.sequence.len() { return }
+    let id = s.run.sequence[step].clone()
+    let model = inherited(s,id,"model","")
+    let parts = model.split("::")
+    if parts.len()!=2 || !models(s).contains(model) {
+        stop_run(mut s,tr(s,"Connect a provider and choose a model in Settings.","設定でプロバイダーに接続し、モデルを選択してください。"))
+        return
+    }
+    let ask = id=="ask"
+    let question = if s.run.sequence.len()>1 { get(s,"preset/${s.run.preset}/question/$step","") } else { s.run.question.clone() }
+    if ask && question.trim().is_empty() {
+        stop_run(mut s,tr(s,"Add a question to the Ask AI step.","Ask AI の質問を入力してください。"))
+        return
+    }
+    let payload = if ask { transforms.user(id,s.run.current,question,s.run.metadata) } else { s.run.current.clone() }
+    let gate = transforms.guard(payload,s.run.metadata,safe_mode(s,ask),send("uuid","",""))
+    if gate.confirm {
+        let answer = send("confirm",tr(s,"Send possible secrets?","機密情報を送信しますか？"),
+            tr(s,"The text or request context may contain credentials. Send it unchanged to ${parts[0]}?","本文またはコンテキストに認証情報が含まれる可能性があります。${parts[0]} に送信しますか？"))
+        let _ = history.record(s.dir,if answer=="1" {"confirmed"} else {"cancelled"})
+        if answer!="1" {
+            popup(s,"idle","")
+            s.run=Run {}
+            return
+        }
+    }
+    if gate.masked { let _ = history.record_mask(s.dir,gate.matches,gate.placeholders) }
+    let source = if step==0 { s.run.app.clone() } else { "" }
+    let system = transforms.system(id,get(s,"preset/$id/prompt",""),get(s,"preset/$id/intensity","full"),source,gate.metadata)
+    let message = if ask { gate.text.clone() } else { transforms.user(id,gate.text,"","") }
+    let reasoning = if id=="ask" || id=="business-writing" || id=="prompt-optimization" { "low" } else { "" }
+    let effort = get(s,"preset/$id/reasoning",reasoning)
+    let job = Job { kind:"chat",config:connection(s,parts[0],false), model:parts[1].clone(), system:system, user:message, effort:if effort.is_empty() { get(s,"effort","medium") } else { effort } }
+    s.run.guard = .Some(move gate)
+    s.run.model = model
+    popup(s,"busy","")
+    start(mut s,job)
+}
+
+fn begin(mut s: State, id: str, focus: Focus, selected: Selection) needs { Mac, history.SQLite, std.sys.Fs, std.sys.Clock } {
+    let context = selected.text.clone()
+    if transforms.oversized(context,std.num.parse_u64(get(s,"maxSelectionChars","20000")) ?? 20000) {
+        if send("confirm",tr(s,"Use this large selection?","長い選択範囲を使用しますか？"),preset_name(s,id))!="1" {
+            let _ = history.record(s.dir,if id=="ask" {"context-dropped"} else {"declined"})
+            if id!="ask" { return }
+            context=""
+        }
+    }
+    if context.is_empty() && id!="ask" {
+        stop_run(mut s,if selected.error.is_empty() {tr(s,"Select text or copy it before using this shortcut.","先にテキストを選択またはコピーしてください。")} else {selected.error.clone()})
+        return
+    }
+    let combo = combos(s).contains(id)
+    let steps = if combo { chain(s,id) } else { transforms.steps(id) }
+    if combo && !transforms.valid_combo(steps,presets(s)) {
+        stop_run(mut s,tr(s,"Check the steps in this combo.","コンボのステップを確認してください。"))
+        return
+    }
+    let output = inherited(s,id,"output","direct")
+    s.run = Run { preset:id.clone(), context:context.clone(), current:context, sequence:move steps, source:selected.source.clone(),
+        metadata:context_metadata(s), app:focus.app.clone(), uuid:send("uuid","",""), asking:id=="ask",
+        direct:id!="ask" && (output=="direct" || output=="paste") }
+    if id=="ask" { popup(s,"ask","") }
+    else { run_step(mut s) }
+}
+
+fn shortcut(mut s: State, id: str, value: str) needs { Mac, history.SQLite, std.sys.Fs, std.sys.Clock } {
+    let focus = std.json.decode<Focus>(value) ?? Focus {}
+    let denied = get(s,"deniedBundleIds",std.text.join(transforms.denied_apps(),"\n")).lines()
+    if transforms.blocked(focus.bundle,denied) || transforms.blocked(focus.app,denied) {
+        let _ = history.record(s.dir,"blocked")
+        return
+    }
+    let selection = if value.is_empty() { Selection {} } else { std.json.decode<Selection>(send("selection","","")) ?? Selection {} }
+    begin(mut s,id,focus,selection)
+}
+
+fn finish_step(mut s: State, value: str) needs { Mac, history.SQLite, std.sys.Fs, std.sys.Clock } {
+    let reply = std.json.decode<providers.Reply>(value) ?? providers.Reply {error:"unavailable"}
+    if !reply.error.is_empty() || reply.text.is_empty() {
+        let _ = history.record(s.dir,"failed")
+        stop_run(mut s,connection_error(s,reply.error))
+        return
+    }
+    let step = s.run.step
+    let id = s.run.sequence[step].clone()
+    let original = s.run.current.clone()
+    let answer = if id=="ask" { reply.text.clone() } else { transforms.clean(s.run.current,reply.text) }
+    let stored = answer.clone()
+    if s.run.guard is .Some(g) {
+        original=g.text.clone()
+        if transforms.restore(g,answer) is .Some(restored) {
+            answer = restored
+        } else {
+            let _ = history.record(s.dir,"restore-failed")
+            s.run.direct=false
+            s.notice=tr(s,"Some secrets could not be restored.","機密情報を復元できませんでした。")
+        }
+    }
+    let provider = s.run.model.split("::")[0].clone()
+    let price = providers.estimate(provider,reply,catalog(s,provider))
+    let entry = history.Entry {
+        original:original,
+        corrected:stored, model:s.run.model.clone(),resolved_model:reply.model.clone(),provider:provider,
+        preset:preset_name(s,id),prompt_tokens:reply.input_tokens,completion_tokens:reply.output_tokens,
+        cost:price.usd,cost_status:price.status,price_prompt:price.prompt_price,price_completion:price.completion_price,
+        combo_run_id:if s.run.sequence.len()>1 {s.run.uuid.clone()} else {""},combo_step_index:step,session_json:std.json.encode(reply)
+    }
+    if !history.save(s.dir,entry) {s.notice=tr(s,"Could not save history.","履歴を保存できません。")}
+    let _ = history.record(s.dir,"completed")
+    s.run.step+=1
+    if s.run.step<s.run.sequence.len() {
+        s.run.current=answer
+        run_step(mut s)
+        return
+    }
+    popup(s,"idle","")
+    if !s.run.direct || send("paste","",answer)!="1" { popup(s,"result",answer) }
+    s.run=Run {}
+}
+
+fn day_key() -> str needs { std.sys.Clock } {
+    let now=std.sys.Clock.wall()
+    let day=(now.ns / 1000000000 + (std.sys.Clock.zone_offset(now) ?? 0)) / 86400
+    "autocomplete/$day"
+}
+
+fn suggestion_model(s: State) -> str {
+    let model=get(s,"autocompleteModel","")
+    if model.is_empty() { model=inherited(s,"ask","model","") }
+    let parts=model.split("::")
+    if parts.len()!=2 || !models(s).contains(model) { return "" }
+    let cost=providers.estimate(parts[0],providers.Reply {model:parts[1].clone()},catalog(s,parts[0]))
+    if cost.status=="na" { "" } else { model }
+}
+
+fn suggest(mut s: State, text: str) needs { Mac, std.sys.Clock } {
+    if !s.run.asking || !s.busy.is_empty() || get(s,"autocomplete","0")!="1" || text.trim().is_empty() { return }
+    let cap=std.num.parse_f64(get(s,"autocompleteCap","5")) ?? 0.0
+    let used=std.num.parse_f64(get(s,day_key(),"0")) ?? 0.0
+    if !std.f64.is_finite(cap) || used>=cap { return }
+    let model=suggestion_model(s)
+    if model.is_empty() { return }
+    let parts=model.split("::")
+    let mode=get(s,"secretMode","confirm")
+    let gate=transforms.guard("${s.run.context}\n$text",s.run.metadata,mode,send("uuid","",""))
+    if gate.masked || gate.confirm { return }
+    s.run.question=text.clone()
+    s.run.model=model
+    start(mut s,Job {kind:"ghost",config:connection(s,parts[0],false),model:parts[1].clone(),system:system_text(s,"autocomplete",gate.metadata),user:transforms.user("autocomplete",s.run.context,text,"")})
+}
+
+fn finish_ghost(mut s: State, value: str) needs { Mac, std.sys.Fs, std.sys.Clock } {
+    let reply=std.json.decode<providers.Reply>(value) ?? providers.Reply {error:"unavailable"}
+    let provider=s.run.model.split("::")[0].clone()
+    let cost=providers.estimate(provider,reply,catalog(s,provider))
+    if cost.usd>0.0 {
+        let key=day_key()
+        let used=(std.num.parse_f64(get(s,key,"0")) ?? 0.0)+cost.usd
+        put(mut s,key,"$used")
+    }
+    if !s.run.asking { s.run=Run {}; return }
+    if !s.run.pending.is_empty() {
+        s.run.question=s.run.pending.clone()
+        s.run.asking=false
+        run_step(mut s)
+    } else if reply.error.is_empty() {
+        popup(s,"ghost",transforms.suggestion(s.run.question,reply.text))
+    }
+}

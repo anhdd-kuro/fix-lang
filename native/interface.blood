@@ -1,0 +1,160 @@
+namespace fixlang
+
+struct Theme {
+    name: str = "Blood"
+    dark: str = "1"
+    background: str = "#0A0A0A"
+    primary: str = "#DC1F3A"
+    accent: str = "#5A2236"
+}
+
+fn theme(s: State) -> Theme {
+    for t in themes() {
+        if t.name == s.prefs.theme { return t.clone() }
+    }
+    Theme {}
+}
+
+@derive(std.Json)
+struct View {
+    title: str = ""
+    page: str = ""
+    route: str = ""
+    locked: bool = false
+    dark: str
+    background: str
+    primary: str
+    accent: str
+    rail: Vec<Widget> = []
+    widgets: Vec<Widget> = []
+    profile: str = ""
+    language: str
+    model: str = ""
+    models: Vec<str> = []
+    output: str = ""
+    effort: str = ""
+    usage: str = ""
+    progress: str = ""
+    kind: str = ""
+    text: str = ""
+    question: str = ""
+    answer: str = ""
+    source: str = ""
+    system: str = ""
+    metadata: str = ""
+    autocomplete: str = "0"
+}
+
+fn base(s: State) -> View {
+    let t = theme(s)
+    View { language: s.prefs.language.clone(), dark: t.dark, background: t.background, primary: t.primary, accent: t.accent }
+}
+
+fn tray(s: State) needs { Mac } {
+    let v = base(s)
+    v.model = get(s,"model","")
+    v.models = models(s)
+    v.profile = s.prefs.names.get(s.prefs.active) ?? ""
+    v.usage = tr(s,"Usage","使用量")
+    if s.account.spend>=0.0 && s.account.error.is_empty() && billing_provider(s.provider) {
+        let days=get(s,"usageDays","30")
+        let amount=std.text.fmt_f64_fixed(s.account.spend,2)
+        let period=tr(s,"${days}d","${days}日")
+        v.usage="${provider_title(s.provider)} · $period · USD $amount"
+        if s.account.balance>=0.0 && s.provider=="openrouter" {
+            let credit=std.text.fmt_f64_fixed(s.account.balance,2)
+            v.usage.push(tr(s," · $credit left"," · 残高 $credit"))
+        }
+    }
+    v.output = get(s, "output", "direct")
+    v.effort = get(s, "effort", "medium")
+    let _ = send("tray", "", std.json.encode(v))
+}
+
+fn pages() -> Vec<str> {
+    ["overview", "history", "models", "usage", "logs", "security", "about", "settings"]
+}
+fn tab_ids() -> Vec<str> {
+    ["general", "presets", "combos", "autocomplete", "security", "appearance", "profiles"]
+}
+fn tabs(s: State) -> Vec<str> {
+    if s.ja { ["一般", "プリセット", "コンボ", "入力補完", "保護", "外観", "プロファイル"] }
+    else { ["General", "Presets", "Combos", "Autocomplete", "Security", "Appearance", "Profiles"] }
+}
+
+fn settings(s: State, mut rows: Vec<Widget>) needs { Mac } {
+    let labels = tabs(s)
+    let ids = tab_ids()
+    let index: u64 = 0
+    for i in 0..ids.len() {
+        if ids[i] == s.tab { index = i }
+    }
+    rows.push(Widget {kind:"segment", id:"tabs", options:labels.clone(), value:labels[index].clone()})
+    if s.tab == "general" {
+        rows.push(Widget {kind:"segment", id:"language", text:tr(s,"Language","言語"), options:["English","日本語"], value:tr(s,"English","日本語")})
+        let direct = tr(s,"Direct paste","直接ペースト")
+        let popup = tr(s,"Show popup","ポップアップ表示")
+        rows.push(Widget {kind:"segment", id:"output", text:tr(s,"Output","出力"), options:[direct.clone(),popup.clone()], value:if get(s,"output","direct")=="direct" { direct } else { popup }})
+        let list = models(s)
+        if list.len()>0 {
+            rows.push(Widget {kind:"select",id:"model",text:tr(s,"Default model","デフォルトモデル"),value:get(s,"model",""),options:move list})
+            rows.push(Widget {kind:"segment",id:"effort",text:tr(s,"Reasoning","推論"),value:get(s,"effort","medium"),options:["low","medium","high"]})
+        }
+        if send("trusted","","")!="1" {
+            rows.push(Widget {kind:"row",id:"access",text:tr(s,"Allow Accessibility access","アクセシビリティを許可"),value:tr(s,"Read selections and paste results in other apps","他のアプリで選択範囲を読み取り、結果をペーストできます"),extra:"↗"})
+        }
+        connections(s,mut rows)
+    } else if s.tab == "appearance" {
+        let names: Vec<str> = []
+        for t in themes() { names.push(t.name.clone()) }
+        rows.push(Widget {kind:"select",id:"theme",text:tr(s,"Theme","テーマ"),value:s.prefs.theme.clone(),options:move names})
+        rows.push(Widget {kind:"section",text:tr(s,"Preview","プレビュー")})
+        rows.push(Widget {kind:"row",text:"FixLang",value:s.prefs.theme.clone(),extra:theme(s).primary})
+        rows.push(Widget {kind:"button",id:"reset-theme",text:tr(s,"Use Blood","Blood に戻す"),extra:"primary"})
+    } else if s.tab == "profiles" {
+        profile_settings(s,mut rows)
+    } else { preset_settings(s,mut rows) }
+}
+
+fn draw(s: State) needs { Mac, history.SQLite, std.sys.Fs, std.sys.Clock } {
+    let v = base(s)
+    let labels: Vec<str> = if s.ja { ["概要","履歴","モデル","使用量","ログ","保護","情報","設定"] } else { ["Overview","History","Models","Usage","Logs","Security","About","Settings"] }
+    let icons: Vec<str> = ["square.grid.2x2","clock.arrow.circlepath","shippingbox","chart.bar.xaxis","list.bullet.rectangle","checkmark.shield","info.circle","gearshape"]
+    let ids = pages()
+    v.page = s.page.clone()
+    v.locked = !s.busy.is_empty() || s.run.asking
+    v.route = "${s.page}/${s.tab}/${s.detail}/${s.editing}/${s.offset}"
+    for i in 0..ids.len() {
+        v.rail.push(Widget {kind:"item",id:ids[i].clone(),text:labels[i].clone(),value:icons[i].clone()})
+        if ids[i]==s.page { v.title=labels[i].clone() }
+    }
+    if !s.notice.is_empty() { v.widgets.push(Widget {kind:"note",text:s.notice.clone()}) }
+    if !s.busy.is_empty() { v.widgets.push(Widget {kind:"note",text:tr(s,"Working…","処理中…")}) }
+    match s.page {
+        "settings" => settings(s,mut v.widgets),
+        "usage" => connections(s,mut v.widgets),
+        "about" => {
+            v.widgets.push(Widget {kind:"title",text:"FixLang Blood"})
+            let version=send("version","","")
+            v.widgets.push(Widget {kind:"note",text:tr(s,"$version · Native preview · macOS","$version · ネイティブプレビュー · macOS")})
+            v.widgets.push(Widget {kind:"row",id:"releases",text:tr(s,"GitHub releases","GitHub リリース"),value:"FixLang Blood",extra:"↗"})
+            v.widgets.push(Widget {kind:"section",text:tr(s,"Keyboard shortcuts","ショートカット")})
+            let keys = bindings(s)
+            for id in keys.keys_view() {
+                let title = if id=="switch" { tr(s,"Switch profile","プロファイルを切り替え") } else { preset_name(s,id) }
+                v.widgets.push(Widget {kind:"row",text:title,extra:keys.get(id) ?? ""})
+            }
+        },
+        _ => dashboard(s,mut v.widgets)
+    }
+    let _ = send("render","",std.json.encode(v))
+}
+
+test "Blood is the default alongside all 92 shared themes" {
+    let list = themes()
+    assert list.len()==93
+    assert (Preferences {}).theme=="Blood"
+    assert theme(State {}).name=="Blood"
+    assert list[0].accent=="#5A2236"
+    assert list[0].primary=="#DC1F3A"
+}

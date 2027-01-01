@@ -1,0 +1,75 @@
+namespace fixlang.providers
+
+struct Response {
+    body: str = "",
+    error: str = "",
+}
+
+fn http_error(code: str) -> str {
+    match code {
+        "401" | "403" => "unauthorized",
+        "402" => "insufficient_credit",
+        "404" => "not_found",
+        "408" | "504" => "timeout",
+        "429" => "rate_limited",
+        "400" | "413" | "422" => "invalid_request",
+        _ => "unavailable",
+    }
+}
+
+// The config is written to a pipe. Neither keys nor prompts are process arguments.
+// Escape the curl configuration grammar separately from JSON inside the body.
+fn config_value(value: str) -> str {
+    let escaped = value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "\\r").replace("\n", "\\n")
+    "\"$escaped\""
+}
+
+fn curl_config(r: Request) -> str {
+    let config = "url = ${config_value(r.url)}\n"
+    for h in r.headers {
+        config.push("header = ${config_value(h)}\n")
+    }
+    if !r.signing.is_empty() {
+        config.push("aws-sigv4 = ${config_value(r.signing)}\nuser = ${config_value(r.credentials)}\n")
+    }
+    if !r.body.is_empty() {
+        config.push("data-raw = ${config_value(r.body)}\n")
+    }
+    config
+}
+
+fn curl(r: Request) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
+    let max_seconds: u64 = if r.body.is_empty() { 5 } else { 120 }
+    let cmd = std.sys.command("/usr/bin/curl")
+    cmd.args = ["--disable", "--silent", "--globoff", "--proto", "=http,https", "--connect-timeout", "5", "--max-time", "$max_seconds", "--max-filesize", "33554432", "--write-out", "\\n%{http_code}", "--config", "-"]
+    if r.url.starts_with("http://") {
+        cmd.args.push("--noproxy")
+        cmd.args.push("*")
+    }
+    cmd.timeout_ns = (max_seconds + 2) * 1000000000
+    let child = std.sys.spawn_stdin(cmd)?
+    if (try child.write_all(curl_config(r))) is .Err(e) {
+        child.abort()
+        fail e
+    }
+    child.close()?
+}
+
+fn unpack(body: str) -> Response {
+    if body.len() < 4 { return Response { error: "unavailable" } }
+    let end = body.len() - 4
+    if body.byte(end) != '\n' { return Response { error: "invalid_response" } }
+    let code = body[(end + 1)..]
+    if !code.starts_with("2") { return Response { error: http_error(code) } }
+    Response { body: body[0..end].clone() }
+}
+
+fn send(r: Request) -> Response needs { std.sys.Process } {
+    if !r.error.is_empty() { return Response { error: r.error.clone() } }
+    let result = curl(r) catch {
+        std.sys.IoError { .. } => return Response { error: "unavailable" }
+    }
+    if result.timed_out || result.status == .Code(28) { return Response { error: "timeout" } }
+    if result.status != .Code(0) { return Response { error: "unavailable" } }
+    unpack(result.stdout)
+}

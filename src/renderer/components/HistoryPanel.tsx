@@ -85,30 +85,23 @@ export const HistoryPanel = ({
 
   return (
     <div className="stack-sm h-full">
-      <div className="flex items-center">
-        <div className="stack-xxs w-full">
-          <label htmlFor="history-search" className="text-body-sm font-medium">
-            {t("common.searchInput.ariaLabel")}
-          </label>
-          <SearchInput
-            onSearch={setSearchQuery}
-            placeholder={t("history.panel.searchPlaceholder")}
-            className="w-full"
-            debounceMs={300}
-            suggestions={[
-              ...availableFilters,
-              // Today and yesterday
-              // oxlint-disable-next-line react/purity -- today/yesterday filter chips are meant to follow the wall clock on each render
-              format(new Date(), "MM/dd", { locale: dateFnsLocale }),
-              // oxlint-disable-next-line react/purity -- today/yesterday filter chips are meant to follow the wall clock on each render
-              format(addDays(new Date(), -1), "MM/dd", {
-                locale: dateFnsLocale,
-              }),
-            ]}
-            dataListId="history-search-suggestions"
-          />
-        </div>
-      </div>
+      <SearchInput
+        onSearch={setSearchQuery}
+        placeholder={t("history.panel.searchPlaceholder")}
+        className="w-full"
+        debounceMs={300}
+        suggestions={[
+          ...availableFilters,
+          // Today and yesterday
+          // oxlint-disable-next-line react/purity -- today/yesterday filter chips are meant to follow the wall clock on each render
+          format(new Date(), "MM/dd", { locale: dateFnsLocale }),
+          // oxlint-disable-next-line react/purity -- today/yesterday filter chips are meant to follow the wall clock on each render
+          format(addDays(new Date(), -1), "MM/dd", {
+            locale: dateFnsLocale,
+          }),
+        ]}
+        dataListId="history-search-suggestions"
+      />
 
       {/* Dynamic filter tabs — built from preset names present in data */}
       {availableFilters.length > 0 && (

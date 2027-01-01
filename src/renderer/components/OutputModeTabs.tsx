@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { DEFAULT_CORRECTION_OUTPUT_MODE } from "~/features/correction/shared/outputMode";
 import { messageLabel } from "~/features/i18n/shared/message";
-import { SegmentedControl } from "./SegmentedControl";
+import { SegmentedSwitch } from "./SegmentedSwitch";
 import {
   plainStatus,
   resolveStatus,
@@ -171,14 +171,13 @@ export const OutputModeTabs: React.FC<OutputModeTabsProps> = ({
 
   return (
     <div>
-      <SegmentedControl
+      <SegmentedSwitch
         value={mode}
         onChange={(next) => {
           void persistMode(next);
         }}
         ariaLabel={t("settings.general.correctionOutput.title")}
         size={size}
-        equalWidth
         className={className}
         options={[
           {

@@ -6,6 +6,8 @@ Local macOS menu-bar app: fixes grammar and improves writing on selected text vi
 
 Current release: **v0.38.0**.
 
+The [Blood preview](native/README.md) lives in `native/`. It uses AppKit and separate user data. For changes there, run `blood check`, `blood lint`, `blood test --engine native`, `./build.sh` and `python3 smoke.py` from that directory. Keep the Electron release pipeline separate.
+
 ## Main Features
 
 What the user gets. Implementation traps live under [Known Gotchas](#known-gotchas) — read the matching skill before touching that area.

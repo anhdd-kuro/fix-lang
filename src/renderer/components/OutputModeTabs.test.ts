@@ -31,12 +31,12 @@ const click = async (element: Element) => {
   });
 };
 
-const buttons = (container: HTMLElement): HTMLButtonElement[] =>
-  Array.from(container.querySelectorAll("button"));
+const options = (container: HTMLElement): HTMLLabelElement[] =>
+  Array.from(container.querySelectorAll("label"));
 
 const group = (container: HTMLElement): HTMLElement => {
-  const el = container.querySelector<HTMLElement>('[role="group"]');
-  if (!el) throw new Error("no role=group container rendered");
+  const el = container.querySelector<HTMLElement>('[role="radiogroup"]');
+  if (!el) throw new Error("no role=radiogroup container rendered");
   return el;
 };
 
@@ -86,14 +86,14 @@ describe("OutputModeTabs", () => {
     vi.restoreAllMocks();
   });
 
-  it("loads the stored mode and marks it as pressed", async () => {
+  it("loads the stored mode and marks it as checked", async () => {
     await mount("popup");
 
-    const pressed = buttons(container)
-      .filter((b) => b.getAttribute("aria-pressed") === "true")
+    const checked = options(container)
+      .filter((b) => b.control?.matches(":checked"))
       .map((b) => b.textContent);
 
-    expect(pressed).toEqual([
+    expect(checked).toEqual([
       t("settings.general.correctionOutput.popup.label"),
     ]);
   });
@@ -101,25 +101,25 @@ describe("OutputModeTabs", () => {
   it("saves the mode when an inactive option is clicked", async () => {
     await mount("paste");
 
-    const popup = buttons(container).find(
+    const popup = options(container).find(
       (b) =>
         b.textContent === t("settings.general.correctionOutput.popup.label"),
     );
-    if (!popup) throw new Error("popup button not rendered");
+    if (!popup) throw new Error("popup option not rendered");
     await click(popup);
 
     expect(setCorrectionOutputMode).toHaveBeenCalledExactlyOnceWith("popup");
-    expect(popup.getAttribute("aria-pressed")).toBe("true");
+    expect(popup.control?.matches(":checked")).toBe(true);
   });
 
   it("does not re-request the mode already active", async () => {
     await mount("paste");
 
-    const paste = buttons(container).find(
+    const paste = options(container).find(
       (b) =>
         b.textContent === t("settings.general.correctionOutput.paste.label"),
     );
-    if (!paste) throw new Error("paste button not rendered");
+    if (!paste) throw new Error("paste option not rendered");
     await click(paste);
 
     expect(setCorrectionOutputMode).not.toHaveBeenCalled();
@@ -129,15 +129,15 @@ describe("OutputModeTabs", () => {
     await mount("paste");
     setCorrectionOutputMode.mockResolvedValueOnce({ success: false });
 
-    const popup = buttons(container).find(
+    const popup = options(container).find(
       (b) =>
         b.textContent === t("settings.general.correctionOutput.popup.label"),
     );
-    if (!popup) throw new Error("popup button not rendered");
+    if (!popup) throw new Error("popup option not rendered");
     await click(popup);
     await waitForUi();
 
-    expect(popup.getAttribute("aria-pressed")).toBe("false");
+    expect(popup.control?.matches(":checked")).toBe(false);
   });
 
   it("shows save status in settings mode when persistence fails", async () => {
@@ -156,11 +156,11 @@ describe("OutputModeTabs", () => {
     await waitForUi();
     await waitForUi();
 
-    const popup = buttons(container).find(
+    const popup = options(container).find(
       (b) =>
         b.textContent === t("settings.general.correctionOutput.popup.label"),
     );
-    if (!popup) throw new Error("popup button not rendered");
+    if (!popup) throw new Error("popup option not rendered");
     await click(popup);
     await waitForUi();
 
@@ -225,15 +225,15 @@ describe("OutputModeTabs", () => {
         .mockResolvedValueOnce({ success: true, mode: "popup" })
         .mockResolvedValueOnce({ success: false });
 
-      const popup = buttons(container).find(
+      const popup = options(container).find(
         (b) =>
           b.textContent === t("settings.general.correctionOutput.popup.label"),
       );
-      const paste = buttons(container).find(
+      const paste = options(container).find(
         (b) =>
           b.textContent === t("settings.general.correctionOutput.paste.label"),
       );
-      if (!popup || !paste) throw new Error("output mode buttons not rendered");
+      if (!popup || !paste) throw new Error("output mode options not rendered");
 
       await click(popup);
       await waitForUi();

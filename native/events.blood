@@ -1,0 +1,227 @@
+namespace fixlang
+
+fn navigate(mut s: State, page: str) {
+    if !pages().contains(page) { return }
+    s.page=page.clone()
+    s.search=""
+    s.filter=""
+    s.detail=0
+    s.offset=0
+    if page=="usage" && s.provider!="openai" && s.provider!="openrouter" {
+        s.provider="openai"
+        s.account=providers.Account {}
+    }
+}
+
+fn update(mut s: State,id: str,value: str) needs { Mac, history.SQLite, std.sys.Fs, std.sys.Clock } {
+    s.notice=""
+    if id.starts_with("done/") {
+        if id!="done/${s.busy}" { return }
+        s.busy=""
+        if id=="done/chat" { finish_step(mut s,value); return }
+        if id=="done/ghost" { finish_ghost(mut s,value); return }
+        let _ = connection_event(mut s,id,value)
+        return
+    }
+    if id=="key/cancel" {
+        if s.busy=="chat" && s.run.sequence.len()>1 {
+            let _=send("cancel","","")
+            popup(s,"idle","")
+            s.busy=""
+            s.run=Run {}
+            s.notice=tr(s,"Combo cancelled.","コンボをキャンセルしました。")
+        }
+        return
+    }
+    if id=="submit" && s.run.asking {
+        if s.busy=="ghost" { s.run.pending=value.clone(); return }
+        s.run.asking=false
+        s.run.question=value.clone()
+        run_step(mut s)
+        return
+    }
+    if id=="dismiss" {
+        if s.busy=="ghost" { s.run.asking=false }
+        else if s.run.asking { s.run=Run {} }
+        return
+    }
+    if id=="typing" { suggest(mut s,value); return }
+    if id=="setup" {
+        navigate(mut s,"settings")
+        s.tab="general"
+        return
+    }
+    if id=="page" {
+        if value=="usage" && s.busy=="discover" { s.notice=tr(s,"Wait for model discovery to finish.","モデルの読み込みが完了するまでお待ちください。"); return }
+        navigate(mut s,value)
+        let _=send("show","","")
+        return
+    }
+    if id=="tabs" {
+        let labels=tabs(s)
+        for i in 0..labels.len() {
+            if labels[i]==value { s.tab=tab_ids()[i].clone(); s.editing="" }
+        }
+        return
+    }
+    if id.starts_with("dash/") { let _=dashboard_event(mut s,id,value); return }
+    if !s.busy.is_empty() || s.run.asking {
+        if id!="layout" {s.notice=tr(s,"Finish the current request first.","現在のリクエストを完了してください。")}
+        return
+    }
+    if id=="key/switch" || id=="switch" { let _=profile_event(mut s,"switch",""); return }
+    if id.starts_with("key/") { shortcut(mut s,id[4..].clone(),value); return }
+    if id=="ask" { shortcut(mut s,"ask",""); return }
+    if connection_event(mut s,id,value) || preset_event(mut s,id,value) || profile_event(mut s,id,value) { return }
+    match id {
+        "theme" => s.prefs.theme=value.clone(),
+        "reset-theme" => s.prefs.theme="Blood",
+        "language" => {
+            s.ja=value=="ja" || value=="日本語"
+            s.prefs.language=if s.ja {"ja"} else {"en"}
+        },
+        "output" => put(mut s,"output",if value=="direct" || value=="Direct paste" || value=="直接ペースト" {"direct"} else {"popup"}),
+        "model" | "effort" => put(mut s,id,value),
+        "access" => { let _=send("settings","","") },
+        "releases" => { let _=send("releases","","") },
+        _ => {}
+    }
+}
+
+fn register_keys(mut s: State) needs { Mac } {
+    let result=send("bind","",std.json.encode(bindings(s)))
+    s.unavailable=std.json.decode<Map<str,str>>(result) ?? Map.new()
+}
+
+fn new_conflict(previous: State, candidate: State) -> bool {
+    let old=bindings(previous)
+    let updated=bindings(candidate)
+    for id in candidate.unavailable.keys_view() {
+        if !previous.unavailable.contains(id) || (old.get(id) ?? "")!=(updated.get(id) ?? "") { return true }
+    }
+    false
+}
+
+fn shortcut_notice(s: State) -> str {
+    let failed=s.unavailable
+    if failed.is_empty() { return "" }
+    let details: Vec<str>=[]
+    for id in failed.keys_view() {
+        details.push("${preset_name(s,id)} · ${failed.get(id) ?? ""}")
+    }
+    let title=tr(s,"Shortcut unavailable","使用できないショートカット")
+    "$title · ${std.text.join(details,", ")}"
+}
+
+fn handle(mut s: State,event: Event) needs { Mac, history.SQLite, std.sys.Fs, std.sys.Clock } {
+    let old=s.prefs.clone()
+    update(mut s,event.id,event.value)
+    let data=std.json.encode(s.prefs)
+    let changed=data!=std.json.encode(old)
+    if changed {
+        let previous=State {prefs:old, unavailable:s.unavailable.clone()}
+        let rebind=previous.prefs.active!=s.prefs.active || std.json.encode(bindings(previous))!=std.json.encode(bindings(s))
+        if rebind { register_keys(mut s) }
+        let problem=if rebind && new_conflict(previous,s) {shortcut_notice(s)} else {""}
+        if !problem.is_empty() || send("save","",data)!="1" {
+            s.prefs=previous.prefs.clone()
+            s.ja=s.prefs.language=="ja"
+            if rebind { register_keys(mut s) }
+            s.notice=if problem.is_empty() {tr(s,"Could not save changes.","変更を保存できません。")} else {problem}
+        } else if !s.prefs.names.contains(previous.prefs.active) && !cleanup_profile(previous) {
+            s.notice=tr(s,"Some keys could not be removed from Keychain.","一部のキーをキーチェーンから削除できませんでした。")
+        } else if rebind && !s.unavailable.is_empty() {
+            s.notice=shortcut_notice(s)
+        }
+    }
+    if changed || event.id=="done/usage" || event.id=="connect/provider" { tray(s) }
+    // Keep focus while typing, but release the settings lock after Ask closes.
+    if event.id!="typing" && (event.id!="done/ghost" || !s.run.asking) { draw(s) }
+}
+
+fn smoke(mut s: State) -> u8 needs { Mac, history.SQLite, std.sys.Fs, std.sys.Clock } {
+    for locale in ["en","ja"] {
+        s.ja=locale=="ja"
+        s.prefs.language=locale.clone()
+        let preview=base(s)
+        preview.source="clipboard"
+        preview.title=tr(s,"Ask AI","AI に質問")
+        preview.text=tr(s,"The meeting moved to Friday.","会議は金曜日に変更になりました。")
+        preview.question=tr(s,"When is the meeting?","会議はいつですか？")
+        preview.answer=tr(s,"The meeting is on **Friday**.","会議は **金曜日** です。")
+        preview.profile="Default"
+        preview.output="direct"
+        preview.effort="medium"
+        preview.models=models(s)
+        preview.model=get(s,"model","")
+        if send("preview",locale,std.json.encode(preview))!="1" { return 6 }
+        for page in pages() {
+            navigate(mut s,page)
+            draw(s)
+            if page=="history" {
+                if send("snapshot","{{0,40},{82,680}}","rail-$locale.png")!="1" { return 2 }
+            }
+            if send("snapshot","{{90,8},{920,315}}","$page-$locale.png")!="1" { return 3 }
+        }
+        for tab in tab_ids() {
+            s.tab=tab.clone()
+            draw(s)
+            if send("snapshot","{{90,45},{920,495}}","settings-$tab-$locale.png")!="1" { return 4 }
+        }
+    }
+    0
+}
+
+fn drain_worker(mut s:State) -> bool needs {Mac, history.SQLite, std.sys.Fs, std.sys.Clock} {
+    while !s.busy.is_empty() {
+        let event = std.json.decode<Event>(send("next","","")) ?? Event {id:""}
+        if event.id=="layout" { continue }
+        if !event.id.starts_with("done/") { return false }
+        handle(mut s,event)
+        if event.id!="done/discover" && !s.notice.is_empty() { return false }
+    }
+    true
+}
+
+// Exercise AppKit's event pump and the subprocess boundary with a private, local fixture.
+fn loopback(mut s: State, port: str) -> bool needs {Mac, history.SQLite, std.sys.Fs, std.sys.Clock} {
+    let n = std.num.parse_u64(port) ?? 0
+    if n < 1024 || n > 65535 { return false }
+    s.prefs=Preferences {}
+    s.prefs.names.insert("default","Test")
+    s.provider="lmstudio"
+    put(mut s,"port/lmstudio",port)
+    put(mut s,"secretMode","mask")
+    handle(mut s,Event {id:"connect/discover"})
+    if !drain_worker(mut s) || get(s,"model","")!="lmstudio::fixture" { return false }
+    begin(mut s,"correction",Focus {},Selection {text:"日本語\nsk-abcdefghijklmnopqrstuvw\nend",source:"selection"})
+    if !drain_worker(mut s) { return false }
+    let entries=history.list(s.dir,history.Filter {})
+    if entries.len()!=1 || std.json.encode(entries).contains("abcdefghijklmnopqrstuvw") { return false }
+    begin(mut s,"perfect-prompt",Focus {},Selection {text:"Draft"})
+    if !drain_worker(mut s) || history.summary(s.dir,0).count!=4 { return false }
+    begin(mut s,"ask",Focus {},Selection {text:"Selection",source:"clipboard"})
+    put(mut s,"autocomplete","1")
+    put(mut s,"autocompleteCap","0")
+    handle(mut s,Event {id:"typing",value:"What"})
+    if !s.busy.is_empty() { return false }
+    put(mut s,"autocompleteCap","1")
+    handle(mut s,Event {id:"typing",value:"What"})
+    if s.busy!="ghost" { return false }
+    handle(mut s,Event {id:"submit",value:"What does it mean?"})
+    if !drain_worker(mut s) || history.summary(s.dir,0).count!=5 { return false }
+    navigate(mut s,"settings")
+    begin(mut s,"ask",Focus {},Selection {})
+    handle(mut s,Event {id:"typing",value:"Draft"})
+    if s.busy!="ghost" { return false }
+    handle(mut s,Event {id:"dismiss"})
+    if send("test-field","connect/host","")!="locked" { return false }
+    if !drain_worker(mut s) || send("test-field","connect/host","")!="enabled" { return false }
+    s.run=Run {sequence:transforms.steps("perfect-prompt")}
+    s.busy="chat"
+    handle(mut s,Event {id:"key/cancel"})
+    handle(mut s,Event {id:"done/chat",value:"stale"})
+    if !s.busy.is_empty() || !s.run.sequence.is_empty() || history.summary(s.dir,0).count!=5 { return false }
+    let loaded=std.json.decode<Preferences>(send("load","","")) ?? Preferences {}
+    (loaded.settings.get("default/model") ?? "") == "lmstudio::fixture"
+}

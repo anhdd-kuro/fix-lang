@@ -1,0 +1,190 @@
+namespace fixlang.providers
+
+fn answer_blocks(blocks: std.json.Cursor) -> str fails { std.json.Bad } {
+    let items = blocks
+    let answer = ""
+    while items.next_elem()? is .Some(item) {
+        if item.str_or("type", "text")? == "text" {
+            answer.push(item.str_or("text", "")?)
+        }
+    }
+    answer
+}
+
+// Some local servers omit a finish reason. Explicit incomplete or blocked turns
+// must never become a result, even if the response also contains usable text.
+fn completion_error(reason: str) -> str {
+    match reason {
+        "" | "stop" | "end_turn" | "stop_sequence" | "eos" => "",
+        "content_filter" | "content_filtered" | "guardrail_intervened" | "refusal" => "filtered",
+        _ => "incomplete",
+    }
+}
+
+fn read_chat(provider: str, model: str, body: str) -> Reply fails { std.json.Bad } {
+    let root = std.json.Cursor.new(body)
+    if root.opt_field("error")?.is_some() { return Reply { error: "provider_error" } }
+    let reason = match provider {
+        "anthropic" => root.str_or("stop_reason", "")?,
+        "bedrock" => root.str_or("stopReason", "")?,
+        "ollama" => {
+            if !root.bool_or("done", true)? { return Reply { error: "incomplete" } }
+            root.str_or("done_reason", "")?
+        },
+        _ => {
+            let first = root.field("choices")?.index(0)?
+            let message = first.field("message")?
+            let refusal = message.str_or("refusal", "") ?? ""
+            if !refusal.is_empty() { return Reply { error: "filtered" } }
+            let finish = first.str_or("finish_reason", "")?
+            if finish.is_empty() { first.str_or("native_finish_reason", "")? } else { finish }
+        },
+    }
+    let error = completion_error(reason)
+    if !error.is_empty() { return Reply { error } }
+    let reply = Reply { model: root.str_or("model", model)? }
+    let counts = root.opt_field("usage")?
+    match provider {
+        "anthropic" => {
+            reply.text = answer_blocks(root.field("content")?)?
+            if counts is .Some(u) {
+                reply.input_tokens = u.u64_or("input_tokens", 0)?
+                reply.output_tokens = u.u64_or("output_tokens", 0)?
+            }
+        },
+        "bedrock" => {
+            reply.text = answer_blocks(root.field("output")?.field("message")?.field("content")?)?
+            if counts is .Some(u) {
+                reply.input_tokens = u.u64_or("inputTokens", 0)?
+                reply.output_tokens = u.u64_or("outputTokens", 0)?
+            }
+        },
+        "ollama" => {
+            reply.text = root.field("message")?.field("content")?.as_str()?
+            reply.input_tokens = root.u64_or("prompt_eval_count", 0)?
+            reply.output_tokens = root.u64_or("eval_count", 0)?
+        },
+        _ => {
+            let first = root.field("choices")?.index(0)?
+            reply.text = first.field("message")?.field("content")?.as_str()?
+            if counts is .Some(u) {
+                reply.input_tokens = u.u64_or("prompt_tokens", 0)?
+                reply.output_tokens = u.u64_or("completion_tokens", 0)?
+            }
+        },
+    }
+    if reply.text.trim().is_empty() { reply.error = "empty_response" }
+    reply
+}
+
+pub fn parse_chat(provider: str, model: str, body: str) -> Reply {
+    read_chat(provider, model, body) ?? Reply { error: "invalid_response" }
+}
+
+pub fn chat(c: Config, model: str, system: str, user: str, effort: str) -> Reply needs { std.sys.Process } {
+    let result = send(chat_request(c, model, system, user, effort))
+    if !result.error.is_empty() { return Reply { error: result.error } }
+    parse_chat(c.provider, model, result.body)
+}
+
+fn epoch_seconds(iso: str) -> u64 {
+    let t = std.time.parse_rfc3339(iso) catch {
+        std.Malformed { .. } => return 0
+    }
+    if t.ns < 0 { 0 } else { t.ns.to_u64() / 1000000000 }
+}
+
+fn supports_text(item: std.json.Cursor) -> bool fails { std.json.Bad } {
+    let modalities = item.field("outputModalities")?
+    while modalities.next_elem()? is .Some(mode) {
+        if mode.as_str()? == "TEXT" { return true }
+    }
+    false
+}
+
+fn openai_text_model(id: str) -> bool {
+    for prefix in ["text-", "whisper-", "tts-", "dall-e-", "sora-", "babbage-", "davinci-", "computer-use-"] {
+        if id.starts_with(prefix) { return false }
+    }
+    for marker in ["embedding", "moderation", "-image", "-audio", "-realtime", "-transcribe", "-tts", "-codex", "-instruct", "-deep-research"] {
+        if id.contains(marker) { return false }
+    }
+    !id.ends_with("-pro") && !id.contains("-pro-")
+}
+
+fn read_models(provider: str, body: str) -> Catalog fails { std.json.Bad } {
+    let root = std.json.Cursor.new(body)
+    let collection = match provider {
+        "ollama" => "models",
+        "bedrock" => "modelSummaries",
+        _ => "data",
+    }
+    let items = root.field(collection)?
+    let models: Vec<Model> = []
+    while items.next_elem()? is .Some(item) {
+        if provider == "bedrock" && !supports_text(item)? { continue }
+        let field = match provider {
+            "ollama" => "name",
+            "bedrock" => "modelId",
+            _ => "id",
+        }
+        let id = item.str_or(field, "")?
+        if id.is_empty() || (provider == "openai" && !openai_text_model(id)) { continue }
+        let name_field = match provider {
+            "anthropic" => "display_name",
+            "bedrock" => "modelName",
+            _ => "name",
+        }
+        let name = item.str_or(name_field, id)?
+        let model = Model { id: id.clone(), name: if name.is_empty() { id } else { name }, provider: provider.clone() }
+        match provider {
+            "anthropic" => model.created = epoch_seconds(item.str_or("created_at", "")?),
+            "ollama" => model.created = epoch_seconds(item.str_or("modified_at", "")?) * 1000,
+            "bedrock" => {
+                if item.opt_field("modelLifecycle")? is .Some(life) {
+                    model.created = life.u64_or("startOfLifeTime", 0) ?? 0
+                }
+            },
+            _ => model.created = item.u64_or("created", 0) ?? 0,
+        }
+        if provider == "openrouter" {
+            if item.opt_field("pricing")? is .Some(pricing) {
+                model.prompt_price = pricing.str_or("prompt", "") ?? ""
+                model.completion_price = pricing.str_or("completion", "") ?? ""
+            }
+        }
+        models.push(move model)
+    }
+    Catalog { models }
+}
+
+pub fn parse_models(provider: str, body: str) -> Catalog {
+    read_models(provider, body) ?? Catalog { error: "invalid_response" }
+}
+
+pub fn discover(c: Config) -> Catalog needs { std.sys.Process } {
+    let result = send(models_request(c))
+    if !result.error.is_empty() { return Catalog { error: result.error } }
+    parse_models(c.provider, result.body)
+}
+
+pub struct Cost {
+    status: str = "na"
+    usd: f64 = 0.0
+    prompt_price: str = ""
+    completion_price: str = ""
+}
+
+pub fn estimate(provider: str, reply: Reply, models: Vec<Model>) -> Cost {
+    if provider == "ollama" || provider == "lmstudio" { return Cost { status: "zero" } }
+    if provider != "openrouter" { return Cost {} }
+    for model in models {
+        if model.provider != provider || model.id != reply.model { continue }
+        let input = std.num.parse_f64(model.prompt_price) ?? -1.0
+        let output = std.num.parse_f64(model.completion_price) ?? -1.0
+        let usd = reply.input_tokens.to_f64() * input + reply.output_tokens.to_f64() * output
+        if input < 0.0 || output < 0.0 || !std.f64.is_finite(usd) { return Cost {} }
+        return Cost { status: "ok", usd, prompt_price: model.prompt_price.clone(), completion_price: model.completion_price.clone() }
+    }
+    Cost {}
+}

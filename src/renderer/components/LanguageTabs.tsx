@@ -1,6 +1,6 @@
 import React from "react";
 import { LOCALE_OPTIONS } from "~/features/i18n/shared/registry";
-import { SegmentedControl } from "./SegmentedControl";
+import { SegmentedSwitch } from "./SegmentedSwitch";
 import { useI18n } from "../i18n/useI18n";
 
 /**
@@ -36,14 +36,13 @@ export const LanguageTabs: React.FC<LanguageTabsProps> = ({
   const { locale, setLocale, t } = useI18n();
 
   return (
-    <SegmentedControl
+    <SegmentedSwitch
       value={locale}
       onChange={(code) => {
         void setLocale(code);
       }}
       ariaLabel={t("settings.general.language.label")}
       size={size}
-      equalWidth
       className={className}
       options={LOCALE_OPTIONS.map((option) => ({
         value: option.code,

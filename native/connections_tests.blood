@@ -1,0 +1,36 @@
+namespace fixlang
+
+test "model catalogs belong to one profile and never overwrite a selection on refresh" {
+    let s = State {}
+    let list = providers.Catalog { models: [providers.Model { id: "test-1", name: "Test", provider: "openai" }] }
+    receive_catalog(mut s, std.json.encode(list))
+    assert models(s).len() == 1
+    assert get(s, "model", "").is_empty()
+    assert s.notice == "Choose a default model in General."
+    s.provider = "ollama"
+    receive_catalog(mut s, std.json.encode(list))
+    assert catalog(s, "ollama").is_empty()
+    s.provider = "openai"
+    put(mut s, "model", "openai::pinned")
+    receive_catalog(mut s, std.json.encode(list))
+    assert get(s, "model", "") == "openai::pinned"
+    receive_catalog(mut s, "bad response")
+    assert catalog(s, "openai").len() == 1
+    s.prefs.active = "another"
+    assert models(s).is_empty()
+    assert get(s, "model", "").is_empty()
+}
+
+test "autocomplete skips unpriced cloud models and follows profile changes" {
+    let s=State {}
+    let openai: Vec<providers.Model> = [providers.Model {id:"unknown",name:"Cloud",provider:"openai"}]
+    put(mut s,"models/openai",std.json.encode(openai))
+    put(mut s,"model","openai::unknown")
+    assert suggestion_model(s).is_empty()
+    let ollama: Vec<providers.Model> = [providers.Model {id:"test",name:"Local",provider:"ollama"}]
+    put(mut s,"models/ollama",std.json.encode(ollama))
+    put(mut s,"autocompleteModel","ollama::test")
+    assert suggestion_model(s)=="ollama::test"
+    s.prefs.active="another"
+    assert suggestion_model(s).is_empty()
+}

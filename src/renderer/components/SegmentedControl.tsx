@@ -5,8 +5,8 @@ import { cn } from "./controls/cn";
 
 /**
  * Mutually-exclusive option picker rendered as a segmented control ("pills").
- * Shared by the dashboard time-range pills, overview token-activity modes, and
- * the language switcher so all three stay visually and behaviourally identical.
+ * Use for choices that can wrap, such as dashboard ranges and provider names.
+ * For joined, equal-width options like language and output, use SegmentedSwitch.
  *
  * ARIA: `role="group"` + `aria-pressed` — the established idiom in this
  * codebase for "pick one of N" controls that do not swap tab panels.
@@ -17,7 +17,7 @@ export type SegmentedControlSize = "sm" | "md";
 export type SegmentedControlOption<T extends string> = {
   value: T;
   label: React.ReactNode;
-  /** When set, forwarded to the option button's `lang` attribute. */
+  /** Sets the language of the option label for screen readers. */
   lang?: string;
   disabled?: boolean;
 };

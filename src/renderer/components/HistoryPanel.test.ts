@@ -63,6 +63,11 @@ it.each(["en", "ja"] as const)(
           ),
         );
       });
+      const search = host.querySelector("#history-search");
+      expect(search?.getAttribute("aria-label")).toBe(
+        t("common.searchInput.ariaLabel"),
+      );
+      expect(host.textContent).not.toContain(t("common.searchInput.ariaLabel"));
       const clear = () =>
         host.querySelector<HTMLButtonElement>(
           '[aria-describedby="history-clear-scope"]',

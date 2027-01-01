@@ -1,0 +1,162 @@
+namespace fixlang.history
+
+test "snapshot history works across runs" {
+    provide { std.sys.Host, SQLite } {
+        let t = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let dir = t.path()
+        assert list(dir, Filter {}).is_empty()
+        assert save(dir, Entry { original: "It's 😸!\nDROP TABLE history;", corrected: "日本語", preset: "Ask AI", cost: 0.25, cost_status: "ok", model: "a", prompt_tokens: 15 })
+        let rows = list(dir, Filter { search: "drop table" })
+        assert rows.len() == 1
+        assert rows[0].corrected == "日本語"
+        assert recent(dir)[0].preset == "Ask AI"
+        let result = summary(dir, 7)
+        assert result.count == 1
+        assert result.models[0].tokens == 16
+        assert result.cost == 0.25
+        assert remove(dir, rows[0].id)
+        assert list(dir, Filter {}).is_empty()
+    }
+}
+
+test "structured events never log free text" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let dir = t.path()
+        assert !record(dir, "clipboard or credential")
+        assert record(dir, "blocked")
+        assert record(dir, "declined")
+        assert record(dir, "cancelled")
+        assert record_mask(dir, 3, 2)
+        assert record(dir, "completed")
+        assert logs(dir, "", "")[0].message == "completed"
+        assert logs(dir, "GATE", "warn").len() == 1
+        let stats = security(dir, 7)
+        assert stats.blocked == 1
+        assert stats.masked == 1
+        assert stats.cancelled == 2
+        assert stats.matches == 3
+        assert stats.placeholders == 2
+        assert !export_logs(dir).contains("credential")
+        assert clear_logs(dir)
+        assert logs(dir, "", "").is_empty()
+        assert security(dir, 0).masked == 0
+    }
+}
+
+test "filters are literal and prices preserve zero vs unknown" {
+    provide { std.sys.Host, SQLite } {
+        let t = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let dir = t.path()
+        assert save(dir, Entry {
+            feature: "promptGen", preset: "PromptGen", timestamp: "2000-01-01T00:00:00.000Z",
+            original: "old", corrected: "test", model: "alias", resolved_model: "old",
+        })
+        assert save(dir, Entry {
+            preset: "Private", original: "a 50% chance", corrected: "local", provider: "ollama",
+            model: "local", cost_status: "zero", session_json: "{\"result\":1}",
+        })
+        let filtered = list(dir, Filter { search: "%" })
+        assert filtered.len() == 1
+        assert list(dir, Filter { id: filtered[0].id })[0].session_json == "{\"result\":1}"
+        assert list(dir, Filter { preset: "' OR 1=1 --" }).is_empty()
+        assert list(dir, Filter { feature: "promptGen" }).len() == 1
+        assert list(dir, Filter { limit: 1, offset: 1 })[0].model == "alias"
+        let all = summary(dir, 0)
+        assert all.count == 2
+        assert all.priced == 1
+        assert all.cost == 0.0
+        assert summary(dir, 7).count == 1
+        assert recent(dir).len() == 1
+        assert !clear_preset(dir, "")
+        assert clear_preset(dir, "PromptGen")
+        assert list(dir, Filter {}).len() == 1
+        assert save(dir, Entry {preset: "Other"})
+        assert clear_preset(dir, "Private")
+        assert list(dir, Filter {}).len() == 1
+        assert list(dir, Filter {})[0].preset == "Other"
+        assert clear(dir)
+        assert summary(dir, 0).count == 0
+    }
+}
+
+test "recent context is capped to five names and dates" {
+    provide { std.sys.Host, SQLite } {
+        let t = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let dir = t.path()
+        for i in 0..7 {
+            assert save(dir, Entry { preset: "Rewrite $i", original: "private text", session_json: "private metadata" })
+        }
+        let snapshots = recent(dir)
+        assert snapshots.len() == 5
+        assert snapshots[0].preset == "Rewrite 6"
+        assert !std.json.encode(snapshots).contains("private")
+    }
+}
+
+test "log reader skips invalid events, unrelated files and out-of-range timestamps" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let dir = t.path()
+        let root = t.join("logs/2020-01-01")?
+        std.sys.Fs.make_dir_all(root)?
+        let valid = r#"{"timestamp":"2020-01-01T00:00:00Z","scope":"selectionGuard","level":"warn","message":"old","context":{"guardReason":"large-selection"}}"#
+        let unrelated = std.path.join(root,"other.txt")
+        std.sys.write_text(unrelated,"keep")?
+        std.sys.write_text(std.path.join(root,"fixlang.jsonl"), "bad\n$valid\n")?
+        assert security(dir, 0).legacy == 1
+        assert security(dir, 7).legacy == 0
+        assert clear_logs(dir)
+        assert std.sys.Fs.read_text(unrelated)? == "keep"
+    }
+}
+
+test "import copies legacy rows once into an empty database and leaves the source intact" {
+    provide {std.sys.Host, SQLite} {
+        let t=std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let source=std.path.join(t.path(),"old")
+        let target=std.path.join(t.path(),"new")
+        let uri="file:$source/history.sqlite?mode=ro"
+        assert !import_legacy(target,uri)
+        assert !std.sys.Fs.exists(std.path.join(source,"history.sqlite"))?
+        assert save(source, Entry {original:"Original", corrected:"Result", preset:"Correction", session_json:"{}"})
+        assert save(source, Entry {original:"Second", corrected:"次", preset:"Translate"})
+        assert import_legacy(target,uri)
+        assert legacy_imported(target)
+        assert !import_legacy(target,uri)
+        assert list(target,Filter {}).len()==2
+        assert list(target,Filter {preset:"Correction"})[0].session_json=="{}"
+        assert clear(target)
+        assert !import_legacy(target,uri)
+        assert list(source,Filter {}).len()==2
+    }
+}
+
+test "legacy import appends with fresh IDs and allows retry after an empty source" {
+    provide {std.sys.Host, SQLite} {
+        let t=std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let source=std.path.join(t.path(),"old")
+        let target=std.path.join(t.path(),"native")
+        let uri="file:$source/history.sqlite?mode=ro"
+        assert save(target, Entry {original:"Native", preset:"Correction"})
+        let native_id=list(target,Filter {})[0].id
+        assert save(source, Entry {original:"Legacy", preset:"Correction"})
+        assert clear(source)
+        assert !import_legacy(target,uri)
+        assert !legacy_imported(target)
+        assert save(source, Entry {original:"Legacy", preset:"Correction"})
+        assert import_legacy(target,uri)
+        assert !import_legacy(target,uri)
+        assert list(target,Filter {}).len()==2
+        assert list(target,Filter {id:native_id})[0].original=="Native"
+        assert list(target,Filter {search:"Legacy"}).len()==1
+        assert list(source,Filter {}).len()==1
+    }
+}

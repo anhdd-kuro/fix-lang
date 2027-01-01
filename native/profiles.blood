@@ -1,0 +1,236 @@
+namespace fixlang
+
+@derive(std.Json)
+priv struct ProfileFile {
+    format: str
+    name: str
+    settings: Map<str, str>
+}
+
+fn bindings(s: State) -> Map<str,str> {
+    let result: Map<str,str> = Map.new()
+    for id in presets(s) {
+        result.insert(id.clone(), get(s, "preset/$id/hotkey", transforms.hotkey(id)))
+    }
+    for id in combos(s) {
+        result.insert(id.clone(), get(s, "preset/$id/hotkey", ""))
+    }
+    result.insert("switch", get(s, "profileSwitch", "Control+Shift+P"))
+    result
+}
+
+priv fn profile_names(s: State) -> Vec<str> {
+    let names: Vec<str> = []
+    for id in s.prefs.names.keys_view() { names.push(s.prefs.names.get(id) ?? "") }
+    names
+}
+
+fn profile_settings(s: State, mut rows: Vec<Widget>) {
+    let name = s.prefs.names.get(s.prefs.active) ?? ""
+    rows.push(Widget {
+        kind: "select", id: "profile/select", text: tr(s, "Active profile", "使用中のプロファイル"),
+        options: profile_names(s), value: name.clone()
+    })
+    rows.push(Widget {
+        kind: "field", id: "profile/hotkey", text: tr(s, "Switch to next profile", "次のプロファイルに切り替える"),
+        value: get(s, "profileSwitch", "Control+Shift+P"), extra: "Control+Shift+P"
+    })
+    rows.push(Widget { kind: "button", id: "profile/create", text: tr(s, "Create and switch", "作成して切り替える"), extra: "primary" })
+    rows.push(Widget { kind: "button", id: "profile/rename", text: tr(s, "Rename", "名前を変更") })
+    rows.push(Widget { kind: "section", text: tr(s, "Transfer settings", "設定の移行") })
+    rows.push(Widget { kind: "note", text: tr(s,
+        "Exports include prompts, preset shortcuts and combos. Connections, model choices and security settings stay on this Mac.",
+        "プロンプト、プリセットのショートカット、コンボを書き出します。接続、モデル選択、セキュリティ設定はこの Mac に残ります。") })
+    rows.push(Widget { kind: "button", id: "profile/export", text: tr(s, "Export profile", "プロファイルを書き出す") })
+    rows.push(Widget { kind: "button", id: "profile/import", text: tr(s, "Import and switch", "読み込んで切り替える") })
+    if s.prefs.names.len() > 1 {
+        rows.push(Widget { kind: "button", id: "profile/delete", text: tr(s, "Delete $name", "$name を削除"), extra: "danger" })
+    }
+}
+
+priv fn profile_select(mut s: State, id: str) {
+    if !s.prefs.names.contains(id) { return }
+    s.prefs.active = id.clone()
+    s.editing = ""
+    s.provider = "openai"
+    s.account = providers.Account {}
+    s.run = Run {}
+    s.detail = 0
+    s.search = ""
+    s.filter = ""
+    s.offset = 0
+    let name = s.prefs.names.get(id) ?? ""
+    s.notice = tr(s, "Using $name", "$name に切り替えました")
+}
+
+priv fn profile_unique(s: State, name: str, rename: bool) -> bool {
+    if name.trim().is_empty() || name.len() > 160 || name.contains("\n") || name.contains("\r") { return false }
+    for id in s.prefs.names.keys_view() {
+        if rename && id == s.prefs.active { continue }
+        if std.text.lower(s.prefs.names.get(id) ?? "") == std.text.lower(name) { return false }
+    }
+    true
+}
+
+priv fn portable_setting(key: str, value: str, ids: Vec<str>) -> bool {
+    if key == "presets" || key == "combos" { return true }
+    if key == "profileSwitch" { return value.len() <= 128 }
+    if key == "output" { return value == "direct" || value == "popup" }
+    let path = key.split("/")
+    if path.len() < 3 || path[0] != "preset" || !ids.contains(path[1]) { return false }
+    if path.len() == 4 && path[2] == "question" {
+        return path[3].len() == 1 && (std.num.parse_u64(path[3]) ?? 5) < 5
+    }
+    if path.len() != 3 { return false }
+    match path[2] {
+        "name" => !value.trim().is_empty() && value.len() <= 256 && !value.contains("\n")
+        "hotkey" => value.len() <= 128
+        "prompt" => value.len() <= 1048576
+        "steps" => value.lines().len() <= 5
+        "output" => value == "" || value == "paste" || value == "popup"
+        "reasoning" => value == "" || value == "none" || value == "low" || value == "medium" || value == "high"
+        "intensity" => value == "lite" || value == "full" || value == "ultra"
+        _ => false
+    }
+}
+
+priv fn export_profile(s: State) -> str {
+    let prefix = "${s.prefs.active}/"
+    let ids = presets(s)
+    for id in combos(s) { ids.push(id.clone()) }
+    let portable: Map<str,str> = Map.new()
+    for stored in s.prefs.settings.keys_view() {
+        if !stored.starts_with(prefix) { continue }
+        let key = stored[prefix.len()..stored.len()].clone()
+        let value = get(s, key, "")
+        if portable_setting(key, value, ids) { portable.insert(move key, move value) }
+    }
+    std.json.encode(ProfileFile { format: "fixlang-blood-v1", name: s.prefs.names.get(s.prefs.active) ?? "", settings: move portable })
+}
+
+priv fn profile_file_valid(file: ProfileFile) -> bool {
+    if file.format != "fixlang-blood-v1" || file.settings.len() > 4096 { return false }
+    let ids = transforms.ids()
+    ids.push("perfect-prompt")
+    for bucket in ["presets", "combos"] {
+        let saved = file.settings.get(bucket) ?? ""
+        for id in saved.lines() {
+            let prefix = "$bucket-"
+            if !id.starts_with(prefix) || id.len() > 32 || ids.contains(id) { return false }
+            if (std.num.parse_u64(id[prefix.len()..id.len()]) ?? 0) == 0 { return false }
+            if !file.settings.contains("preset/$id/name") { return false }
+            ids.push(id.clone())
+        }
+    }
+    for key in file.settings.keys_view() {
+        if !portable_setting(key, file.settings.get(key) ?? "", ids) { return false }
+    }
+    let available = transforms.ids()
+    for id in (file.settings.get("presets") ?? "").lines() { available.push(id.clone()) }
+    let names: Vec<str> = []
+    for id in ids {
+        let name = file.settings.get("preset/$id/name") ?? transforms.name(id)
+        if names.contains(name) { return false }
+        names.push(move name)
+        if !available.contains(id) {
+            let steps = file.settings.get("preset/$id/steps") ?? "correction\nsummarize"
+            if !transforms.valid_combo(steps.lines(), available) { return false }
+        }
+    }
+    true
+}
+
+priv fn profile_create(mut s: State, importing: bool) needs { Mac } {
+    let file = ProfileFile { format: "fixlang-blood-v1", name: "", settings: Map.new() }
+    if importing {
+        let data = send("openfile", "", "")
+        if data.is_empty() { return }
+        let invalid = tr(s, "Invalid FixLang Blood profile.", "FixLang Blood のプロファイルが無効です。")
+        if data.len() > 4194304 { s.notice = invalid; return }
+        let .Ok(parsed) = try std.json.decode<ProfileFile>(data) else { s.notice = invalid; return }
+        if !profile_file_valid(parsed) { s.notice = invalid; return }
+        file = move parsed
+    }
+    let name = send("input", tr(s, "Name for the new profile", "新しいプロファイル名"), file.name).trim()
+    if name.is_empty() { return }
+    if !profile_unique(s, name, false) {
+        s.notice = tr(s, "Choose a different profile name.", "別のプロファイル名を指定してください。")
+        return
+    }
+    let id = send("uuid", "", "")
+    if id.is_empty() || s.prefs.names.contains(id) { return }
+    s.prefs.names.insert(id.clone(), move name)
+    for key in file.settings.keys_view() {
+        s.prefs.settings.insert("$id/$key", file.settings.get(key) ?? "")
+    }
+    profile_select(mut s, id)
+}
+
+priv fn delete_profile(mut s: State) needs { Mac } {
+    if s.prefs.names.len() <= 1 { return }
+    let id = s.prefs.active.clone()
+    let ids = s.prefs.names.keys()
+    let next = if ids[0] == id { ids[1].clone() } else { ids[0].clone() }
+    let name = s.prefs.names.get(id) ?? ""
+    let fallback = s.prefs.names.get(next) ?? ""
+    let title = tr(s, "Delete $name and switch to $fallback?", "$name を削除し、$fallback に切り替えますか？")
+    let detail = tr(s, "Settings and saved keys will be removed. Shared history and logs will stay. This cannot be undone.",
+        "設定と保存済みのキーが削除されます。共有の履歴とログは残ります。この操作は取り消せません。")
+    if send("confirm", title, detail) != "1" { return }
+    let _old = s.prefs.names.shift_remove(id)
+    for key in s.prefs.settings.keys() {
+        if key.starts_with("$id/") { let _ = s.prefs.settings.remove(key) }
+    }
+    profile_select(mut s, next)
+}
+
+// Run only after the replacement settings and hotkeys have committed.
+fn cleanup_profile(previous: State) -> bool needs { Mac } {
+    let ok = true
+    for provider in provider_ids() {
+        for kind in ["api","admin","secret"] {
+            if send("store", slot(previous, provider, kind), "") != "1" { ok = false }
+        }
+    }
+    ok
+}
+
+fn profile_event(mut s: State, id: str, value: str) -> bool needs { Mac } {
+    if id != "switch" && !id.starts_with("profile/") { return false }
+    if !s.busy.is_empty() || s.run.asking {
+        s.notice = tr(s, "Finish the active request first.", "実行中のリクエストを完了してください。")
+        return true
+    }
+    match id {
+        "switch" => {
+            let ids = s.prefs.names.keys()
+            if ids.len() > 1 {
+                let current = ids.index_of(s.prefs.active) ?? 0
+                profile_select(mut s, ids[(current + 1) % ids.len()])
+            }
+        }
+        "profile/select" => {
+            for key in s.prefs.names.keys() {
+                if (s.prefs.names.get(key) ?? "") == value { profile_select(mut s, key); break }
+            }
+        }
+        "profile/hotkey" => put(mut s, "profileSwitch", value.trim())
+        "profile/create" => profile_create(mut s, false)
+        "profile/import" => profile_create(mut s, true)
+        "profile/rename" => {
+            let name = send("input", tr(s, "Rename profile", "プロファイル名を変更"), s.prefs.names.get(s.prefs.active) ?? "").trim()
+            if !name.is_empty() {
+                if profile_unique(s, name, true) { s.prefs.names.insert(s.prefs.active.clone(), move name) }
+                else { s.notice = tr(s, "Choose a different profile name.", "別のプロファイル名を指定してください。") }
+            }
+        }
+        "profile/delete" => delete_profile(mut s)
+        "profile/export" => {
+            if send("savefile", "FixLang-profile.json", export_profile(s)) == "1" {
+                s.notice = tr(s, "Profile exported", "プロファイルを書き出しました")
+            }
+        }
+        _ => return false
+    }
+    true
+}

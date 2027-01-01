@@ -1,0 +1,63 @@
+"""Exercise the signed local bundle using temporary data and a loopback provider."""
+import json
+import re
+import subprocess
+import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Thread
+
+binary = Path(__file__).resolve().parent / "dist/FixLang Blood.app/Contents/MacOS/FixLangBlood"
+requests = []
+
+
+class Fixture(BaseHTTPRequestHandler):
+    def respond(self, obj):
+        body = json.dumps(obj).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        assert self.path == "/v1/models"
+        self.respond({"data": [{"id": "fixture"}]})
+
+    def do_POST(self):
+        assert self.path == "/v1/chat/completions"
+        data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        assert data["model"] == "fixture"
+        user = data["messages"][-1]["content"]
+        requests.append(user)
+        assert "abcdefghijklmnopqrstuvw" not in json.dumps(data)
+        mask = re.search(r"\[\[FIXLANG_SECRET_[^\]]+\]\]", user)
+        reply = mask[0] if mask else f"Output {len(requests)}"
+        if "Text before the caret:" in user:
+            reply = json.dumps({"suggestion": " does it mean?"})
+        self.respond({"model": "fixture", "choices": [{"message": {"content": reply}}],
+                      "usage": {"prompt_tokens": 12, "completion_tokens": 3}})
+
+
+with TemporaryDirectory() as tmp:
+    harness = str(Path(tmp, "edits"))
+    subprocess.run(["/usr/bin/clang", "-fobjc-arc", "-Wall", "-Wextra", "-Werror",
+                    "tests/edits.m", "popups.m", "shortcuts.m", "-framework", "Cocoa",
+                    "-framework", "Security", "-framework", "Carbon", "-o", harness],
+                   cwd=Path(__file__).resolve().parent, check=True)
+    subprocess.run([harness], timeout=30, check=True)
+    print("Pending prompts, keys and endpoints commit before tray and shortcut actions.")
+
+with TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Fixture) as server:
+    Thread(target=server.serve_forever, daemon=True).start()
+    subprocess.run([str(Path(sys.argv[1]).resolve() if len(sys.argv)>1 else binary),
+                    "--smoke", tmp, str(server.server_port)], timeout=150, check=True)
+    assert len(requests) == 7 and "FIXLANG_SECRET_" in requests[0]
+    assert "Output 2" in requests[2] and "Output 3" in requests[3]
+    assert "Text before the caret:" in requests[4]
+    assert "What does it mean?" in requests[5] and "Selection" in requests[5]
+    assert "Text before the caret:" in requests[6] and "Draft" in requests[6]
+    assert b"abcdefghijklmnopqrstuvw" not in Path(tmp, "history.sqlite").read_bytes()
+    assert len(list(Path(tmp).glob("*.png"))) == 38
+    print("Discovery, masked correction, combo steps and cancellation, autocomplete, Ask, SQLite, preferences and 38 UI crops passed.")
