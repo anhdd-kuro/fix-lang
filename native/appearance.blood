@@ -1,0 +1,148 @@
+namespace fixlang
+
+// Electron kept typography global. Migrated profiles also carry a local copy.
+priv fn typography(s: State, id: str, fallback: str) -> str {
+    s.prefs.settings.get(id.replace("/", ".")) ?? get(s, id, fallback)
+}
+
+priv fn custom_size(raw: str) -> f64 {
+    let text = raw.trim()
+    for unit in ["px", "rem", "em", "%", ""] {
+        if !text.ends_with(unit) { continue }
+        let number = text[0..text.len() - unit.len()].clone()
+        if number.is_empty() || number.len() > 32 || number.starts_with(".") || number.ends_with(".") { return 0.0 }
+        for i in 0..number.len() {
+            let c = number.byte(i)
+            if c != 46 && (c < 48 || c > 57) { return 0.0 }
+        }
+        let scale = match unit { "px" | "" => 1.0, "%" => 0.16, _ => 16.0 }
+        return (std.num.parse_f64(number) ?? 0.0) * scale
+    }
+    0.0
+}
+
+fn font_size(s: State) -> f64 {
+    match typography(s, "appearance/fontSize", "md") {
+        "sm" => 12.0,
+        "lg" => 16.0,
+        "custom" => {
+            let size = custom_size(typography(s, "appearance/customFontSize", "14px"))
+            if size > 0.0 { size } else { 14.0 }
+        },
+        _ => 13.0
+    }
+}
+
+fn font_name(s: State) -> str {
+    let family = typography(s, "appearance/fontFamily", "lexend")
+    let name = if family == "custom" {
+        let stack = typography(s, "appearance/customFontFamily", "System")
+        let first = (stack.split(",").get(0) ?? "").trim()
+        if (first.starts_with("\"") && first.ends_with("\"") || first.starts_with("'") && first.ends_with("'")) && first.len() > 1 {
+            first[1..first.len() - 1].trim()
+        } else { first.clone() }
+    } else { family.clone() }
+    match name {
+        "system" | "system-ui" | "-apple-system" | "BlinkMacSystemFont" | "sans-serif" | "ui-sans-serif" | "" => "System",
+        "mono" | "monospace" | "ui-monospace" => "Menlo",
+        "serif" | "ui-serif" => "New York",
+        "Lexend Variable" | "lexend" => "Lexend",
+        _ => if family == "custom" { name.clone() } else { "Lexend" }
+    }
+}
+
+priv struct FontChoices {
+    id: str
+    title: str
+    keys: Vec<str>
+    labels: Vec<str>
+    fallback: u64
+    field: str
+    field_title: str
+    example: str
+}
+
+priv fn choices(s: State) -> Vec<FontChoices> {
+    [
+        FontChoices {
+            id: "appearance/fontSize", title: tr(s, "Font size", "文字サイズ"),
+            keys: ["sm", "md", "lg", "custom"], fallback: 1,
+            labels: if s.ja { ["小", "中", "大", "カスタム"] } else { ["Small", "Medium", "Large", "Custom"] },
+            field: "appearance/customFontSize", field_title: tr(s, "Custom font size", "カスタム文字サイズ"), example: "14px"
+        },
+        FontChoices {
+            id: "appearance/fontFamily", title: tr(s, "Font family", "フォント"),
+            keys: ["lexend", "system", "mono", "serif", "custom"], fallback: 0,
+            labels: if s.ja { ["Lexend", "システム", "等幅", "セリフ", "カスタム"] }
+                    else { ["Lexend", "System", "Monospace", "Serif", "Custom"] },
+            field: "appearance/customFontFamily", field_title: tr(s, "Custom font family", "カスタムフォント"), example: "System"
+        }
+    ]
+}
+
+fn typography_settings(s: State, mut rows: Vec<Widget>) {
+    for item in choices(s) {
+        let value = typography(s, item.id, item.keys[item.fallback])
+        let index = item.keys.index_of(value) ?? item.fallback
+        rows.push(Widget { kind: "segment", id: item.id.clone(), text: item.title.clone(),
+            value: item.labels[index].clone(), options: item.labels.clone() })
+        if value == "custom" {
+            rows.push(Widget { kind: "field", id: item.field.clone(), text: item.field_title.clone(),
+                value: typography(s, item.field, item.example), extra: item.example.clone() })
+        }
+    }
+}
+
+fn typography_event(mut s: State, id: str, value: str) {
+    for item in choices(s) {
+        if item.id == id {
+            let index = item.labels.index_of(value) ?? item.labels.len()
+            if index < item.keys.len() { s.prefs.settings.insert(id.replace("/", "."), item.keys[index].clone()) }
+            return
+        }
+        if item.field != id { continue }
+        let text = value.trim()
+        if id == "appearance/customFontSize" && custom_size(text) <= 0.0 {
+            s.notice = tr(s, "Enter a size such as 14px or 1rem.", "14px や 1rem などのサイズを入力してください。")
+        } else if text.is_empty() || text.len() > 500 {
+            s.notice = tr(s, "Enter a font name.", "フォント名を入力してください。")
+        } else {
+            s.prefs.settings.insert(id.replace("/", "."), text)
+        }
+        return
+    }
+}
+
+test "typography resolves migrated CSS settings and preserves global edits across profiles" {
+    let s = State {}
+    assert base(s).fontName == "Lexend"
+    assert base(s).fontSize == 13.0
+    put(mut s, "appearance/fontSize", "custom")
+    put(mut s, "appearance/customFontSize", " 0.875rem ")
+    put(mut s, "appearance/fontFamily", "custom")
+    put(mut s, "appearance/customFontFamily", "\"Times New Roman\", serif")
+    assert base(s).fontName == "Times New Roman"
+    assert base(s).fontSize == 14.0
+    assert custom_size("125%") == 20.0
+    assert custom_size("1em") == 16.0
+    assert custom_size("12.5px") == 12.5
+    assert custom_size("15") == 15.0
+    assert custom_size("NaNpx") == 0.0
+    assert custom_size("14.2.3px") == 0.0
+    put(mut s, "appearance/customFontFamily", "")
+    assert base(s).fontName == "System"
+    typography_event(mut s, "appearance/customFontSize", "1foo")
+    assert !s.notice.is_empty()
+    assert base(s).fontSize == 14.0
+    typography_event(mut s, "appearance/fontSize", "Large")
+    s.ja = true
+    typography_event(mut s, "appearance/fontFamily", "等幅")
+    s.prefs.active = "work"
+    assert base(s).fontName == "Menlo"
+    assert base(s).fontSize == 16.0
+    let rows: Vec<Widget> = []
+    typography_settings(s, mut rows)
+    assert rows.len() == 2
+    assert rows[0].value == "大"
+    assert rows[1].value == "等幅"
+}

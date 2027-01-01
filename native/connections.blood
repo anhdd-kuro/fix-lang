@@ -51,8 +51,8 @@ pub fn connection(s: State, provider: str, admin: bool) -> providers.Config need
     let local = p == "lmstudio" || p == "ollama"
     providers.Config {
         provider: p.clone(),
-        key: if p == "ollama" { "" } else { send("secret", slot(s, p, kind), "") },
-        secret: if p == "bedrock" { send("secret", slot(s, p, "secret"), "") } else { "" },
+        key: if p == "ollama" || get(s,"stored/$p/$kind","") != "1" { "" } else { send("secret", slot(s, p, kind), "") },
+        secret: if p == "bedrock" && get(s,"stored/$p/secret","") == "1" { send("secret", slot(s, p, "secret"), "") } else { "" },
         host: if local || p == "bedrock" { connection_host(s, p) } else { "" },
         port: if local { std.num.parse_u64(connection_port(s, p)) ?? 65536 } else { 0 },
         project: if p == "openai" && !admin { get(s, "project/openai", "") } else { "" }

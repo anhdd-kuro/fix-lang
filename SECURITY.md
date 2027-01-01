@@ -13,7 +13,7 @@ FixLang does and does not try to defend against.
 
 Fixes ship in the newest GitHub release. There are no backports.
 
-FixLang has no self-updater. If you installed through Homebrew, the
+FixLang checks for updates from About. For Homebrew installations the
 `anhdd-kuro/tap` cask is synced from verified releases on a schedule and can lag a
 published release by up to about six hours — so a freshly released fix may not be
 installable through `brew upgrade` for a few hours after the release exists.
@@ -51,9 +51,8 @@ explicitly connected, and each provider only ever receives its own key.
 - **API key handling and log redaction.** Any path where a stored key reaches
   disk unredacted, appears in logs or an error dialog, or is transmitted to a
   provider it does not belong to.
-- **The IPC / preload boundary.** Any IPC channel that acts on renderer-supplied
-  input without validating it, or an exposed bridge function that returns more
-  than it should.
+- **Migration and worker boundaries.** Importing credentials into the wrong
+  profile, accepting unsafe paths or exposing credentials via worker arguments.
 - **The update path.** Command injection into the Homebrew upgrade helper,
   resolution of `brew` from anywhere other than the two pinned prefixes
   (`/opt/homebrew/bin/brew`, `/usr/local/bin/brew`), or manipulation of the
@@ -105,9 +104,11 @@ so you can decide whether to install FixLang.
   at a non-loopback host and your selected text crosses the network unencrypted.
   FixLang does not restrict these providers to loopback, because a remote Ollama
   server is a legitimate setup; the trade-off is yours to make knowingly.
-- **API keys are stored with the macOS Keychain** via Electron `safeStorage`. If
-  Keychain encryption is unavailable, key storage fails rather than falling back
-  to plaintext.
+- **API keys are stored in the macOS Keychain.** The native app reads legacy
+  FixLang safeStorage items during migration. If a key is unavailable, you can
+  reconnect that provider later. The original Electron files remain on disk,
+  including the previous unencrypted history and logs. Clearing the native
+  history or disconnecting a provider leaves those previous copies intact.
 - **Logs are redacted, but redaction is pattern-based.** Known key formats and
   provider-masked key echoes are stripped. A key in an unrecognized future format
   could in principle survive redaction; reports of a concrete case are in scope.

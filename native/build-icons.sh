@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-out="dist/FixLang Blood.app/Contents/Resources"
+out="dist/FixLang.app/Contents/Resources"
 mkdir -p "$out"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

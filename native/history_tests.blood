@@ -116,47 +116,53 @@ test "log reader skips invalid events, unrelated files and out-of-range timestam
     }
 }
 
-test "import copies legacy rows once into an empty database and leaves the source intact" {
-    provide {std.sys.Host, SQLite} {
-        let t=std.r#test.TempDir.new()?
+test "overview uses local streaks and a two-hour window across midnight" {
+    provide { std.sys.Host, SQLite } {
+        let t = std.r#test.TempDir.new()?
         defer std.r#test.TempDir.close_quiet(move t)
-        let source=std.path.join(t.path(),"old")
-        let target=std.path.join(t.path(),"new")
-        let uri="file:$source/history.sqlite?mode=ro"
-        assert !import_legacy(target,uri)
-        assert !std.sys.Fs.exists(std.path.join(source,"history.sqlite"))?
-        assert save(source, Entry {original:"Original", corrected:"Result", preset:"Correction", session_json:"{}"})
-        assert save(source, Entry {original:"Second", corrected:"次", preset:"Translate"})
-        assert import_legacy(target,uri)
-        assert legacy_imported(target)
-        assert !import_legacy(target,uri)
-        assert list(target,Filter {}).len()==2
-        assert list(target,Filter {preset:"Correction"})[0].session_json=="{}"
-        assert clear(target)
-        assert !import_legacy(target,uri)
-        assert list(source,Filter {}).len()==2
+        let dir = t.path()
+        let empty = summary(dir, 0)
+        assert empty.current_streak == 0 && empty.longest_streak == 0
+        assert empty.peak_hours == "—" && empty.favorite_model == "—"
+        let sql = schema()
+        sql.push("""
+            INSERT INTO history (feature_id,timestamp,model,resolved_model)
+            SELECT 'corrections',datetime(date('now','localtime',offset)||hour,'utc'),model,served FROM (
+                SELECT '-1 day' offset, ' 00:15' hour, 'alias' model, 'mini-2026-03-17' served
+                UNION ALL SELECT '-2 days',' 23:30','alias','mini-2026-03-17'
+                UNION ALL SELECT '-2 days',' 23:35','other',NULL
+                UNION ALL SELECT '-9 days',' 12:00',NULL,NULL
+                UNION ALL SELECT '-10 days',' 14:00',NULL,NULL
+                UNION ALL SELECT '-11 days',' 14:00',NULL,NULL
+            );
+            COMMIT;
+            """)
+        assert execute(dir, sql, "")
+        let all = summary(dir, 0)
+        assert all.count == 6 && all.dates.len() == 5
+        assert all.current_streak == 2 && all.longest_streak == 3
+        assert all.peak_hours == "23:00–01:00"
+        assert all.favorite_model == "mini"
+        let week = summary(dir, 7)
+        assert week.count == 3 && week.dates.len() == 2
+        assert week.current_streak == 2 && week.longest_streak == 2
+        assert save(dir, Entry { model: "new" })
+        assert summary(dir, 7).current_streak == 3
     }
 }
 
-test "legacy import appends with fresh IDs and allows retry after an empty source" {
-    provide {std.sys.Host, SQLite} {
-        let t=std.r#test.TempDir.new()?
+test "overview breaks peak hour ties early and ignores missing models" {
+    provide { std.sys.Host, SQLite } {
+        let t = std.r#test.TempDir.new()?
         defer std.r#test.TempDir.close_quiet(move t)
-        let source=std.path.join(t.path(),"old")
-        let target=std.path.join(t.path(),"native")
-        let uri="file:$source/history.sqlite?mode=ro"
-        assert save(target, Entry {original:"Native", preset:"Correction"})
-        let native_id=list(target,Filter {})[0].id
-        assert save(source, Entry {original:"Legacy", preset:"Correction"})
-        assert clear(source)
-        assert !import_legacy(target,uri)
-        assert !legacy_imported(target)
-        assert save(source, Entry {original:"Legacy", preset:"Correction"})
-        assert import_legacy(target,uri)
-        assert !import_legacy(target,uri)
-        assert list(target,Filter {}).len()==2
-        assert list(target,Filter {id:native_id})[0].original=="Native"
-        assert list(target,Filter {search:"Legacy"}).len()==1
-        assert list(source,Filter {}).len()==1
+        let dir = t.path()
+        assert save(dir, Entry { timestamp: "2000-01-01T12:00:00Z" })
+        assert execute(dir, "UPDATE history SET timestamp=datetime('2000-01-01 12:00','utc')", "")
+        let old = summary(dir, 0)
+        assert old.peak_hours == "11:00–13:00"
+        assert old.current_streak == 0 && old.longest_streak == 1
+        assert old.favorite_model == "—"
+        assert save(dir, Entry { model: "named-20260317" })
+        assert summary(dir, 0).favorite_model == "named"
     }
 }

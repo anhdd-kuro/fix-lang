@@ -15,7 +15,7 @@ priv fn dash_button(mut rows: Vec<Widget>, id: str, text: str, danger: bool) {
 }
 
 priv fn dash_range(s: State, mut rows: Vec<Widget>) {
-    let names: Vec<str> = if s.ja { ["すべて","30日間","7日間"] } else { ["All","30 days","7 days"] }
+    let names: Vec<str> = if s.ja { ["すべて","30日間","7日間"] } else { ["All","30d","7d"] }
     let n: u64 = if s.days == 7 { 2 } else if s.days == 30 { 1 } else { 0 }
     rows.push(Widget { kind: "segment", id: "dash/range", value: names[n].clone(), options: move names })
 }
@@ -34,22 +34,52 @@ priv fn dash_analytics(s: State, mut rows: Vec<Widget>) needs { history.SQLite }
     let ja = s.ja
     dash_range(s, mut rows)
     let data = history.summary(s.dir, s.days)
-    if data.count == 0 {
-        if models(s).is_empty() {
-            rows.push(Widget {kind:"button", id:"setup", text:dash_text(ja,"Connect a provider","プロバイダーに接続"), extra:"primary"})
-            return
-        }
-        rows.push(Widget { kind: "text", text: dash_text(ja, "No activity in this period.", "この期間の利用履歴はありません。") })
-        return
-    }
     let amount = dash_cost(data.cost, data.priced, ja)
     let coverage = dash_text(ja, "${data.priced} of ${data.count} priced", "${data.count} 件中 ${data.priced} 件の料金")
-    rows.push(Widget {
-        kind: "stat"
-        text: dash_text(ja, "Requests|Tokens|Est. cost", "リクエスト|トークン|推定料金")
-        value: "${data.count}|${data.prompt_tokens + data.completion_tokens}|$amount"
-        extra: dash_text(ja, "|${data.prompt_tokens} in · ${data.completion_tokens} out|$coverage", "|入力 ${data.prompt_tokens} · 出力 ${data.completion_tokens}|$coverage")
-    })
+    if s.page == "overview" {
+        let totals: Vec<str> = []
+        for n in [data.count, data.prompt_tokens + data.completion_tokens, data.dates.len()] {
+            let digits = "$n"
+            let grouped = ""
+            for i in 0..digits.len() {
+                if i > 0 && (digits.len() - i) % 3 == 0 { grouped.push(",") }
+                grouped.push(digits[i..i+1])
+            }
+            totals.push(move grouped)
+        }
+        let cost = dash_text(ja, "Est. cost $amount", "推定料金 $amount")
+        if data.priced > 0 && data.priced < data.count { cost.push(" · $coverage") }
+        rows.push(Widget {
+            kind: "stat", id: "overview/totals"
+            text: dash_text(ja, "Messages|Total tokens|Active days", "変換件数|合計トークン|稼働日数")
+            value: std.text.join(totals, "|")
+            extra: "|$cost|"
+        })
+        let streak = dash_text(ja, "${data.current_streak}d / ${data.longest_streak}d", "${data.current_streak}日 / ${data.longest_streak}日")
+        let favorite = data.favorite_model.replace("|", "｜")
+        rows.push(Widget {
+            kind: "stat", id: "overview/activity"
+            text: dash_text(ja, "Streaks (current / longest)|Peak hours|Favorite model", "連続日数（現在 / 最長）|最も利用が多い時間帯|最も使ったモデル")
+            value: "$streak|${data.peak_hours}|$favorite"
+        })
+    } else {
+        rows.push(Widget {
+            kind: "stat"
+            text: dash_text(ja, "Requests|Tokens|Est. cost", "リクエスト|トークン|推定料金")
+            value: "${data.count}|${data.prompt_tokens + data.completion_tokens}|$amount"
+            extra: dash_text(ja, "|${data.prompt_tokens} in · ${data.completion_tokens} out|$coverage", "|入力 ${data.prompt_tokens} · 出力 ${data.completion_tokens}|$coverage")
+        })
+    }
+    let disconnected = models(s).is_empty()
+    if disconnected {
+        rows.push(Widget {kind:"button", id:"setup", text:dash_text(ja,"Connect a provider","プロバイダーに接続"), extra:"primary"})
+    }
+    if data.count == 0 {
+        if !disconnected {
+            rows.push(Widget { kind: "text", text: dash_text(ja, "No activity in this period.", "この期間の利用履歴はありません。") })
+        }
+        return
+    }
     if s.page == "models" {
         rows.push(Widget { kind: "section", text: dash_text(ja, "By model", "モデル別") })
         dash_groups(ja, data.models, mut rows)
@@ -65,7 +95,7 @@ priv fn dash_analytics(s: State, mut rows: Vec<Widget>) needs { history.SQLite }
 }
 
 priv fn dash_search(s: State, mut rows: Vec<Widget>, prompt: str) {
-    rows.push(Widget { kind: "search", id: "dash/search", text: prompt.clone(), value: s.search.clone(), extra: if s.page=="history" {dash_text(s.ja,"Text, model or preset","テキスト、モデル、プリセット")} else {prompt.clone()} })
+    rows.push(Widget { kind: "search", id: "dash/search", text: prompt.clone(), value: s.search.clone(), extra: prompt.clone() })
 }
 
 priv fn dash_pager(s: State, mut rows: Vec<Widget>, more: bool) {
@@ -73,56 +103,86 @@ priv fn dash_pager(s: State, mut rows: Vec<Widget>, more: bool) {
     if more { dash_button(mut rows, "next", dash_text(s.ja, "Next", "次へ"), false) }
 }
 
-priv fn dash_detail(s: State, mut rows: Vec<Widget>) needs { history.SQLite } {
-    let ja = s.ja
-    dash_button(mut rows, "back", dash_text(ja, "Back to history", "履歴に戻る"), false)
-    let entries = history.list(s.dir, history.Filter { id: s.detail })
-    if entries.is_empty() { return }
-    let item = entries[0]
-    rows.push(Widget { kind: "section", text: "${item.preset} · ${item.timestamp}" })
+priv fn dash_detail(ja: bool, item: history.Entry, mut rows: Vec<Widget>) {
     let model = if item.resolved_model.is_empty() { item.model.clone() } else { item.resolved_model.clone() }
     let priced: u64 = if item.cost_status == "ok" || item.cost_status == "zero" { 1 } else { 0 }
-    rows.push(Widget { kind: "note", text: "${item.provider} · $model · ${dash_cost(item.cost, priced, ja)}" })
-    rows.push(Widget { kind: "section", text: dash_text(ja, "Original", "原文") })
-    rows.push(Widget { kind: "text", text: item.original.clone() })
-    dash_button(mut rows, "copy-original", dash_text(ja, "Copy original", "原文をコピー"), false)
-    rows.push(Widget { kind: "section", text: dash_text(ja, "Result", "結果") })
-    rows.push(Widget { kind: "text", text: item.corrected.clone() })
-    dash_button(mut rows, "copy-result", dash_text(ja, "Copy result", "結果をコピー"), false)
-    if !item.session_json.is_empty() {
-        rows.push(Widget { kind: "section", text: dash_text(ja, "Session details", "セッションの詳細") })
-        rows.push(Widget { kind: "text", text: std.json.format_pretty(item.session_json) ?? item.session_json.clone() })
+    for original in [true, false] {
+        let title = if original { dash_text(ja, "Original Text", "原文") } else { dash_text(ja, "Result", "結果") }
+        rows.push(Widget { kind: "section", text: title.clone() })
+        rows.push(Widget { kind: "history-body", text: title, value: if original { item.original.clone() } else { item.corrected.clone() } })
+        let action = if original { "dash/copy-original" } else { "dash/copy-result" }
+        let label = if original { dash_text(ja, "Copy original", "原文をコピー") } else { dash_text(ja, "Copy result", "結果をコピー") }
+        rows.push(Widget { kind: "button", id: action, text: label, value: "${item.id}" })
     }
-    dash_button(mut rows, "delete", dash_text(ja, "Delete entry", "この履歴を削除"), true)
+    rows.push(Widget { kind: "section", text: "${item.preset} · ${item.timestamp}" })
+    rows.push(Widget { kind: "note", text: "${item.provider} · $model · ${dash_cost(item.cost, priced, ja)}" })
+    rows.push(Widget { kind: "button", id: "dash/delete", value: "${item.id}", text: dash_text(ja, "Delete entry", "この履歴を削除"), extra: "danger" })
+    if !item.session_json.is_empty() {
+        let title = dash_text(ja, "Session details", "セッションの詳細")
+        rows.push(Widget { kind: "section", text: title.clone() })
+        rows.push(Widget { kind: "history-body", text: title, value: std.json.format_pretty(item.session_json) ?? item.session_json.clone() })
+    }
 }
 
-priv fn dash_history(s: State, mut rows: Vec<Widget>) needs { history.SQLite, Mac } {
-    if s.detail > 0 { dash_detail(s, mut rows); return }
+priv fn dash_history_page(s: State, entries: Vec<history.Entry>, mut rows: Vec<Widget>) {
     let ja = s.ja
-    dash_search(s, mut rows, dash_text(ja, "Search history", "履歴を検索"))
-    if s.search.is_empty() && s.filter.is_empty() && s.offset == 0 && !send("legacy","","").is_empty() && !history.legacy_imported(s.dir) {
-        dash_button(mut rows, "import", dash_text(ja, "Import FixLang 0.38 history", "FixLang 0.38 の履歴を読み込む"), false)
-    }
-    let all = dash_text(ja, "All presets", "すべてのプリセット")
-    let choices: Vec<str> = [all.clone()]
-    for preset in history.summary(s.dir, 0).presets { choices.push(preset.name.clone()) }
-    if choices.len()>1 || !s.filter.is_empty() { rows.push(Widget { kind: "select", id: "dash/preset", value: if s.filter.is_empty() { all.clone() } else { s.filter.clone() }, options: move choices }) }
-    let entries = history.list(s.dir, history.Filter { search: s.search.clone(), preset: s.filter.clone(), limit: 26, offset: s.offset })
-    if entries.is_empty() {
-        let empty = s.search.is_empty() && s.filter.is_empty()
-        let msg = if empty { dash_text(ja, "No history yet.", "履歴はありません。") } else { dash_text(ja, "No matching entries.", "一致する履歴はありません。") }
-        rows.push(Widget { kind: "text", text: move msg })
+    let active: u64 = 0
+    for i in 0..std.num.min(entries.len(), 25) {
+        if entries[i].id == s.detail { active = i }
     }
     for i in 0..std.num.min(entries.len(), 25) {
         let entry = entries[i]
         let name = if entry.preset.is_empty() { entry.feature.clone() } else { entry.preset.clone() }
-        rows.push(Widget { kind: "row", id: "dash/entry/${entry.id}", text: name, value: entry.corrected.clone(), extra: entry.timestamp.clone() })
+        let model = if entry.resolved_model.is_empty() { entry.model.clone() } else { entry.resolved_model.clone() }
+        let priced: u64 = if entry.cost_status == "ok" || entry.cost_status == "zero" { 1 } else { 0 }
+        let preview = if entry.original.is_empty() { entry.corrected.clone() } else { entry.original.clone() }
+        rows.push(Widget { kind: "row", id: "dash/entry/${entry.id}", text: name,
+            value: preview[0..preview.floor_char_boundary(std.num.min(preview.len(), 300))].clone(),
+            extra: entry.timestamp.clone(), options: [model, dash_cost(entry.cost, priced, ja), dash_text(ja, "Delete entry", "この履歴を削除"), if i == active { "1" } else { "0" }] })
     }
     dash_pager(s, mut rows, entries.len() > 25)
     if !entries.is_empty() && s.search.is_empty() {
         let label = if s.filter.is_empty() { dash_text(ja, "Delete all history", "すべての履歴を削除") }
             else { dash_text(ja, "Delete history for ${s.filter}", "「${s.filter}」の履歴を削除") }
         dash_button(mut rows, "clear", label, true)
+    }
+    let latest = active == 0 && s.offset == 0 && s.search.is_empty() && s.filter.is_empty()
+    let title = if latest { dash_text(ja, "Last Action Preview", "最新の処理") } else { dash_text(ja, "Preview", "プレビュー") }
+    rows.push(Widget { kind: "history-preview", text: title })
+    if entries.is_empty() {
+        let empty = s.search.is_empty() && s.filter.is_empty()
+        let msg = if empty { dash_text(ja, "No history yet.", "履歴はありません。") } else { dash_text(ja, "No matching entries.", "一致する履歴はありません。") }
+        rows.push(Widget { kind: "text", text: move msg })
+    } else { dash_detail(ja, entries[active], mut rows) }
+}
+
+priv fn dash_history(s: State, mut rows: Vec<Widget>) needs { history.SQLite, Mac } {
+    rows.push(Widget { kind: "history-list" })
+    dash_search(s, mut rows, dash_text(s.ja, "Text, model or preset", "テキスト、モデル、プリセット"))
+    let all = dash_text(s.ja, "All presets", "すべてのプリセット")
+    let choices: Vec<str> = [all.clone()]
+    for preset in history.summary(s.dir, 0).presets { choices.push(preset.name.clone()) }
+    if !s.filter.is_empty() && !choices.contains(s.filter) { choices.push(s.filter.clone()) }
+    rows.push(Widget { kind: "select", id: "dash/preset", value: if s.filter.is_empty() { all.clone() } else { s.filter.clone() },
+        extra: dash_text(s.ja, "All", "すべて"), options: move choices })
+    let entries = history.list(s.dir, history.Filter { search: s.search.clone(), preset: s.filter.clone(), limit: 26, offset: s.offset })
+    dash_history_page(s, entries, mut rows)
+}
+
+test "history preview actions target the visible entry including the implicit first result" {
+    let entries: Vec<history.Entry> = [history.Entry { id: 43, original: "latest" }, history.Entry { id: 12, original: "other" }]
+    for id in [0u64, 12, 99] {
+        let rows: Vec<Widget> = []
+        dash_history_page(State { detail: id }, entries, mut rows)
+        let target = if id == 12 { "12" } else { "43" }
+        let count: u64 = 0
+        for row in rows {
+            if row.id == "dash/delete" || row.id.starts_with("dash/copy-") {
+                assert row.value == target
+                count += 1
+            }
+        }
+        assert count == 3
     }
 }
 
@@ -184,16 +244,9 @@ fn dashboard_event(mut s: State, id: str, value: str) -> bool needs { history.SQ
     let ja = s.ja
     let ok = true
     s.notice = ""
+    if id == "dash/search" || id == "dash/preset" || id == "dash/previous" || id == "dash/next" { s.detail = 0 }
     match id {
-        "dash/range" => s.days = match value { "30 days" | "30日間" => 30, "7 days" | "7日間" => 7, _ => 0 }
-        "dash/import" => {
-            let title=dash_text(ja,"Copy history from FixLang 0.38?","FixLang 0.38 の履歴をコピーしますか？")
-            let detail=dash_text(ja,"This one-time import keeps your existing history. Original text, results and session details will be available to all profiles on this Mac.","読み込みは一度だけです。既存の履歴を残し、原文、結果、セッションの詳細をこの Mac の全プロファイルで共有します。")
-            if send("confirm",title,detail)=="1" {
-                ok=history.import_legacy(s.dir,send("legacy","",""))
-                if ok { s.notice=dash_text(ja,"History imported","履歴を読み込みました") }
-            }
-        }
+        "dash/range" => s.days = match value { "30d" | "30日間" => 30, "7d" | "7日間" => 7, _ => 0 }
         "dash/search" => {
             s.search = value.clone()
             s.offset = 0
@@ -212,10 +265,11 @@ fn dashboard_event(mut s: State, id: str, value: str) -> bool needs { history.SQ
         }
         "dash/previous" => s.offset -= std.num.min(s.offset, 25)
         "dash/next" => s.offset += 25
-        "dash/back" => s.detail = 0
         "dash/copy-original" | "dash/copy-result" => {
-            let items = history.list(s.dir, history.Filter { id: s.detail })
-            if items.is_empty() || s.detail == 0 { return true }
+            let target = std.num.parse_u64(value) ?? 0
+            if target == 0 { return true }
+            let items = history.list(s.dir, history.Filter { id: target })
+            if items.is_empty() { return true }
             let body = if id == "dash/copy-original" { items[0].original.clone() } else { items[0].corrected.clone() }
             ok = send("copy", "", body) == "1"
             if ok { s.notice = dash_text(ja, "Copied", "コピーしました") }
@@ -240,7 +294,7 @@ fn dashboard_event(mut s: State, id: str, value: str) -> bool needs { history.SQ
             let detail = if id == "dash/delete" { dash_text(ja, "This cannot be undone.", "この操作は取り消せません。") } else { dash_text(ja, "Hidden entries are included. This cannot be undone.", "非表示の項目も削除されます。この操作は取り消せません。") }
             if send("confirm", title, detail) != "1" { return true }
             ok = match id {
-                "dash/delete" => history.remove(s.dir, s.detail)
+                "dash/delete" => history.remove(s.dir, std.num.parse_u64(value) ?? 0)
                 "dash/clear" => if s.filter.is_empty() { history.clear(s.dir) } else { history.clear_preset(s.dir, s.filter) }
                 _ => history.clear_logs(s.dir)
             }

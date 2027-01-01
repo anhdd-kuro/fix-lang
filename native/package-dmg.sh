@@ -9,8 +9,8 @@ fail() {
 
 version=$(plutil -extract CFBundleShortVersionString raw Info.plist)
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Invalid release version: $version"
-app="FixLang Blood.app"
-artifact="FixLang-Blood-$version-arm64.dmg"
+app="FixLang.app"
+artifact="FixLang-$version-arm64.dmg"
 [[ -d "dist/$app" ]] || fail "Run ./build.sh first."
 
 work=$(mktemp -d "$PWD/dist/.dmg.XXXXXXXX")
@@ -27,7 +27,7 @@ trap cleanup EXIT
 mkdir "$work/source" "$mount_dir"
 ditto "dist/$app" "$work/source/$app"
 ln -s /Applications "$work/source/Applications"
-hdiutil create -volname "FixLang Blood" -fs HFS+ -format ULFO \
+hdiutil create -volname "FixLang" -fs HFS+ -format ULFO \
   -srcfolder "$work/source" "$work/$artifact"
 hdiutil verify "$work/$artifact"
 hdiutil attach -readonly -nobrowse -mountpoint "$mount_dir" "$work/$artifact"
@@ -35,15 +35,18 @@ mounted=true
 
 bundle="$mount_dir/$app"
 plist="$bundle/Contents/Info.plist"
-binary="$bundle/Contents/MacOS/FixLangBlood"
+binary="$bundle/Contents/MacOS/FixLang"
 [[ $(readlink "$mount_dir/Applications") == /Applications ]] || fail "Missing Applications shortcut."
 [[ $(plutil -extract CFBundleShortVersionString raw "$plist") == "$version" ]] || fail "Rebuild the app for version $version."
-[[ $(plutil -extract CFBundleIdentifier raw "$plist") == com.fixlang.blood ]] || fail "Unexpected bundle identifier."
-[[ $(plutil -extract CFBundleExecutable raw "$plist") == FixLangBlood && -x $binary ]] || fail "Missing native executable."
+[[ $(plutil -extract CFBundleIdentifier raw "$plist") == com.fixlang.app ]] || fail "Unexpected bundle identifier."
+[[ $(plutil -extract CFBundleExecutable raw "$plist") == FixLang && -x $binary ]] || fail "Missing native executable."
 [[ $(lipo -archs "$binary") == arm64 ]] || fail "Expected an arm64-only executable."
+[[ $(plutil -extract LSMinimumSystemVersion raw "$plist") == 15.0 ]] || fail "Expected macOS 15.0 deployment target."
+minos=$(otool -l "$binary" | awk '/LC_BUILD_VERSION/ { build=1 } build && /minos/ { print $2 }')
+[[ $minos == 15.0 ]] || fail "Unexpected minimum macOS version: $minos"
 codesign --verify --deep --strict "$bundle"
 signature=$(codesign -dv "$bundle" 2>&1)
-grep -Fxq 'Identifier=com.fixlang.blood' <<< "$signature" || fail "Unexpected signing identifier."
+grep -Fxq 'Identifier=com.fixlang.app' <<< "$signature" || fail "Unexpected signing identifier."
 grep -Fxq 'Signature=adhoc' <<< "$signature" || fail "Expected an ad-hoc signature."
 for resource in icon.icns tray.png; do
   [[ -s "$bundle/Contents/Resources/$resource" ]] || fail "Missing $resource."

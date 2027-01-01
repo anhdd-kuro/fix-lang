@@ -76,34 +76,6 @@ priv fn schema() -> str {
         """
 }
 
-pub fn legacy_imported(dir: str) -> bool needs { SQLite } {
-    query(dir, "SELECT 1 FROM main.history_imports WHERE source='fixlang-0.38'", "") == "1"
-}
-
-// Import and record the source atomically, without adopting its schema or IDs.
-pub fn import_legacy(dir: str, uri: str) -> bool needs { std.sys.Fs, SQLite } {
-    if !uri.starts_with("file:/") || !uri.ends_with("?mode=ro") { return false }
-    if !(ensure_directory(dir) ?? false) { return false }
-    if legacy_imported(dir) { return false }
-    let sql = schema()
-    sql.push("""
-        ATTACH DATABASE ?1 AS legacy;
-        CREATE TABLE IF NOT EXISTS main.history_imports (
-          source TEXT PRIMARY KEY, copied INTEGER NOT NULL CHECK(copied > 0)
-        );
-        INSERT INTO main.history (feature_id, original, corrected, timestamp, prompt_tokens, completion_tokens,
-          model, provider, resolved_model, preset_name, estimated_cost_usd, price_prompt, price_completion,
-          cost_status, session_json, combo_run_id, combo_step_index)
-        SELECT feature_id, original, corrected, timestamp, prompt_tokens, completion_tokens,
-          model, provider, resolved_model, preset_name, estimated_cost_usd, price_prompt, price_completion,
-          cost_status, session_json, combo_run_id, combo_step_index
-        FROM legacy.history ORDER BY id;
-        INSERT INTO main.history_imports (source, copied) VALUES ('fixlang-0.38', changes());
-        COMMIT;
-        """)
-    execute(dir,sql,uri)
-}
-
 pub fn save(dir: str, entry: Entry) -> bool needs { std.sys.Fs, SQLite } {
     if entry.feature != "corrections" && entry.feature != "promptGen" { return false }
     if !(ensure_directory(dir) ?? false) { return false }
@@ -197,15 +169,22 @@ pub struct Summary {
     completion_tokens: u64 = 0
     priced: u64 = 0
     cost: f64 = 0.0
+    current_streak: u64 = 0
+    longest_streak: u64 = 0
+    peak_hours: str = "—"
+    favorite_model: str = "—"
     models: Vec<Group> = []
     presets: Vec<Group> = []
     dates: Vec<Group> = []
 }
 
 pub fn summary(dir: str, days: u64) -> Summary needs { SQLite } {
+    // Consecutive calendar days share the same Julian day minus row number.
+    // Each local hour contributes to two windows, including the midnight wrap.
     let sql = """
         WITH rows AS (
-          SELECT coalesce(nullif(resolved_model,''),nullif(model,''),'—') model_name,
+          SELECT id, coalesce(nullif(trim(resolved_model),''),nullif(trim(model),''),'—') model_name,
+            CAST(strftime('%H',timestamp,'localtime') AS INTEGER) hour,
             coalesce(preset_name,feature_id) preset, date(timestamp,'localtime') day,
             CASE WHEN prompt_tokens>0 THEN prompt_tokens ELSE (length(trim(ifnull(original,'')))+3)/4 END p,
             CASE WHEN completion_tokens>0 THEN completion_tokens ELSE (length(trim(ifnull(corrected,'')))+3)/4 END c,
@@ -222,10 +201,31 @@ pub fn summary(dir: str, days: u64) -> Summary needs { SQLite } {
         ), stats AS (
           SELECT kind,json_group_array(json_object('name',name,'count',cnt,'tokens',tokens,'cost',usd,'priced',priced)) items
           FROM groups GROUP BY kind
+        ), calendar AS (
+          SELECT name day, julianday(name)-row_number() OVER (ORDER BY name) series
+          FROM groups WHERE kind='dates' AND name<=date('now','localtime')
+        ), streaks AS (
+          SELECT max(day) last_day, count(*) span FROM calendar GROUP BY series
+        ), hours AS (
+          SELECT hour, count(*) hits FROM rows WHERE hour IS NOT NULL GROUP BY hour
+        ), peak AS (
+          SELECT start FROM (
+            SELECT hour start,hits FROM hours UNION ALL SELECT (hour+23)%24,hits FROM hours
+          ) GROUP BY start ORDER BY sum(hits) DESC,start LIMIT 1
+        ), favorite AS (
+          SELECT model_name name FROM rows WHERE model_name!='—'
+          GROUP BY model_name ORDER BY count(*) DESC,max(id) DESC LIMIT 1
         )
         SELECT json_object(
            'count',count(*), 'prompt_tokens',ifnull(sum(p),0), 'completion_tokens',ifnull(sum(c),0),
            'cost',total(usd), 'priced',count(usd),
+           'current_streak',ifnull((SELECT span FROM streaks WHERE last_day>=date('now','localtime','-1 day')),0),
+           'longest_streak',ifnull((SELECT max(span) FROM streaks),0),
+           'peak_hours',ifnull((SELECT printf('%02d:00–%02d:00',start,(start+2)%24) FROM peak),'—'),
+           'favorite_model',ifnull((SELECT CASE
+             WHEN name GLOB '*-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' THEN substr(name,1,length(name)-11)
+             WHEN name GLOB '*-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' THEN substr(name,1,length(name)-9)
+             ELSE name END FROM favorite),'—'),
            'models',json(ifnull((SELECT items FROM stats WHERE kind='models'),'[]')),
            'presets',json(ifnull((SELECT items FROM stats WHERE kind='presets'),'[]')),
            'dates',json(ifnull((SELECT items FROM stats WHERE kind='dates'),'[]'))

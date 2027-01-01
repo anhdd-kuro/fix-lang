@@ -69,6 +69,7 @@ fn update(mut s: State,id: str,value: str) needs { Mac, history.SQLite, std.sys.
         if id!="layout" {s.notice=tr(s,"Finish the current request first.","現在のリクエストを完了してください。")}
         return
     }
+    if id.starts_with("appearance/") { typography_event(mut s,id,value); return }
     if id=="key/switch" || id=="switch" { let _=profile_event(mut s,"switch",""); return }
     if id.starts_with("key/") { shortcut(mut s,id[4..].clone(),value); return }
     if id=="ask" { shortcut(mut s,"ask",""); return }
@@ -83,6 +84,7 @@ fn update(mut s: State,id: str,value: str) needs { Mac, history.SQLite, std.sys.
         "output" => put(mut s,"output",if value=="direct" || value=="Direct paste" || value=="直接ペースト" {"direct"} else {"popup"}),
         "model" | "effort" => put(mut s,id,value),
         "access" => { let _=send("settings","","") },
+        "updates" => { let _=send("updates","","") },
         "releases" => { let _=send("releases","","") },
         _ => {}
     }

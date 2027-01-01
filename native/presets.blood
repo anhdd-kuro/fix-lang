@@ -35,6 +35,24 @@ fn preset_name(s: State, id: str) -> str {
     get(s, "preset/$id/name", transforms.name(id))
 }
 
+// Built-in behavior is structural. Only custom presets inherit this flag from a profile.
+fn requires_input(s: State, id: str) -> bool {
+    if transforms.ids().contains(id) { return id == "ask" }
+    get(s, "preset/$id/requiresInput", "") == "1" && saved_ids(s, "presets").contains(id)
+}
+
+fn markdown_output(s: State, id: str) -> str {
+    get(s, "preset/$id/markdownOutput", if id == "ask" { "1" } else { "0" })
+}
+
+priv fn default_output(id: str) -> str {
+    if id == "ask" { "popup" } else { "" }
+}
+
+fn preset_output(s: State, id: str) -> str {
+    get(s, "preset/$id/output", default_output(id))
+}
+
 priv fn preset_names(s: State, ids: Vec<str>) -> Vec<str> {
     let result: Vec<str> = []
     for id in ids { result.push(preset_name(s, id)) }
@@ -104,7 +122,7 @@ priv fn combo_rows(s: State, id: str, mut rows: Vec<Widget>) {
             text: tr(s, "Step $n", "ステップ $n"),
             value: preset_name(s, stages[i]), options: options.clone()
         })
-        if stages[i] == "ask" {
+        if requires_input(s, stages[i]) {
             rows.push(Widget {
                 kind: "field", id: "preset/set/preset/$id/question/$i",
                 text: tr(s, "Question for step $n", "ステップ $n の質問"),
@@ -131,6 +149,13 @@ priv fn transform_rows(s: State, id: str, mut rows: Vec<Widget>) {
         options: [inherit.clone(), "none", "low", "medium", "high"],
         value: if effort.is_empty() { inherit } else { effort }
     })
+    if requires_input(s, id) {
+        rows.push(Widget {
+            kind: "toggle", id: "preset/set/$key/markdownOutput",
+            text: tr(s, "Format answers as Markdown", "回答を Markdown で表示"),
+            value: markdown_output(s, id)
+        })
+    }
     if id == "caveman" {
         rows.push(Widget {
             kind: "segment", id: "preset/set/$key/intensity", text: tr(s, "Compression", "圧縮レベル"),
@@ -189,18 +214,16 @@ fn preset_settings(s: State, mut rows: Vec<Widget>) {
         kind: "field", id: "preset/key/$id", text: tr(s, "Shortcut", "ショートカット"),
         value: get(s, "$key/hotkey", transforms.hotkey(id)), extra: "Control+Shift+F"
     })
-    if id != "ask" {
-        let inherit = tr(s, "Default", "既定")
-        let paste = tr(s, "Direct paste", "直接ペースト")
-        let popup = tr(s, "Show popup", "ポップアップ表示")
-        let selected = match get(s, "$key/output", "") {
-            "paste" => paste.clone(), "popup" => popup.clone(), _ => inherit.clone()
-        }
-        rows.push(Widget {
-            kind: "segment", id: "preset/output/$id", text: tr(s, "Output", "出力"),
-            value: selected, options: [inherit, paste, popup]
-        })
+    let inherit = tr(s, "Default", "既定")
+    let paste = tr(s, "Direct paste", "直接ペースト")
+    let popup = tr(s, "Show popup", "ポップアップ表示")
+    let selected = match preset_output(s, id) {
+        "paste" => paste.clone(), "popup" => popup.clone(), _ => inherit.clone()
     }
+    rows.push(Widget {
+        kind: "segment", id: "preset/output/$id", text: tr(s, "Output", "出力"),
+        value: selected, options: [inherit, paste, popup]
+    })
     if combo { combo_rows(s, id, mut rows) } else { transform_rows(s, id, mut rows) }
     if builtin {
         rows.push(Widget { kind: "button", id: "preset/reset/$id", text: tr(s, "Restore defaults", "既定値に戻す") })
@@ -255,7 +278,14 @@ priv fn create_preset(mut s: State, duplicate: str) needs { Mac } {
         let base = get(s, "preset/$duplicate/prompt", transforms.prompt(duplicate))
         let level = get(s, "preset/$duplicate/intensity", "full")
         put(mut s, "preset/$id/prompt", transforms.system(duplicate, base, level, "", ""))
-        for field in ["model", "reasoning", "output"] {
+        let output = preset_output(s, duplicate)
+        put(mut s, "preset/$id/output", output)
+        if requires_input(s, duplicate) {
+            let markdown = markdown_output(s, duplicate)
+            put(mut s, "preset/$id/requiresInput", "1")
+            put(mut s, "preset/$id/markdownOutput", markdown)
+        }
+        for field in ["model", "reasoning"] {
             let original = get(s, "preset/$duplicate/$field", "")
             put(mut s, "preset/$id/$field", original)
         }
@@ -280,7 +310,7 @@ priv fn remove_preset(mut s: State, id: str) needs { Mac } {
     if pos >= custom.len() { return }
     let _removed = custom.try_remove(pos)
     put(mut s, list, std.text.join(custom, "\n"))
-    for key in ["name", "prompt", "hotkey", "steps", "output", "model", "reasoning"] {
+    for key in ["name", "prompt", "hotkey", "steps", "output", "model", "reasoning", "requiresInput", "markdownOutput"] {
         put(mut s, "preset/$id/$key", "")
     }
     for i in 0..5 { put(mut s, "preset/$id/question/$i", "") }
@@ -388,11 +418,12 @@ fn preset_event(mut s: State, id: str, value: str) -> bool needs { Mac } {
             if send("confirm", tr(s, "Reset $label?", "$label をリセットしますか？"), tr(s, "Your changes to this configuration will be lost.", "この項目の変更内容は失われます。")) == "1" {
                 let key = "preset/$target"
                 put(mut s, "$key/hotkey", transforms.hotkey(target))
-                put(mut s, "$key/output", "")
+                put(mut s, "$key/output", default_output(target))
                 if target == "perfect-prompt" {
                     put(mut s, "$key/steps", std.text.join(transforms.steps(target), "\n"))
                     for i in 0..5 { put(mut s, "$key/question/$i", "") }
                 } else {
+                    if target == "ask" { put(mut s, "$key/markdownOutput", "1") }
                     put(mut s, "$key/prompt", transforms.prompt(target))
                     put(mut s, "$key/model", "")
                     put(mut s, "$key/intensity", "full")
@@ -432,4 +463,19 @@ test "security preferences reject invalid limits and preserve entropy across mod
     assert get(state, "secretMode", "") == "mask-entropy"
     security_event(mut state, "deny", "com.foo.bar\nCOM.FOO.BAR\ncom.other.app")
     assert get(state, "deniedBundleIds", "") == "com.foo.bar\ncom.other.app"
+}
+
+test "combo settings offer an inline question only for real input presets" {
+    let state = State { tab: "combos" }
+    put(mut state, "presets", "presets-1")
+    put(mut state, "preset/presets-1/requiresInput", "1")
+    put(mut state, "preset/perfect-prompt/requiresInput", "1")
+    put(mut state, "preset/perfect-prompt/steps", "correction\npresets-1")
+    put(mut state, "preset/perfect-prompt/question/1", "Why?")
+    let rows: Vec<Widget> = []
+    combo_rows(state, "perfect-prompt", mut rows)
+    assert !requires_input(state, "perfect-prompt")
+    assert rows[1].id == "preset/step/perfect-prompt/1"
+    assert rows[2].id == "preset/set/preset/perfect-prompt/question/1"
+    assert rows[2].value == "Why?"
 }

@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 
-binary = Path(__file__).resolve().parent / "dist/FixLang Blood.app/Contents/MacOS/FixLangBlood"
+binary = Path(__file__).resolve().parent / "dist/FixLang.app/Contents/MacOS/FixLang"
 requests = []
 
 
@@ -40,13 +40,19 @@ class Fixture(BaseHTTPRequestHandler):
                       "usage": {"prompt_tokens": 12, "completion_tokens": 3}})
 
 
-with TemporaryDirectory() as tmp:
-    harness = str(Path(tmp, "edits"))
+def run_harness(directory, name, *sources):
+    harness = str(Path(directory, name))
     subprocess.run(["/usr/bin/clang", "-fobjc-arc", "-Wall", "-Wextra", "-Werror",
-                    "tests/edits.m", "popups.m", "shortcuts.m", "-framework", "Cocoa",
-                    "-framework", "Security", "-framework", "Carbon", "-o", harness],
+                    f"tests/{name}.m", *sources, "-framework", "Cocoa",
+                    "-framework", "Security", "-framework", "Carbon", "-lsqlite3", "-o", harness],
                    cwd=Path(__file__).resolve().parent, check=True)
     subprocess.run([harness], timeout=30, check=True)
+
+
+with TemporaryDirectory() as tmp:
+    run_harness(tmp, "updater")
+    run_harness(tmp, "edits", "popups.m", "shortcuts.m", "legacy-preferences.m",
+                "migration.m", "legacy-secrets.m", "updater.m")
     print("Pending prompts, keys and endpoints commit before tray and shortcut actions.")
 
 with TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Fixture) as server:
