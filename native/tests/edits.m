@@ -71,8 +71,36 @@ static void checkControls(void) {
     assert([select.selectedValue isEqual:@"lmstudio::fixture"]);
 }
 
-int main(void) {
+static int runFixtureWorker(void) {
+    NSData *input = [NSFileHandle.fileHandleWithStandardInput readDataToEndOfFile];
+    NSFileHandle *output = NSFileHandle.fileHandleWithStandardOutput;
+    [output writeData:input];
+    [output closeFile];
+    return [input isEqual:bytes(@"partial")] ? 1 : 0;
+}
+
+static void checkWorkerReplies(void) {
+    // A response larger than the pipe must drain before the worker can exit.
+    NSString *large = [@"" stringByPaddingToLength:256*1024 withString:@"文" startingAtIndex:0];
+    worker(@"done/chat", large);
+    NSDictionary *event = decode(command(@"next", @"", @""));
+    assert([event[@"id"] isEqual:@"done/chat"] && [event[@"value"] isEqual:large]);
+
+    worker(@"done/chat", @"partial");
+    event = decode(command(@"next", @"", @""));
+    assert([event[@"id"] isEqual:@"done/chat"] && [event[@"value"] isEqual:@""]);
+
+    worker(@"done/chat", large);
+    command(@"cancel", @"", @"");
+    worker(@"done/chat", @"current");
+    event = decode(command(@"next", @"", @""));
+    assert([event[@"value"] isEqual:@"current"]);
+    assert(!activeWorker && !events.count);
+}
+
+int main(int argc, const char *argv[]) {
     @autoreleasepool {
+        if (argc == 2 && !strcmp(argv[1], "--worker")) return runFixtureWorker();
         [NSApplication sharedApplication];
         events = [NSMutableArray array];
         window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,420,300)
@@ -82,6 +110,7 @@ int main(void) {
         checkEdit(@"password", @"connect/api", @"switch");
         checkEdit(@"password", @"connect/secret", @"page");
         checkEdit(@"field", @"connect/host", @"connect/provider");
+        checkWorkerReplies();
     }
     return 0;
 }

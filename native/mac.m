@@ -1,6 +1,7 @@
 #import <Cocoa/Cocoa.h>
 #import <Carbon/Carbon.h>
 #import <Security/Security.h>
+#include <fcntl.h>
 #import "migration.h"
 #import "segments.h"
 #import "BloodPalette.h"
@@ -417,18 +418,34 @@ static void worker(NSString *identifier, NSString *payload) {
     task.executableURL=NSBundle.mainBundle.executableURL;
     task.arguments=@[@"--worker"];
     NSPipe *inPipe=[NSPipe pipe], *outPipe=[NSPipe pipe];
+    // Cancellation can close the reader while the request is still being written.
+    if (fcntl(inPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) == -1) {
+        FLAction(identifier, @"");
+        return;
+    }
     task.standardInput=inPipe;
     task.standardOutput=outPipe;
     task.standardError=[NSFileHandle fileHandleWithNullDevice];
-    if (![task launchAndReturnError:nil]) { FLAction(identifier,@""); return; }
+    // Drain stdout concurrently. EOF can precede exit, and waitUntilExit can
+    // keep the reply waiting for another run-loop iteration.
+    dispatch_group_t exited = dispatch_group_create();
+    dispatch_group_enter(exited);
+    task.terminationHandler = ^(NSTask *finished) {
+        (void)finished;
+        dispatch_group_leave(exited);
+    };
+    if (![task launchAndReturnError:nil]) {
+        dispatch_group_leave(exited);
+        FLAction(identifier,@"");
+        return;
+    }
     activeWorker=task;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
         @autoreleasepool {
             [inPipe.fileHandleForWriting writeData:bytes(payload) error:nil];
             [inPipe.fileHandleForWriting closeFile];
             NSData *result=[outPipe.fileHandleForReading readDataToEndOfFileAndReturnError:nil];
-            [task waitUntilExit];
-            dispatch_async(dispatch_get_main_queue(), ^{
+            dispatch_group_notify(exited, dispatch_get_main_queue(), ^{
                 if (task != activeWorker) return;
                 activeWorker=nil;
                 FLAction(identifier,task.terminationStatus==0 ? string(result) : @"");
