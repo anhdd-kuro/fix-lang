@@ -3,6 +3,9 @@
 #import "BloodPalette.h"
 
 static const CGFloat rowHeight = 32;
+static const CGFloat rowGap = 4;
+static const CGFloat menuPadding = 5;
+static const CGFloat menuGap = 5;
 
 NSArray<NSString *> *FLModelLabels(NSArray<NSString *> *values) {
     NSDictionary *names = @{@"openai":@"OpenAI", @"openrouter":@"OpenRouter", @"anthropic":@"Anthropic",
@@ -24,24 +27,14 @@ NSArray<NSString *> *FLModelLabels(NSArray<NSString *> *values) {
 @end
 
 @interface FLSelectRow : NSTableRowView
-@property(nonatomic, strong) NSColor *fill;
 @property(nonatomic, strong) NSColor *ink;
 @end
 
 @implementation FLSelectRow
-- (void)drawBackgroundInRect:(NSRect)dirtyRect {
-    if (!self.fill) return;
-    [self.fill setFill];
-    [[NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:7 yRadius:7] fill];
-}
 - (void)drawSelectionInRect:(NSRect)dirtyRect {
-    if (!self.fill) {
-        [[self.ink colorWithAlphaComponent:0.09] setFill];
-        [[NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:7 yRadius:7] fill];
-    }
-    [[self.ink colorWithAlphaComponent:0.65] setFill];
-    [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(4, 5, 2, NSHeight(self.bounds) - 10)
-                                     xRadius:1 yRadius:1] fill];
+    [[self.ink colorWithAlphaComponent:0.10] setFill];
+    [[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds, 0, rowGap / 2)
+                                     xRadius:8 yRadius:8] fill];
 }
 - (NSBackgroundStyle)interiorBackgroundStyle { return NSBackgroundStyleNormal; }
 @end
@@ -71,7 +64,7 @@ static NSString *normalized(NSString *text) {
 @interface FLSelect () <NSWindowDelegate, NSTableViewDelegate, NSTableViewDataSource, NSTextFieldDelegate>
 @property(nonatomic, copy) NSArray<NSString *> *labels, *values;
 @property(nonatomic, strong) NSColor *background, *ink, *primary;
-@property(nonatomic) BOOL japanese, hovered;
+@property(nonatomic) BOOL japanese, hovered, showingSelection;
 @property(nonatomic) NSUInteger selection;
 @property(nonatomic, weak) id receiver;
 @property(nonatomic) SEL change;
@@ -130,7 +123,9 @@ static NSString *normalized(NSString *text) {
 
 - (void)drawRect:(NSRect)rect {
     BOOL active = self.enabled && (self.hovered || self.popup || self.highlighted);
-    NSBezierPath *shape = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds, 0.5, 0.5) xRadius:8 yRadius:8];
+    CGFloat line = self.popup ? 2 : 1;
+    NSBezierPath *shape = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds, line/2, line/2) xRadius:8 yRadius:8];
+    shape.lineWidth = line;
     [self.background setFill];
     [shape fill];
     NSColor *outline = FLIsBlood(self.primary) ? (active ? self.ink : FLBloodOutline())
@@ -138,17 +133,21 @@ static NSString *normalized(NSString *text) {
     [(self.popup ? self.primary : outline) setStroke];
     [shape stroke];
 
-    NSColor *muted = [self.ink colorWithAlphaComponent:self.enabled ? 0.65 : 0.42];
+    NSColor *muted = [self.ink colorWithAlphaComponent:self.enabled ? 0.75 : 0.42];
     NSMutableParagraphStyle *style = [NSMutableParagraphStyle new];
     style.lineBreakMode = NSLineBreakByTruncatingTail;
     NSDictionary *attributes = @{NSFontAttributeName:self.font, NSParagraphStyleAttributeName:style,
         NSForegroundColorAttributeName:self.enabled && self.selection != NSNotFound ? self.ink : muted};
     NSString *title = self.accessibilityValue;
     CGFloat height = ceil([title sizeWithAttributes:attributes].height);
-    [title drawInRect:NSMakeRect(12, floor((NSHeight(self.bounds)-height)/2), MAX(0, NSWidth(self.bounds)-42), height)
-        withAttributes:attributes];
+    if (!self.popup) {
+        [title drawInRect:NSMakeRect(13, floor((NSHeight(self.bounds)-height)/2),
+                                   MAX(0, NSWidth(self.bounds)-47), height) withAttributes:attributes];
+    }
 
-    CGFloat x = NSWidth(self.bounds) - 16, y = NSMidY(self.bounds);
+    CGFloat x = NSWidth(self.bounds) - 17, y = NSMidY(self.bounds);
+    [[self.ink colorWithAlphaComponent:active ? 0.075 : 0.045] setFill];
+    [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(x-11, y-11, 22, 22) xRadius:6 yRadius:6] fill];
     CGFloat dy = self.isFlipped ? 2 : -2;
     NSBezierPath *chevron = [NSBezierPath bezierPath];
     [chevron moveToPoint:NSMakePoint(x - 4, y - dy)];
@@ -157,7 +156,7 @@ static NSString *normalized(NSString *text) {
     chevron.lineWidth = 1.5;
     chevron.lineCapStyle = NSLineCapStyleRound;
     chevron.lineJoinStyle = NSLineJoinStyleRound;
-    [(active ? self.ink : muted) setStroke];
+    [muted setStroke];
     [chevron stroke];
 }
 
@@ -200,31 +199,39 @@ static NSString *normalized(NSString *text) {
 - (NSTableRowView *)tableView:(NSTableView *)table rowViewForRow:(NSInteger)row {
     FLSelectRow *view = [FLSelectRow new];
     view.ink = self.ink;
-    if (self.matches[row].unsignedIntegerValue == self.selection) view.fill = self.primary;
-    if (view.fill) view.ink = FLContrastInk(view.fill);
     return view;
 }
 
 - (NSView *)tableView:(NSTableView *)table viewForTableColumn:(NSTableColumn *)column row:(NSInteger)row {
     NSUInteger index = self.matches[row].unsignedIntegerValue;
     CGFloat width = column.width;
-    NSTableCellView *cell = [[NSTableCellView alloc] initWithFrame:NSMakeRect(0, 0, width, rowHeight)];
+    CGFloat height = table.rowHeight;
+    NSTableCellView *cell = [[NSTableCellView alloc] initWithFrame:NSMakeRect(0, 0, width, height)];
+    BOOL checked = index == self.selection;
+    NSImageView *box = [[NSImageView alloc] initWithFrame:NSMakeRect(8, (height-16)/2, 16, 16)];
+    box.wantsLayer = YES;
+    box.layer.cornerRadius = 4;
+    if (checked) {
+        box.layer.backgroundColor = self.primary.CGColor;
+        box.imageScaling = NSImageScaleNone;
+        box.image = [[NSImage imageWithSystemSymbolName:@"checkmark" accessibilityDescription:nil]
+            imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithPointSize:10 weight:NSFontWeightBold]];
+        box.contentTintColor = FLContrastInk(self.primary);
+    } else {
+        box.layer.borderWidth = 1;
+        box.layer.borderColor = [self.ink colorWithAlphaComponent:0.50].CGColor;
+    }
+    cell.imageView = box;
+    [cell addSubview:box];
     NSTextField *title = [NSTextField labelWithString:self.labels[index]];
     title.font = self.font;
-    title.textColor = index == self.selection ? FLContrastInk(self.primary) : self.ink;
+    title.textColor = self.ink;
     title.lineBreakMode = NSLineBreakByTruncatingTail;
     [title sizeToFit];
-    title.frame = NSMakeRect(10, floor((rowHeight - NSHeight(title.frame))/2), width - 40, NSHeight(title.frame));
+    title.frame = NSMakeRect(34, floor((height - NSHeight(title.frame))/2), MAX(0, width - 42), NSHeight(title.frame));
     cell.textField = title;
     cell.toolTip = self.labels[index];
     [cell addSubview:title];
-    if (index == self.selection) {
-        NSImageView *check = [NSImageView imageViewWithImage:
-            [NSImage imageWithSystemSymbolName:@"checkmark" accessibilityDescription:nil]];
-        check.contentTintColor = title.textColor;
-        check.frame = NSMakeRect(width - 24, 8, 16, 16);
-        [cell addSubview:check];
-    }
     return cell;
 }
 
@@ -245,10 +252,33 @@ static NSString *normalized(NSString *text) {
     [self.table scrollRowToVisible:row];
 }
 
-- (void)controlTextDidChange:(NSNotification *)note { [self filter:[note.object stringValue]]; }
+- (BOOL)control:(NSControl *)control textShouldBeginEditing:(NSText *)editor {
+    self.showingSelection = self.selection != NSNotFound &&
+        NSEqualRanges(editor.selectedRange, NSMakeRange(self.labels[self.selection].length, 0));
+    return YES;
+}
+
+- (void)controlTextDidChange:(NSNotification *)note {
+    NSTextField *field = note.object;
+    NSTextView *editor = (NSTextView *)field.currentEditor;
+    if (editor.hasMarkedText) return;
+    NSString *query = field.stringValue;
+    NSString *summary = self.showingSelection ? self.labels[self.selection] : nil;
+    if (summary.length && [query hasPrefix:summary]) {
+        query = [query substringFromIndex:summary.length];
+        field.stringValue = query;
+        editor.selectedRange = NSMakeRange(query.length, 0);
+    }
+    self.showingSelection = NO;
+    [self filter:query];
+}
 - (BOOL)control:(NSControl *)control textView:(NSTextView *)editor doCommandBySelector:(SEL)command {
     if (command == @selector(cancelOperation:)) [self dismiss];
-    else if (command == @selector(insertNewline:)) [self choose:control];
+    else if (command == @selector(insertTab:) || command == @selector(insertBacktab:)) {
+        [self dismiss];
+        if (command == @selector(insertTab:)) [self.window selectNextKeyView:self];
+        else [self.window selectPreviousKeyView:self];
+    } else if (command == @selector(insertNewline:)) [self choose:control];
     else if (command == @selector(moveUp:) || command == @selector(moveDown:)) {
         NSInteger row = self.table.selectedRow + (command == @selector(moveDown:) ? 1 : -1);
         if (row >= 0 && row < (NSInteger)self.matches.count) {
@@ -261,16 +291,22 @@ static NSString *normalized(NSString *text) {
 
 - (void)toggle:(id)sender {
     if (self.popup) { [self dismiss]; return; }
-    if (!self.window || !self.enabled) return;
+    if (!self.window || !self.enabled || !self.labels.count) return;
     NSRect anchor = [self.window convertRectToScreen:[self convertRect:self.bounds toView:nil]];
     NSRect screen = self.window.screen.visibleFrame;
-    CGFloat searchHeight = self.labels.count > 7 ? 36 : 0;
-    CGFloat width = MIN(MAX(180, NSWidth(anchor)), NSWidth(screen));
-    CGFloat height = MIN(7, self.labels.count) * rowHeight + 8 + searchHeight;
-    CGFloat x = MAX(NSMinX(screen), MIN(NSMinX(anchor), NSMaxX(screen) - width));
-    CGFloat y = NSMinY(anchor) - height - 6;
-    if (y < NSMinY(screen)) y = MIN(NSMaxY(anchor) + 6, NSMaxY(screen) - height);
-    self.popup = [[FLSelectPanel alloc] initWithContentRect:NSMakeRect(x, y, width, height)
+    // The editor covers the trigger in the same key panel as the list. This
+    // keeps typing and arrow navigation together, including in the tray.
+    CGFloat width = NSWidth(anchor);
+    CGFloat height = MIN(7, self.labels.count) * (rowHeight + rowGap) + 2 * menuPadding - rowGap;
+    CGFloat belowSpace = NSMinY(anchor) - NSMinY(screen) - menuGap;
+    CGFloat aboveSpace = NSMaxY(screen) - NSMaxY(anchor) - menuGap;
+    BOOL above = height > belowSpace && aboveSpace > belowSpace;
+    height = MIN(height, MAX(rowHeight + 2 * menuPadding, above ? aboveSpace : belowSpace));
+    CGFloat bottom = above ? NSMinY(anchor) : NSMinY(anchor) - menuGap - height;
+    CGFloat inputY = above ? 0 : height + menuGap;
+    CGFloat menuY = above ? NSHeight(anchor) + menuGap : 0;
+    NSRect frame = NSMakeRect(NSMinX(anchor), bottom, width, height + menuGap + NSHeight(anchor));
+    self.popup = [[FLSelectPanel alloc] initWithContentRect:frame
         styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
     self.popup.delegate = self;
     self.popup.appearance = self.effectiveAppearance;
@@ -278,14 +314,17 @@ static NSString *normalized(NSString *text) {
     self.popup.opaque = NO;
     self.popup.hasShadow = YES;
     self.popup.acceptsMouseMovedEvents = YES;
-    NSView *content = self.popup.contentView;
-    content.wantsLayer = YES;
-    content.layer.backgroundColor = (FLIsBlood(self.primary) ? FLBloodContainer() : [self.background blendedColorWithFraction:0.045 ofColor:self.ink]).CGColor;
-    content.layer.cornerRadius = 12;
-    content.layer.borderColor = (FLIsBlood(self.primary) ? FLBloodOutline() : [self.ink colorWithAlphaComponent:0.17]).CGColor;
-    content.layer.borderWidth = 1;
+    NSView *menu = [[NSView alloc] initWithFrame:NSMakeRect(0, menuY, width, height)];
+    menu.wantsLayer = YES;
+    menu.layer.backgroundColor = (FLIsBlood(self.primary) ? FLBloodContainer() :
+        [self.background blendedColorWithFraction:0.02 ofColor:self.ink]).CGColor;
+    menu.layer.cornerRadius = 12;
+    menu.layer.borderColor = (FLIsBlood(self.primary) ? FLBloodOutline() : [self.ink colorWithAlphaComponent:0.14]).CGColor;
+    menu.layer.borderWidth = 1;
+    menu.layer.masksToBounds = YES;
+    [self.popup.contentView addSubview:menu];
 
-    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(4, 4, width-8, height-8-searchHeight)];
+    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSInsetRect(menu.bounds, menuPadding, menuPadding-rowGap/2)];
     scroll.drawsBackground = NO;
     scroll.hasVerticalScroller = YES;
     scroll.autohidesScrollers = YES;
@@ -294,7 +333,7 @@ static NSString *normalized(NSString *text) {
     self.table.headerView = nil;
     self.table.style = NSTableViewStylePlain;
     self.table.backgroundColor = NSColor.clearColor;
-    self.table.rowHeight = rowHeight;
+    self.table.rowHeight = rowHeight + rowGap;
     self.table.intercellSpacing = NSZeroSize;
     self.table.focusRingType = NSFocusRingTypeNone;
     [self.table addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect
@@ -309,33 +348,35 @@ static NSString *normalized(NSString *text) {
     column.width = NSWidth(scroll.contentView.bounds);
     [self.table addTableColumn:column];
     scroll.documentView = self.table;
-    [content addSubview:scroll];
-    NSTextField *search = nil;
-    if (searchHeight) {
-        search = [[NSTextField alloc] initWithFrame:NSMakeRect(12, height-31, width-24, 22)];
-        search.bordered = NO;
-        search.drawsBackground = NO;
-        search.font = self.font;
-        search.textColor = self.ink;
-        search.placeholderString = self.japanese ? @"検索" : @"Search";
-        search.accessibilityLabel = search.placeholderString;
-        search.delegate = self;
-        [content addSubview:search];
-        NSView *separator = [[NSView alloc] initWithFrame:NSMakeRect(8, height-searchHeight, width-16, 1)];
-        separator.wantsLayer = YES;
-        separator.layer.backgroundColor = [self.ink colorWithAlphaComponent:0.16].CGColor;
-        [content addSubview:separator];
-        self.empty = [NSTextField labelWithString:self.japanese ? @"該当なし" : @"No matches"];
-        self.empty.font = self.font;
-        self.empty.textColor = [self.ink colorWithAlphaComponent:0.7];
-        self.empty.alignment = NSTextAlignmentCenter;
-        self.empty.frame = NSMakeRect(8, height-searchHeight-32, width-16, 22);
-        [content addSubview:self.empty];
-    }
+    [menu addSubview:scroll];
+    self.empty = [NSTextField labelWithString:self.japanese ? @"該当なし" : @"No matches"];
+    self.empty.font = self.font;
+    self.empty.textColor = [self.ink colorWithAlphaComponent:0.7];
+    self.empty.alignment = NSTextAlignmentCenter;
+    self.empty.frame = NSMakeRect(8, height-31, width-16, 20);
+    [menu addSubview:self.empty];
+
+    NSTextField *search = [NSTextField new];
+    search.bordered = NO;
+    search.drawsBackground = NO;
+    search.focusRingType = NSFocusRingTypeNone;
+    search.usesSingleLineMode = YES;
+    search.font = self.font;
+    search.textColor = self.ink;
+    search.placeholderString = self.japanese ? @"検索" : @"Search";
+    search.accessibilityLabel = self.accessibilityLabel ?: search.placeholderString;
+    search.delegate = self;
+    if (self.selection != NSNotFound) search.stringValue = self.accessibilityValue;
+    CGFloat fieldHeight = ceil(search.intrinsicContentSize.height);
+    search.frame = NSMakeRect(11, inputY + floor((NSHeight(anchor)-fieldHeight)/2), MAX(0,width-45), fieldHeight);
+    [self.popup.contentView addSubview:search];
     [self filter:@""];
     [self.window addChildWindow:self.popup ordered:NSWindowAbove];
     [self.popup makeKeyAndOrderFront:nil];
-    [self.popup makeFirstResponder:search ?: self.table];
+    [self.popup makeFirstResponder:search];
+    NSTextView *editor = (NSTextView *)search.currentEditor;
+    editor.insertionPointColor = self.ink;
+    editor.selectedRange = NSMakeRange(search.stringValue.length, 0);
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(cancelOperation:)
         name:NSApplicationWillResignActiveNotification object:nil];
     // Dismiss on parent scroll or a second press of the trigger, before AppKit
@@ -344,7 +385,15 @@ static NSString *normalized(NSString *text) {
     self.outsideClick = [NSEvent addLocalMonitorForEventsMatchingMask:
         NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown | NSEventMaskScrollWheel handler:^NSEvent *(NSEvent *event) {
         FLSelect *button = weakSelf;
-        if (!button || event.window == button.popup) return event;
+        if (!button) return event;
+        if (event.window == button.popup) {
+            if (event.type == NSEventTypeLeftMouseDown && event.locationInWindow.x >= width-32 &&
+                NSPointInRect(event.locationInWindow, NSMakeRect(0, inputY, width, NSHeight(anchor)))) {
+                [button dismiss];
+                return nil;
+            }
+            return event;
+        }
         BOOL trigger = event.type == NSEventTypeLeftMouseDown && event.window == button.window &&
             NSPointInRect([button convertPoint:event.locationInWindow fromView:nil], button.bounds);
         [button dismiss];
