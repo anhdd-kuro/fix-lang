@@ -153,6 +153,7 @@ static void render(NSDictionary *d) {
     for(NSDictionary *spec in d[@"widgets"]){
         NSView *view=FLWidget(spec,inner,ink,muted,primary,card,selected,[d[@"locked"] boolValue]);
         if(!view) continue;
+        view.identifier=spec[@"id"];
         if([spec[@"kind"] isEqual:@"section"] && y>4) y+=8;
         [view setFrameOrigin:NSMakePoint(24,y)];
         [doc addSubview:view];
@@ -331,6 +332,14 @@ static NSString *command(NSString *op, NSString *key, NSString *v) {
         NSString *file=[directory stringByAppendingPathComponent:@"profiles.json"];
         if ([op isEqual:@"load"]) return [NSFileManager.defaultManager fileExistsAtPath:file] ? (string([NSData dataWithContentsOfFile:file]) ?: @"!") : @"";
         return [bytes(v) writeToFile:file options:NSDataWritingAtomic error:nil]?@"1":@"";
+    }
+    if([op isEqual:@"test-field"] && testing){
+        for(NSView *row in scroll.documentView.subviews) {
+            if(![row.identifier isEqual:key]) continue;
+            NSControl *field=(NSControl *)row.subviews.lastObject;
+            if([field isKindOfClass:NSTextField.class]) return field.enabled ? @"enabled" : @"locked";
+        }
+        return @"";
     }
     if([op isEqual:@"preview"] && testing){
         NSDictionary *data=decode(v);

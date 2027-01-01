@@ -53,10 +53,11 @@ with TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Fixture) as serve
     Thread(target=server.serve_forever, daemon=True).start()
     subprocess.run([str(Path(sys.argv[1]).resolve() if len(sys.argv)>1 else binary),
                     "--smoke", tmp, str(server.server_port)], timeout=150, check=True)
-    assert len(requests) == 6 and "FIXLANG_SECRET_" in requests[0]
+    assert len(requests) == 7 and "FIXLANG_SECRET_" in requests[0]
     assert "Output 2" in requests[2] and "Output 3" in requests[3]
     assert "Text before the caret:" in requests[4]
     assert "What does it mean?" in requests[5] and "Selection" in requests[5]
+    assert "Text before the caret:" in requests[6] and "Draft" in requests[6]
     assert b"abcdefghijklmnopqrstuvw" not in Path(tmp, "history.sqlite").read_bytes()
     assert len(list(Path(tmp).glob("*.png"))) == 38
     print("Discovery, masked correction, combo steps and cancellation, autocomplete, Ask, SQLite, preferences and 38 UI crops passed.")
