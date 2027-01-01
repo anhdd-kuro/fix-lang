@@ -97,27 +97,29 @@ fn inline_event(mut s: State, event: Event) needs { Mac, std.sys.Clock } {
             if dispatch_inline(mut s, token, prefix, parts) { return }
         } else {
             let body = send("inline-body", token, "")
-            if parts[0] == "system" {
-                suggestion = transforms.suggestion(prefix, body)
-            } else {
-                let reply = providers.parse_chat(parts[0], parts[1], body)
-                if reply.error.is_empty() {
-                    suggestion = transforms.suggestion(prefix, reply.text)
-                    if parts[0] == "ollama" && suggestion.contains(" ") && !suggestion.starts_with(" ") &&
-                        latin_letter(std.text.decode_char(prefix, std.text.char_start_before(prefix, prefix.len())).c) &&
-                        latin_letter(std.text.decode_char(suggestion, 0).c) {
-                        suggestion = " $suggestion"
-                    }
-                }
-            }
+            suggestion = inline_reply(parts, prefix, body)
         }
     }
     let _ = send("inline-show", token, suggestion)
 }
 
-priv fn latin_letter(c: u32) -> bool {
-    (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 192 && c <= 591 && c != 215 && c != 247) ||
-        (c >= 7680 && c <= 7935)
+priv fn inline_reply(parts: Vec<str>, prefix: str, body: str) -> str {
+    if parts[0] == "system" { return transforms.suggestion(prefix, body) }
+    let reply = providers.parse_chat(parts[0], parts[1], body)
+    if !reply.error.is_empty() { return "" }
+    transforms.suggestion(prefix, reply.text)
+}
+
+test "Ollama inline replies preserve word boundaries" {
+    let parts = "ollama::test".split("::")
+    let partial = r#"{"done":true,"message":{"content":"{\"suggestion\":\"ing forward to it\"}"}}"#
+    let separate = r#"{"done":true,"message":{"content":"{\"suggestion\":\" the meeting tomorrow.\"}"}}"#
+    let accented = r#"{"done":true,"message":{"content":"{\"suggestion\":\"é demain\"}"}}"#
+    let japanese = r#"{"done":true,"message":{"content":"{\"suggestion\":\"ございます。\"}"}}"#
+    assert inline_reply(parts, "I am look", partial) == "ing forward to it"
+    assert inline_reply(parts, "See you at", separate) == " the meeting tomorrow."
+    assert inline_reply(parts, "Un caf", accented) == "é demain"
+    assert inline_reply(parts, "おはよう", japanese) == "ございます。"
 }
 
 test "inline suggestions always scan the bounded prefix before dispatch" {

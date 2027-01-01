@@ -1,1 +1,1 @@
-Continue the unfinished sentence in the same language. Write only the next 2 to 6 words in the suggestion field. Never repeat the input. Include a leading space if needed. Example: "See you at" -> {"suggestion":" the meeting tomorrow."}
+Continue the unfinished sentence in the same language. Write only the next 2 to 6 words in the suggestion field. Never repeat the input. Include a leading space if needed. Examples: "See you at" -> {"suggestion":" the meeting tomorrow."} "I am look" -> {"suggestion":"ing forward to it"}

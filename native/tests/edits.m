@@ -2,6 +2,7 @@
 #import <Security/Security.h>
 #import <LocalAuthentication/LocalAuthentication.h>
 #include <assert.h>
+#import <objc/runtime.h>
 
 static Boolean interaction = true;
 static BOOL failGet, failDisable, failRestore;
@@ -201,12 +202,10 @@ static void checkPicker(void) {
     NSView *row = FLWidget(spec, 400, NSColor.whiteColor, FLBloodOnSurface(), color(@"#DC1F3A"),
                            FLBloodSurface(), FLBloodContainer(), NO);
     window.contentView = row;
-    [window setFrameOrigin:NSMakePoint(-20000, 500)];
-    [window orderFront:nil];
     FLSelect *picker = row.subviews.lastObject;
     assert([picker accessibilityPerformShowMenu]);
     NSWindow *panel = window.childWindows.firstObject;
-    assert([FLSelect isPickerPanel:panel]);
+    assert([FLSelect isPickerPanel:panel] && !panel.visible);
     assert(NSWidth(panel.frame) == NSWidth(picker.frame));
     NSTextView *editor = (NSTextView *)panel.firstResponder;
     assert([editor isKindOfClass:NSTextView.class]);
@@ -231,7 +230,6 @@ static void checkPicker(void) {
     assert(!picker.isAccessibilityExpanded && [picker.selectedValue isEqual:@"openai::gamma"]);
     assert(events.count == 1 && [events.firstObject[@"value"] isEqual:@"openai::gamma"]);
     [events removeAllObjects];
-    [window orderOut:nil];
 }
 
 static void checkTraySuggestions(void) {
@@ -241,7 +239,6 @@ static void checkTraySuggestions(void) {
                    @"inlineModel":@"Apple Intelligence", @"inlineEnabled":@YES}];
     NSView *view = tray.popover.contentViewController.view;
     window.contentView = view;
-    [window orderFront:nil];
     NSSwitch *toggle = nil;
     FLSelect *picker = nil;
     for (NSView *item in view.subviews) {
@@ -262,7 +259,6 @@ static void checkTraySuggestions(void) {
     assert(events.count == 1 && [events.firstObject[@"id"] isEqual:@"preset/inline/model"]);
     assert([events.firstObject[@"value"] isEqual:@"ollama::small"]);
     [events removeAllObjects];
-    [window orderOut:nil];
 }
 
 static int runFixtureWorker(void) {
@@ -292,25 +288,56 @@ static void checkWorkerReplies(void) {
     assert(!activeWorker && !events.count);
 }
 
-static void checkDashboardDock(void) {
+// Keep the executable background-only. Record dashboard requests without
+// forwarding them to Launch Services or ordering a window onto the screen.
+@interface FLTestApplication : NSApplication
+@property NSApplicationActivationPolicy requestedPolicy;
+@property NSUInteger policyChanges;
+@property NSUInteger activations;
+@end
+
+@implementation FLTestApplication
+- (BOOL)setActivationPolicy:(NSApplicationActivationPolicy)policy {
+    self.requestedPolicy = policy;
+    self.policyChanges++;
+    return YES;
+}
+- (void)activateIgnoringOtherApps:(BOOL)flag { self.activations++; }
+@end
+
+@interface FLTestWindow : NSWindow
+@property NSUInteger shows;
+@end
+
+@implementation FLTestWindow
+- (void)makeKeyAndOrderFront:(id)sender { self.shows++; }
+@end
+
+static void checkDashboardDock(FLTestApplication *app) {
     delegate = [FLApp new];
-    window.delegate = delegate;
-    window.releasedWhenClosed = NO;
-    window.styleMask |= NSWindowStyleMaskClosable;
-    window.alphaValue = 0;
-    command(@"show", @"", @"");
-    assert(window.visible && NSApp.activationPolicy == NSApplicationActivationPolicyRegular);
+    for (NSUInteger cycle = 1; cycle <= 3; cycle++) {
+        // A closed window cannot close again until ordered in. Use a fresh
+        // hidden window for each real AppKit close notification.
+        FLTestWindow *dashboard = [[FLTestWindow alloc] initWithContentRect:NSMakeRect(0,0,420,300)
+            styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO];
+        window = dashboard;
+        window.delegate = delegate;
+        window.releasedWhenClosed = NO;
+        if (cycle == 3) {
+            BOOL handled = [delegate applicationShouldHandleReopen:app hasVisibleWindows:NO];
+            assert(handled);
+        } else {
+            command(@"show", @"", @"");
+        }
+        assert(app.policyChanges == 2 * cycle - 1 && app.requestedPolicy == NSApplicationActivationPolicyRegular);
+        assert(dashboard.shows == 1 && app.activations == cycle);
+        assert(!window.visible && app.activationPolicy != NSApplicationActivationPolicyRegular);
 
-    [window performClose:nil];
-    assert(!window.visible && NSApp.activationPolicy == NSApplicationActivationPolicyAccessory);
-    assert(!events.count);
-    command(@"show", @"", @"");
-    assert(window.visible && NSApp.activationPolicy == NSApplicationActivationPolicyRegular);
-
-    [window close];
-    [delegate applicationShouldHandleReopen:NSApp hasVisibleWindows:NO];
-    assert(window.visible && NSApp.activationPolicy == NSApplicationActivationPolicyRegular);
-    [window close];
+        if (cycle == 1) [window performClose:nil];
+        else [window close];
+        assert(app.policyChanges == 2 * cycle && app.requestedPolicy == NSApplicationActivationPolicyAccessory);
+        assert(!window.visible && !events.count);
+    }
     [delegate quit:nil];
     assert(events.count == 1 && [events.firstObject[@"id"] isEqual:@"quit"]);
 }
@@ -319,7 +346,14 @@ int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc == 2 && !strcmp(argv[1], "--worker")) return runFixtureWorker();
         checkAutomaticKeychain();
-        [NSApplication sharedApplication];
+        FLTestApplication *app = [FLTestApplication sharedApplication];
+        assert([NSApp isKindOfClass:FLTestApplication.class]);
+        assert(app.activationPolicy != NSApplicationActivationPolicyRegular);
+        // FLSelect creates its own private panel. Keep its real field editor
+        // and child-window relationship without making it key.
+        BOOL installed = class_addMethod(NSClassFromString(@"FLSelectPanel"), @selector(makeKeyAndOrderFront:),
+            imp_implementationWithBlock(^(NSPanel *panel, id sender) { (void)panel; (void)sender; }), "v@:@");
+        assert(installed);
         events = [NSMutableArray array];
         window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,420,300)
             styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
@@ -332,7 +366,8 @@ int main(int argc, const char *argv[]) {
         checkEdit(@"password", @"connect/secret", @"page");
         checkEdit(@"field", @"connect/host", @"connect/provider");
         checkWorkerReplies();
-        checkDashboardDock();
+        checkDashboardDock(app);
+        assert(app.activationPolicy != NSApplicationActivationPolicyRegular);
     }
     return 0;
 }
