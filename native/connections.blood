@@ -1,9 +1,5 @@
 namespace fixlang
 
-pub fn provider_ids() -> Vec<str> {
-    ["openai", "openrouter", "anthropic", "bedrock", "ollama", "lmstudio"]
-}
-
 fn provider_title(p: str) -> str {
     match p {
         "openai" => "OpenAI",
@@ -18,20 +14,6 @@ fn provider_title(p: str) -> str {
 
 fn billing_provider(p: str) -> bool {
     p == "openai" || p == "openrouter"
-}
-
-pub fn catalog(s: State, provider: str) -> Vec<providers.Model> {
-    std.json.decode<Vec<providers.Model>>(get(s, "models/$provider", "[]")) ?? []
-}
-
-pub fn models(s: State) -> Vec<str> {
-    let all: Vec<str> = []
-    for p in provider_ids() {
-        for model in catalog(s, p) {
-            if model.provider == p { all.push("$p::${model.id}") }
-        }
-    }
-    all
 }
 
 fn connection_host(s: State, p: str) -> str {

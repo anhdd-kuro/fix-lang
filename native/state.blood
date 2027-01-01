@@ -1,0 +1,65 @@
+namespace fixlang
+
+@derive(std.Json)
+struct Preferences {
+    language: str = "en"
+    theme: str = "Blood"
+    active: str = "default"
+    names: Map<str,str> = Map.new()
+    settings: Map<str,str> = Map.new()
+}
+
+struct State {
+    dir: str = ""
+    prefs: Preferences = Preferences {}
+    page: str = "overview"
+    tab: str = "general"
+    editing: str = ""
+    ja: bool = false
+    days: u64 = 0
+    activity_mode: str = "daily"
+    search: str = ""
+    filter: str = ""
+    detail: u64 = 0
+    offset: u64 = 0
+    notice: str = ""
+    provider: str = "openai"
+    account: providers.Account = providers.Account {}
+    unavailable: Map<str,str> = Map.new()
+    busy: str = ""
+    run: Run = Run {}
+}
+
+struct Run {
+    preset: str = ""
+    context: str = ""
+    source: str = ""
+    app: str = ""
+    question: str = ""
+    metadata: str = ""
+    sequence: Vec<str> = []
+    step: u64 = 0
+    current: str = ""
+    model: str = ""
+    guard: Option<transforms.Guard> = .None
+    direct: bool = false
+    asking: bool = false
+    pending: str = ""
+    uuid: str = ""
+}
+
+fn get(s: State, key: str, fallback: str) -> str {
+    s.prefs.settings.get("${s.prefs.active}/$key") ?? fallback.clone()
+}
+
+fn put(mut s: State, key: str, value: str) {
+    s.prefs.settings.insert("${s.prefs.active}/$key", value.clone())
+}
+
+fn slot(s: State, provider: str, kind: str) -> str {
+    "${s.prefs.active}/$provider/$kind"
+}
+
+fn tr(s: State, en: str, ja: str) -> str {
+    if s.ja { ja.clone() } else { en.clone() }
+}

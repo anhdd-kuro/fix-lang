@@ -1,0 +1,46 @@
+namespace fixlang
+
+pub fn provider_ids() -> Vec<str> {
+    ["openai", "openrouter", "anthropic", "bedrock", "ollama", "lmstudio"]
+}
+
+pub fn catalog(s: State, provider: str) -> Vec<providers.Model> {
+    std.json.decode<Vec<providers.Model>>(get(s, "models/$provider", "[]")) ?? []
+}
+
+pub fn models(s: State) -> Vec<str> {
+    let all: Vec<str> = []
+    for p in provider_ids() {
+        for model in catalog(s, p) {
+            if model.provider == p { all.push("$p::${model.id}") }
+        }
+    }
+    all
+}
+
+fn inherited(s: State, id: str, field: str, fallback: str) -> str {
+    let value = get(s, "preset/$id/$field", "")
+    if value.is_empty() { get(s,field,fallback) } else { value }
+}
+
+fn connected_model(s: State, reference: str) -> Option<providers.Model> {
+    let parts = reference.split("::")
+    if parts.len() != 2 || !provider_ids().contains(parts[0]) { return .None }
+    for model in catalog(s, parts[0]) {
+        if model.provider == parts[0] && model.id == parts[1] {
+            return .Some(model.clone())
+        }
+    }
+    .None
+}
+
+fn suggestion_model(s: State) -> str {
+    let reference = get(s, "autocompleteModel", "")
+    if reference.is_empty() { reference = inherited(s, "ask", "model", "") }
+    if connected_model(s, reference) is .Some(model) {
+        let reply = providers.Reply { model: model.id.clone() }
+        let cost = providers.estimate(model.provider, reply, [model.clone()])
+        if cost.status != "na" { return reference }
+    }
+    ""
+}

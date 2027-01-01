@@ -12,11 +12,6 @@ struct Selection {
     error: str = ""
 }
 
-fn inherited(s: State, id: str, field: str, fallback: str) -> str {
-    let value = get(s, "preset/$id/$field", "")
-    if value.is_empty() { get(s,field,fallback) } else { value }
-}
-
 fn system_text(s: State, id: str, metadata: str) -> str {
     let source = if s.run.step == 0 && !requires_input(s,id) { s.run.app.clone() } else { "" }
     transforms.system(id,get(s,"preset/$id/prompt",""),get(s,"preset/$id/intensity","full"),source,metadata)
@@ -90,10 +85,12 @@ fn run_step(mut s: State) needs { Mac, std.sys.Fs, std.sys.Clock } {
     if step>=s.run.sequence.len() { return }
     let id = s.run.sequence[step].clone()
     let model = inherited(s,id,"model","")
-    let parts = model.split("::")
-    if parts.len()!=2 || !models(s).contains(model) {
-        stop_run(mut s,tr(s,"Connect a provider and choose a model in Settings.","設定でプロバイダーに接続し、モデルを選択してください。"))
-        return
+    let selected = match connected_model(s, model) {
+        .Some(found) => found,
+        .None => {
+            stop_run(mut s,tr(s,"Connect a provider and choose a model in Settings.","設定でプロバイダーに接続し、モデルを選択してください。"))
+            return
+        },
     }
     let ask = requires_input(s,id)
     let payload = step_payload(s,id)
@@ -104,7 +101,7 @@ fn run_step(mut s: State) needs { Mac, std.sys.Fs, std.sys.Clock } {
     let gate = transforms.guard(payload,s.run.metadata,safe_mode(s,ask),send("uuid","",""))
     if gate.confirm {
         let answer = send("confirm",tr(s,"Send possible secrets?","機密情報を送信しますか？"),
-            tr(s,"The text or request context may contain credentials. Send it unchanged to ${parts[0]}?","本文またはコンテキストに認証情報が含まれる可能性があります。${parts[0]} に送信しますか？"))
+            tr(s,"The text or request context may contain credentials. Send it unchanged to ${selected.provider}?","本文またはコンテキストに認証情報が含まれる可能性があります。${selected.provider} に送信しますか？"))
         let _ = history.record(s.dir,if answer=="1" {"confirmed"} else {"cancelled"})
         if answer!="1" {
             popup(s,"idle","")
@@ -117,7 +114,7 @@ fn run_step(mut s: State) needs { Mac, std.sys.Fs, std.sys.Clock } {
     let message = if ask { gate.text.clone() } else { transforms.user(id,gate.text,"","") }
     let reasoning = if id=="ask" || id=="business-writing" || id=="prompt-optimization" { "low" } else { "" }
     let effort = get(s,"preset/$id/reasoning",reasoning)
-    let job = Job { kind:"chat",config:connection(s,parts[0],false), model:parts[1].clone(), system:system, user:message, effort:if effort.is_empty() { get(s,"effort","none") } else { effort } }
+    let job = Job { kind:"chat",config:connection(s,selected.provider,false), model:selected.id.clone(), system:system, user:message, effort:if effort.is_empty() { get(s,"effort","none") } else { effort } }
     s.run.guard = .Some(move gate)
     s.run.model = model
     popup(s,"busy","")
@@ -219,15 +216,6 @@ fn day_key() -> str needs { std.sys.Clock } {
     let now=std.sys.Clock.wall()
     let day=(now.ns / 1000000000 + (std.sys.Clock.zone_offset(now) ?? 0)) / 86400
     "autocomplete/$day"
-}
-
-fn suggestion_model(s: State) -> str {
-    let model=get(s,"autocompleteModel","")
-    if model.is_empty() { model=inherited(s,"ask","model","") }
-    let parts=model.split("::")
-    if parts.len()!=2 || !models(s).contains(model) { return "" }
-    let cost=providers.estimate(parts[0],providers.Reply {model:parts[1].clone()},catalog(s,parts[0]))
-    if cost.status=="na" { "" } else { model }
 }
 
 fn suggest(mut s: State, text: str) needs { Mac, std.sys.Clock } {

@@ -1,0 +1,57 @@
+namespace fixlang
+
+extern service Mac {
+    fn call(op: [u8], id: [u8], message: [u8]) -> u64 = "fl_call"
+    fn read(mut output: [u8]) = "fl_read"
+}
+
+fn send(op: str, id: str, value: str) -> str needs { Mac } {
+    let n = Mac.call(op, id, value)
+    if n == 0 { return "" }
+    let data: Vec<u8> = Vec.filled(n, 0)
+    Mac.read(mut data.slice_mut(0, n))
+    std.text.from_utf8(data) ?? ""
+}
+
+@derive(std.Json)
+struct Widget {
+    kind: str
+    id: str = ""
+    text: str = ""
+    value: str = ""
+    extra: str = ""
+    options: Vec<str> = []
+}
+
+@derive(std.Json)
+struct Event {
+    id: str
+    value: str = ""
+}
+
+@derive(std.Json)
+struct Job {
+    kind: str
+    config: providers.Config
+    model: str = ""
+    system: str = ""
+    user: str = ""
+    effort: str = ""
+    days: u64 = 30
+}
+
+fn start(mut s: State, job: Job) needs { Mac } {
+    if !s.busy.is_empty() { return }
+    s.busy = job.kind.clone()
+    let _ = send("worker", "done/${job.kind}", std.json.encode(job))
+}
+
+fn execute(job: Job) -> str needs { std.sys.Process, std.sys.Clock } {
+    if job.kind == "discover" { return std.json.encode(providers.discover(job.config)) }
+    if job.kind == "usage" {
+        let now = (std.sys.Clock.wall().ns / 1000000000).to_u64()
+        let days = std.num.min(job.days, 90)
+        return std.json.encode(providers.usage(job.config, now - days * 86400))
+    }
+    std.json.encode(providers.chat(job.config, job.model, job.system, job.user, job.effort))
+}

@@ -4,7 +4,7 @@ FixLang is a native macOS menu-bar app for rewriting selected text. It uses Bloo
 
 ## Install or upgrade
 
-**Apple Silicon and macOS 15 or later are required for 0.40.1.** On older macOS versions, stay on [0.38.0](https://github.com/anhdd-kuro/fix-lang/releases/tag/v0.38.0).
+**Apple Silicon and macOS 15 or later are required for 0.40.2.** On older macOS versions, stay on [0.38.0](https://github.com/anhdd-kuro/fix-lang/releases/tag/v0.38.0).
 
 For a new installation run `brew install --cask anhdd-kuro/tap/fixlang` or download the [latest DMG](https://github.com/anhdd-kuro/fix-lang/releases/latest). Releases are ad-hoc signed. macOS may ask you to approve the app.
 
