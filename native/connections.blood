@@ -69,6 +69,12 @@ fn account_rows(s: State, mut rows: Vec<Widget>) {
         rows.push(Widget { kind: "row", text: tr(s, "Credit balance", "クレジット残高"), extra: "USD ${std.text.fmt_f64_fixed(a.balance, 2)}" })
     }
     rows.push(Widget { kind: "row", text: tr(s, "Requests", "リクエスト数"), extra: "${a.requests}" })
+    if a.input_tokens > 0 || a.output_tokens > 0 {
+        let amounts: Vec<u64> = [a.input_tokens, a.output_tokens]
+        rows.push(Widget { kind: "chart", id: "donut", text: tr(s, "Tokens", "トークン"),
+            value: std.json.encode(amounts),
+            options: [tr(s, "Input", "入力"), tr(s, "Output", "出力")] })
+    }
     rows.push(Widget { kind: "row", text: tr(s, "Input tokens", "入力トークン"), extra: "${a.input_tokens}" })
     rows.push(Widget { kind: "row", text: tr(s, "Output tokens", "出力トークン"), extra: "${a.output_tokens}" })
 }

@@ -93,7 +93,7 @@ static NSString *themeName(NSString *identifier) {
         @"tokyo-night": @"Tokyonight · Dark",
         @"vercel-dark": @"Vercel · Dark",
         @"vesper": @"Vesper · Dark",
-        @"vitesse-dark": @"Vitesse Dark · Dark",
+        @"vitesse-dark": @"Blood", // 0.38 persisted its default even without an explicit choice.
         @"vscode-plus-dark": @"VS Code Plus · Dark",
         @"xcode-dark": @"Xcode · Dark",
     };

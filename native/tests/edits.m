@@ -34,12 +34,50 @@ static void checkEdit(NSString *kind, NSString *identifier, NSString *next) {
     [events removeAllObjects];
 }
 
+static void checkControls(void) {
+    NSColor *ink = color(@"#FFFFFF"), *muted = color(@"#aaa79f"), *card = color(@"#141414");
+    NSColor *red = color(@"#DC1F3A"), *wine = color(@"#5A2236"), *green = color(@"#4d9375");
+    NSDictionary *spec = @{@"kind":@"segment", @"id":@"language", @"options":@[@"English",@"日本語"], @"value":@"English"};
+    for (NSColor *primary in @[red, green]) {
+        BOOL blood = [primary isEqual:red];
+        NSColor *accent = blood ? wine : color(@"#2e2e2c");
+        NSView *row = FLWidget(spec, 144, ink, muted, primary, card, accent, NO);
+        FLChoice *choice = row.subviews.lastObject;
+        NSView *thumb = choice.subviews.firstObject;
+        assert(CGColorEqualToColor(thumb.layer.backgroundColor, primary.CGColor));
+        if (blood) {
+            assert(CGColorEqualToColor(choice.layer.backgroundColor, color(@"#141414").CGColor));
+            assert(CGColorEqualToColor(choice.layer.borderColor, color(@"#262626").CGColor));
+            assert([FLBloodSurface() isEqual:color(@"#0A0A0A")]);
+        }
+        assert(NSMinX(thumb.frame) == 4 && NSHeight(thumb.frame) == 24);
+        NSButton *first = choice.subviews[1], *second = choice.subviews[2];
+        assert(NSMinX(second.frame) - NSMaxX(first.frame) == 4);
+        [first performClick:nil];
+        assert(!events.count);
+        [second performClick:nil];
+        assert(events.count == 1 && [events.lastObject[@"value"] isEqual:@"日本語"]);
+        [events removeAllObjects];
+        choice.enabled = NO;
+        assert(!second.enabled);
+        NSDictionary *range = @{@"kind":@"segment", @"id":@"dash/range", @"options":@[@"All",@"30d",@"7d"], @"value":@"30d"};
+        NSView *group = FLWidget(range, 190, ink, muted, primary, card, accent, NO).subviews.lastObject;
+        assert(CGColorEqualToColor(group.subviews.firstObject.layer.backgroundColor, primary.CGColor));
+    }
+    NSDictionary *model = @{@"kind":@"select", @"id":@"model", @"options":@[@"lmstudio::fixture"], @"value":@"lmstudio::fixture"};
+    NSView *row = FLWidget(model, 400, ink, muted, red, card, wine, NO);
+    FLSelect *select = row.subviews.lastObject;
+    assert([select.accessibilityValue isEqual:@"LM Studio · fixture"]);
+    assert([select.selectedValue isEqual:@"lmstudio::fixture"]);
+}
+
 int main(void) {
     @autoreleasepool {
         [NSApplication sharedApplication];
         events = [NSMutableArray array];
         window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,420,300)
             styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+        checkControls();
         checkEdit(@"editor", @"preset/set/preset/correction/prompt", @"key/correction");
         checkEdit(@"password", @"connect/api", @"switch");
         checkEdit(@"password", @"connect/secret", @"page");

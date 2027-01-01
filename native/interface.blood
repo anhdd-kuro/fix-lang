@@ -171,4 +171,12 @@ test "Blood is the default alongside all 92 shared themes" {
     assert theme(State {}).name=="Blood"
     assert list[0].accent=="#5A2236"
     assert list[0].primary=="#DC1F3A"
+    let s = State {}
+    for entry in list {
+        s.prefs.theme = entry.name.clone()
+        let view = base(s)
+        assert view.primary == entry.primary
+        assert view.accent == entry.accent
+        if entry.name == "Vitesse Dark · Dark" { assert view.primary == "#4d9375" }
+    }
 }

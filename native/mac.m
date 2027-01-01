@@ -3,6 +3,8 @@
 #import <Security/Security.h>
 #import "migration.h"
 #import "segments.h"
+#import "BloodPalette.h"
+#import "FLSelect.h"
 
 extern BOOL FLAllowUpdateLaunch(void);
 extern void FLCheckForUpdates(BOOL japanese);
@@ -20,6 +22,7 @@ extern NSView *FLPreview(NSDictionary *, NSString *);
 static NSWindow *window;
 static NSScrollView *scroll;
 static NSDictionary *screen;
+BOOL FLJapanese(void) { return [screen[@"language"] isEqual:@"ja"]; }
 static NSMutableArray *events;
 static NSString *directory;
 static BOOL testing;
@@ -94,6 +97,7 @@ static NSColor *color(NSString *hex) {
 @property NSColor *ink;
 @property NSColor *muted;
 @property NSImageView *icon;
+@property NSTextField *caption;
 @property BOOL chosen;
 @property NSString *targetPage;
 @end
@@ -103,12 +107,14 @@ static NSColor *color(NSString *hex) {
     if (!self.chosen) {
         self.icon.layer.backgroundColor = self.hover.CGColor;
         self.icon.contentTintColor = self.ink;
+        self.caption.textColor = self.ink;
     }
 }
 - (void)mouseExited:(NSEvent *)event {
     if (!self.chosen) {
         self.icon.layer.backgroundColor = nil;
         self.icon.contentTintColor = self.muted;
+        self.caption.textColor = self.muted;
     }
 }
 - (void)resetCursorRects { [self addCursorRect:self.bounds cursor:NSCursor.pointingHandCursor]; }
@@ -121,17 +127,45 @@ static void paint(NSView *v, NSColor *c) {
     v.layer.backgroundColor=c.CGColor;
 }
 
-static void addRail(NSView *sidebar, NSDictionary *d, NSColor *ink, NSColor *muted,
-                    NSColor *selected, NSColor *hover) {
+@interface FLRail : FLCanvas
+@property(copy) NSArray<FLRailItem *> *buttons;
+@property NSView *divider;
+@end
+@implementation FLRail
+- (void)layout {
+    [super layout];
+    CGFloat height = NSHeight(self.bounds), width = NSWidth(self.bounds);
+    NSUInteger count = self.buttons.count;
+    if (!count) return;
+    CGFloat pitch = MIN(65, floor((height - 44) / count));
+    CGFloat settingsTop = height - pitch - 6;
+    for (NSUInteger i = 0; i < count; i++) {
+        CGFloat top = i + 1 == count ? settingsTop : 38 + i * pitch;
+        self.buttons[i].frame = NSMakeRect(0, top, width, pitch);
+    }
+    self.divider.hidden = settingsTop - (38 + (count - 1) * pitch) < 20;
+    self.divider.frame = NSMakeRect((width - 32) / 2, settingsTop - 10, 32, 1);
+}
+@end
+
+static void addRail(FLRail *sidebar, NSDictionary *d, NSColor *foreground, NSColor *background) {
     NSArray *items = d[@"rail"];
-    CGFloat width = NSWidth(sidebar.bounds), height = NSHeight(sidebar.bounds);
-    CGFloat pitch = MIN(61, floor((height - 48) / MAX(1, items.count)));
-    for (NSUInteger i = 0; i < items.count; i++) {
-        NSDictionary *item = items[i];
-        BOOL last = i + 1 == items.count;
-        CGFloat top = last ? height - pitch - 5 : 38 + i * pitch;
-        FLRailItem *button = [[FLRailItem alloc] initWithFrame:NSMakeRect(0, top, width, pitch)];
-        if (last) button.autoresizingMask = NSViewMinYMargin;
+    CGFloat width = NSWidth(sidebar.bounds);
+    BOOL dark = [d[@"dark"] boolValue];
+    BOOL blood = FLIsBlood(color(d[@"primary"]));
+    NSColor *ink = [background blendedColorWithFraction:dark ? 0.86 : 0.95 ofColor:foreground];
+    NSColor *muted = [background blendedColorWithFraction:dark ? 0.52 : 0.68 ofColor:foreground];
+    NSColor *selected = [background blendedColorWithFraction:dark ? 0.04 : 0.09 ofColor:foreground];
+    NSColor *hover = [background blendedColorWithFraction:dark ? 0.02 : 0.045 ofColor:foreground];
+    if (blood) {
+        ink = NSColor.whiteColor;
+        muted = FLBloodOnSurface();
+        selected = FLBloodOutline();
+        hover = FLBloodSurface();
+    }
+    paint(sidebar, background);
+    for (NSDictionary *item in items) {
+        FLRailItem *button = [[FLRailItem alloc] initWithFrame:NSMakeRect(0, 0, width, 65)];
         button.title = @"";
         button.targetPage = item[@"id"];
         button.chosen = [button.targetPage isEqual:d[@"page"]];
@@ -149,52 +183,55 @@ static void addRail(NSView *sidebar, NSDictionary *d, NSColor *ink, NSColor *mut
 
         NSImage *icon = [NSImage imageWithSystemSymbolName:item[@"value"] accessibilityDescription:nil];
         NSImageView *image = [NSImageView imageViewWithImage:[icon imageWithSymbolConfiguration:
-            [NSImageSymbolConfiguration configurationWithPointSize:14 weight:NSFontWeightMedium]]];
-        CGFloat y = floor((pitch - 50) / 2);
-        image.frame = NSMakeRect((width - 30) / 2, y, 30, 30);
+            [NSImageSymbolConfiguration configurationWithPointSize:15 weight:NSFontWeightMedium]]];
+        image.frame = NSMakeRect((width - 32) / 2, 5, 32, 32);
         image.imageScaling = NSImageScaleNone;
         image.contentTintColor = button.chosen ? ink : muted;
         paint(image, button.chosen ? selected : NSColor.clearColor);
-        image.layer.cornerRadius = 8;
-        if (button.chosen) {
-            image.layer.borderWidth = 1;
-            image.layer.borderColor = [ink colorWithAlphaComponent:0.18].CGColor;
-        }
+        image.layer.cornerRadius = 12;
         button.icon = image;
         [button addSubview:image];
         NSTextField *label = [NSTextField labelWithString:item[@"text"]];
         label.alignment = NSTextAlignmentCenter;
-        label.textColor = ink;
-        label.font = FLFont(12, button.chosen ? NSFontWeightSemibold : NSFontWeightRegular);
-        label.frame = NSMakeRect(0, y + 35, width, 16);
+        label.textColor = image.contentTintColor;
+        label.font = FLFont(12, button.chosen ? NSFontWeightMedium : NSFontWeightRegular);
+        label.frame = NSMakeRect(0, 41, width, 18);
+        button.caption = label;
         [button addSubview:label];
         [sidebar addSubview:button];
     }
+    sidebar.buttons = sidebar.subviews;
+    sidebar.divider = [NSView new];
+    paint(sidebar.divider, blood ? FLBloodOutline() : [background blendedColorWithFraction:0.12 ofColor:ink]);
+    [sidebar addSubview:sidebar.divider];
+    sidebar.needsLayout = YES;
 }
 
 extern CGFloat FLLayoutWidgets(NSView *, NSArray *, NSColor *, NSColor *, NSColor *, NSColor *, NSColor *, BOOL);
 
 static void render(NSDictionary *d) {
     CGFloat offset = [screen[@"route"] isEqual:d[@"route"]] ? scroll.contentView.bounds.origin.y : 0;
+    NSView *previous = [screen[@"page"] isEqual:d[@"page"]] ? window.contentView : nil;
+    NSResponder *focus = window.firstResponder;
     screen = d;
     useTypography(d);
     BOOL dark = [d[@"dark"] boolValue];
     window.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
     NSColor *bg = color(d[@"background"]), *primary = color(d[@"primary"]), *selected = color(d[@"accent"]);
-    NSColor *ink = dark ? color(@"#F5F4F3") : color(@"#181819");
-    NSColor *muted = [bg blendedColorWithFraction:0.70 ofColor:ink];
-    NSColor *card = [d[@"accent"] isEqual:@"#5A2236"] ? color(@"#141414") : [bg blendedColorWithFraction:0.045 ofColor:ink];
+    BOOL blood = FLIsBlood(primary);
+    NSColor *ink = blood ? NSColor.whiteColor : dark ? color(@"#F5F4F3") : color(@"#181819");
+    NSColor *muted = blood ? FLBloodOnSurface() : [bg blendedColorWithFraction:0.70 ofColor:ink];
+    NSColor *card = blood ? FLBloodSurface() : [bg blendedColorWithFraction:0.045 ofColor:ink];
     window.backgroundColor = bg;
     NSSize size = window.contentView.bounds.size;
     CGFloat w = size.width, h = size.height, rail = 80, header = 54;
     FLCanvas *root = [[FLCanvas alloc] initWithFrame:NSMakeRect(0, 0, w, h)];
     window.contentView = root;
     paint(root, bg);
-    NSView *sidebar = [[FLCanvas alloc] initWithFrame:NSMakeRect(0, 0, rail, h)];
+    FLRail *sidebar = [[FLRail alloc] initWithFrame:NSMakeRect(0, 0, rail, h)];
     sidebar.autoresizingMask = NSViewHeightSizable;
     [root addSubview:sidebar];
-    paint(sidebar, [bg blendedColorWithFraction:0.065 ofColor:ink]);
-    addRail(sidebar, d, ink, muted, selected, [bg blendedColorWithFraction:0.17 ofColor:ink]);
+    addRail(sidebar, d, ink, blood ? FLBloodContainer() : [bg blendedColorWithFraction:0.06 ofColor:ink]);
 
     CGFloat left = rail + 16, inner = w - left - 16;
     NSTextField *heading = [NSTextField labelWithString:d[@"title"]];
@@ -239,13 +276,17 @@ static void render(NSDictionary *d) {
     scroll.documentView = doc;
     [root addSubview:scroll];
     [doc scrollPoint:NSMakePoint(0, offset)];
+    [FLChoice restoreFrom:previous to:root focus:focus];
     [window displayIfNeeded];
 }
 
 @interface FLApp : NSObject <NSApplicationDelegate, NSWindowDelegate>
 @end
 @implementation FLApp
+- (void)applicationDidResignActive:(NSNotification *)notification { FLFlushSettings(scroll.documentView); }
 - (void)windowDidResignKey:(NSNotification *)notification {
+    for (NSWindow *child in window.childWindows)
+        if ([FLSelect isPickerPanel:child]) return;
     FLFlushSettings(scroll.documentView);
 }
 - (void)quit:(id)sender {

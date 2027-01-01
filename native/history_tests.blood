@@ -151,6 +151,34 @@ test "overview uses local streaks and a two-hour window across midnight" {
     }
 }
 
+test "chart ranges use whole local days and preserve per-preset counts" {
+    provide { std.sys.Host, SQLite } {
+        let t = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let dir = t.path()
+        let sql = schema()
+        sql.push("""
+            INSERT INTO history (feature_id,timestamp,preset_name,prompt_tokens,completion_tokens)
+            SELECT 'corrections',datetime(date('now','localtime',offset)||hour,'utc'),preset,10,20 FROM (
+                SELECT '-6 days' offset,' 00:00' hour,'A' preset
+                UNION ALL SELECT '-6 days',' 12:00','B'
+                UNION ALL SELECT '-6 days',' 19:00','A'
+                UNION ALL SELECT '-7 days',' 23:59','C'
+                UNION ALL SELECT '-1 day',' 09:00','C'
+            );
+            COMMIT;
+            """)
+        assert execute(dir, sql, "")
+        let week = summary(dir, 7)
+        assert week.count == 4 && week.dates.len() == 2
+        assert week.dates[0].tokens == 90
+        assert week.dates[0].by_preset.get("A")? == 2
+        assert week.dates[0].by_preset.get("B")? == 1
+        assert week.dates[1].by_preset.get("C")? == 1
+        assert summary(dir, 30).count == 5
+    }
+}
+
 test "overview breaks peak hour ties early and ignores missing models" {
     provide { std.sys.Host, SQLite } {
         let t = std.r#test.TempDir.new()?

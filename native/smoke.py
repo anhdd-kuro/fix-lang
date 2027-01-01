@@ -43,7 +43,7 @@ class Fixture(BaseHTTPRequestHandler):
 def run_harness(directory, name, *sources):
     harness = str(Path(directory, name))
     subprocess.run(["/usr/bin/clang", "-fobjc-arc", "-Wall", "-Wextra", "-Werror",
-                    f"tests/{name}.m", *sources, "-framework", "Cocoa",
+                    f"tests/{name}.m", *sources, "-framework", "Cocoa", "-framework", "QuartzCore",
                     "-framework", "Security", "-framework", "Carbon", "-lsqlite3", "-o", harness],
                    cwd=Path(__file__).resolve().parent, check=True)
     subprocess.run([harness], timeout=30, check=True)
@@ -51,7 +51,7 @@ def run_harness(directory, name, *sources):
 
 with TemporaryDirectory() as tmp:
     run_harness(tmp, "updater")
-    run_harness(tmp, "edits", "popups.m", "shortcuts.m", "legacy-preferences.m",
+    run_harness(tmp, "edits", "segments.m", "FLSelect.m", "charts.m", "popups.m", "shortcuts.m", "legacy-preferences.m",
                 "migration.m", "legacy-secrets.m", "updater.m")
     print("Pending prompts, keys and endpoints commit before tray and shortcut actions.")
 
@@ -65,5 +65,5 @@ with TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Fixture) as serve
     assert "What does it mean?" in requests[5] and "Selection" in requests[5]
     assert "Text before the caret:" in requests[6] and "Draft" in requests[6]
     assert b"abcdefghijklmnopqrstuvw" not in Path(tmp, "history.sqlite").read_bytes()
-    assert len(list(Path(tmp).glob("*.png"))) == 38
-    print("Discovery, masked correction, combo steps and cancellation, autocomplete, Ask, SQLite, preferences and 38 UI crops passed.")
+    assert len(list(Path(tmp).glob("*.png"))) == 44
+    print("Discovery, masked correction, combo steps and cancellation, autocomplete, Ask, SQLite, preferences and 44 UI crops passed.")

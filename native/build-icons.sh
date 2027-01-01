@@ -18,6 +18,6 @@ done
 iconutil -c icns "$tmp/icon.iconset" -o "$out/icon.icns"
 
 # Use the same glyph without the macOS tile and enlarge it for the menu bar.
-sed -e '/id="tile-shape"/d' -e 's/viewBox="0 0 512 512"/viewBox="81 85 372 372"/' \
-    -e 's/fill="url(#ruby)"/fill="#F12B46"/' resources/icon.svg > "$tmp/tray.svg"
+sed -e '/id="tile-shape"/d' -e 's/viewBox="0 0 512 512"/viewBox="82 89 356 356"/' \
+    -e 's/fill="url(#ruby)"/fill="#DC1F3A"/' resources/icon.svg > "$tmp/tray.svg"
 render "$tmp/tray.svg" 40 "$out/tray.png"
