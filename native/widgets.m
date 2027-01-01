@@ -9,6 +9,45 @@ extern void FLQueueEdit(NSString *identifier, NSString *value);
 extern BOOL FLJapanese(void);
 extern NSView *FLChart(NSDictionary *, CGFloat, NSColor *, NSColor *, NSColor *, NSColor *);
 
+// AppKit uses this rectangle for both inactive text and the shared field editor.
+static NSRect FLFieldRect(NSRect bounds, NSFont *font) {
+    // Match FLSelect's 13-point inset including the field editor's 2-point padding.
+    CGFloat inset = MIN(11, NSWidth(bounds) / 2);
+    CGFloat height = ceil([@"Ag" sizeWithAttributes:@{NSFontAttributeName:font}].height);
+    NSRect rect = NSInsetRect(bounds, inset, 0);
+    rect.size.height = MIN(height, NSHeight(bounds));
+    rect.origin.y = floor(NSMidY(bounds) - rect.size.height / 2);
+    return rect;
+}
+
+@interface FLTextCell : NSTextFieldCell @end
+@implementation FLTextCell
+- (NSRect)drawingRectForBounds:(NSRect)bounds { return FLFieldRect(bounds, self.font); }
+- (void)drawWithFrame:(NSRect)frame inView:(NSView *)view {
+    if (view.layer.borderWidth > 0) [self drawInteriorWithFrame:frame inView:view];
+    else [super drawWithFrame:frame inView:view];
+}
+@end
+
+@interface FLSecureCell : NSSecureTextFieldCell @end
+@implementation FLSecureCell
+- (NSRect)drawingRectForBounds:(NSRect)bounds { return FLFieldRect(bounds, self.font); }
+- (void)drawWithFrame:(NSRect)frame inView:(NSView *)view {
+    if (view.layer.borderWidth > 0) [self drawInteriorWithFrame:frame inView:view];
+    else [super drawWithFrame:frame inView:view];
+}
+@end
+
+@interface FLTextField : NSTextField @end
+@implementation FLTextField
++ (Class)cellClass { return FLTextCell.class; }
+@end
+
+@interface FLSecureField : NSSecureTextField @end
+@implementation FLSecureField
++ (Class)cellClass { return FLSecureCell.class; }
+@end
+
 @interface FLWidgetView : NSView <NSTextFieldDelegate, NSTextViewDelegate>
 @property(copy) NSString *actionID;
 @property(copy) NSString *clickValue;
@@ -450,6 +489,7 @@ NSView *FLWidget(NSDictionary *w, CGFloat width, NSColor *ink, NSColor *muted,
         } else if (toggle) {
             NSButton *check = [NSButton checkboxWithTitle:text target:root action:@selector(toggle:)];
             check.state = [value isEqual:@"1"] ? NSControlStateValueOn : NSControlStateValueOff;
+            if ([extra isEqual:@"disabled"]) check.enabled = NO;
             control = check;
         } else if ([kind isEqual:@"select"]) {
             BOOL model = [root.actionID isEqual:@"model"] || [root.actionID hasSuffix:@"/model"] ||
@@ -458,7 +498,7 @@ NSView *FLWidget(NSDictionary *w, CGFloat width, NSColor *ink, NSColor *muted,
             FLSelect *menu = [FLSelect selectWithLabels:labels values:options selected:value
                 background:blood ? FLBloodSurface() : [card blendedColorWithFraction:0.025 ofColor:ink] ink:ink primary:primary
                 japanese:FLJapanese() target:root action:@selector(selectItem:)];
-            if (model) menu.placeholder = FLJapanese() ? @"モデルを選択" : @"Choose a model";
+            if (model) menu.placeholder = extra.length ? extra : (FLJapanese() ? @"モデルを選択" : @"Choose a model");
             if (!text.length) menu.accessibilityLabel = FLJapanese() ? @"プリセット" : @"Preset";
             control = menu;
         } else if ([kind isEqual:@"segment"]) {
@@ -483,14 +523,15 @@ NSView *FLWidget(NSDictionary *w, CGFloat width, NSColor *ink, NSColor *muted,
             field.action = @selector(search:);
             control = field;
         } else if ([kind isEqual:@"field"] || [kind isEqual:@"password"]) {
-            NSTextField *field = [kind isEqual:@"password"] ? [NSSecureTextField new] : [NSTextField new];
+            NSTextField *field = [kind isEqual:@"password"] ? [FLSecureField new] : [FLTextField new];
+            // Borderless cells bypass drawingRectForBounds when editing. Keep bezel
+            // layout in both themes and let Blood supply its own background.
             field.bezelStyle = NSTextFieldRoundedBezel;
+            field.usesSingleLineMode = YES;
             if (blood) {
-                field.bordered = NO;
-                field.bezeled = NO;
-                field.backgroundColor = FLBloodSurface();
-                field.textColor = ink;
                 field.wantsLayer = YES;
+                field.layer.backgroundColor = FLBloodSurface().CGColor;
+                field.textColor = ink;
                 field.layer.cornerRadius = 6;
                 FLBloodBorder(field);
             }
@@ -503,9 +544,10 @@ NSView *FLWidget(NSDictionary *w, CGFloat width, NSColor *ink, NSColor *muted,
         if (control) {
             if (locked && ![root.actionID isEqual:@"tabs"] && ![root.actionID hasPrefix:@"dash/"]) control.enabled = NO;
             if (text.length) control.accessibilityLabel = text;
-            if (search || toggle || [kind isEqual:@"select"] || [kind isEqual:@"field"]) control.font = FLFont(13, NSFontWeightRegular);
+            BOOL input = [control isKindOfClass:NSTextField.class];
+            if (input || toggle || [kind isEqual:@"select"]) control.font = FLFont(13, NSFontWeightRegular);
             if (![control isKindOfClass:FLChoice.class]) [control sizeToFit];
-            CGFloat size = MAX(30, NSHeight(control.frame));
+            CGFloat size = MAX(input ? 32 : 30, NSHeight(control.frame));
             CGFloat length = width - fieldX;
             if (button || toggle) {
                 length = MIN(width, ceil(NSWidth(control.frame)) + (button ? 24 : 0));

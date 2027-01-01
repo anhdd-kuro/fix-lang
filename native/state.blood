@@ -10,6 +10,7 @@ struct Preferences {
 }
 
 struct State {
+    on_device: bool = false
     dir: str = ""
     prefs: Preferences = Preferences {}
     page: str = "overview"

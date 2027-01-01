@@ -1,3 +1,3 @@
-This is a Blood package (`package.blood` + `.blood` files).
-Run `blood guide` for syntax/laws, `blood guide std` for typed stdlib signatures, and `blood guide list` for all topics.
-Run `blood check` and `blood test` after edits (both auto-sync disk).
+# Native package
+
+Follow [the repository guide](../AGENTS.md) for Blood conventions, data boundaries, tests and releases. All commands in its build and verification section run from this directory. See [README.md](README.md) for the signed app, compatibility and smoke fixtures.

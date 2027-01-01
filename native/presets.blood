@@ -169,12 +169,13 @@ priv fn transform_rows(s: State, id: str, mut rows: Vec<Widget>) {
     rows.push(Widget { kind: "button", id: "preset/duplicate/$id", text: tr(s, "Duplicate preset", "プリセットを複製") })
 }
 
-fn preset_settings(s: State, mut rows: Vec<Widget>) {
+fn preset_settings(s: State, mut rows: Vec<Widget>) needs { Mac } {
     if s.tab == "security" {
         security_rows(s, mut rows)
         return
     }
     if s.tab == "autocomplete" {
+        rows.push(Widget { kind: "section", text: tr(s, "Ask AI", "AI に質問") })
         rows.push(Widget {
             kind: "toggle", id: "preset/set/autocomplete",
             text: tr(s, "Suggest as you type in Ask AI", "Ask AI の入力中に候補を表示"),
@@ -192,6 +193,7 @@ fn preset_settings(s: State, mut rows: Vec<Widget>) {
             kind: "field", id: "preset/cap", text: tr(s, "Daily cost limit (USD)", "1 日の費用上限（USD）"),
             value: get(s, "autocompleteCap", "5")
         })
+        inline_settings(s, mut rows, send("trusted", "", "") == "1")
         return
     }
     let combo = s.tab == "combos"
@@ -381,6 +383,13 @@ fn preset_event(mut s: State, id: str, value: str) -> bool needs { Mac } {
         "duplicate" => create_preset(mut s, target),
         "delete" => remove_preset(mut s, target),
         "limit" | "mode" | "entropy" | "deny" => security_event(mut s, action, value),
+        "inline" => {
+            if parts.len() != 3 { return false }
+            if target == "add" {
+                let apps = std.json.decode<Vec<Focus>>(send("choose-apps", "", "")) ?? []
+                for app in apps { inline_add_app(mut s, app.bundle, app.app) }
+            } else { inline_setting_event(mut s, target, value) }
+        },
         "cap" => {
             let cap = std.num.parse_f64(value.trim()) ?? -1.0
             if cap >= 0.0 && cap <= 100.0 { put(mut s, "autocompleteCap", value.trim()) }

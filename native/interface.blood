@@ -33,6 +33,10 @@ struct View {
     language: str
     model: str = ""
     models: Vec<str> = []
+    inlineModels: Vec<str> = []
+    inlineModel: str = ""
+    inlineEnabled: bool = false
+    inlineSetup: str = ""
     output: str = ""
     effort: str = ""
     usage: str = ""
@@ -56,10 +60,31 @@ fn base(s: State) -> View {
     }
 }
 
-fn tray(s: State) needs { Mac } {
+fn inline_setup(s: State, trusted: bool, day: str) -> str {
+    if !inline_enabled(s) { return "" }
+    let model = inline_model(s)
+    if model.is_empty() { return tr(s, "Choose a model", "モデルを選択") }
+    if inline_apps(s).is_empty() { return tr(s, "Choose an app", "アプリを選択") }
+    if !trusted { return tr(s, "Allow Accessibility access", "アクセシビリティを許可") }
+    if model.starts_with("openrouter::") && inline_limit_reached(s, model.split("::")[1], day) {
+        return tr(s, "Daily limit reached", "本日の上限に達しました")
+    }
+    ""
+}
+
+fn tray(s: State) needs { Mac, std.sys.Clock } {
+    let _ = refresh_tray(s)
+}
+
+// Return the setup state shown to the user after saving the switch.
+fn refresh_tray(s: State) -> bool needs { Mac, std.sys.Clock } {
     let v = base(s)
     v.model = get(s,"model","")
     v.models = models(s)
+    v.inlineModels = inline_options(s)
+    v.inlineModel = inline_label(s)
+    v.inlineEnabled = inline_enabled(s)
+    if v.inlineEnabled { v.inlineSetup = inline_setup(s, send("trusted","","")=="1", day_key()) }
     v.profile = s.prefs.names.get(s.prefs.active) ?? ""
     v.usage = tr(s,"Usage","使用量")
     if s.account.spend>=0.0 && s.account.error.is_empty() && billing_provider(s.provider) {
@@ -75,6 +100,7 @@ fn tray(s: State) needs { Mac } {
     v.output = get(s, "output", "direct")
     v.effort = get(s, "effort", "none")
     let _ = send("tray", "", std.json.encode(v))
+    !v.inlineSetup.is_empty()
 }
 
 fn pages() -> Vec<str> {

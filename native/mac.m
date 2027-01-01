@@ -1,11 +1,14 @@
 #import <Cocoa/Cocoa.h>
 #import <Carbon/Carbon.h>
 #import <Security/Security.h>
+#import <LocalAuthentication/LocalAuthentication.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <fcntl.h>
 #import "migration.h"
 #import "segments.h"
 #import "BloodPalette.h"
 #import "FLSelect.h"
+#import "FLInline.h"
 
 extern BOOL FLAllowUpdateLaunch(void);
 extern void FLCheckForUpdates(BOOL japanese);
@@ -373,26 +376,62 @@ static NSString *start(NSString *testPath) {
     return directory;
 }
 
+// Legacy file-based Keychains can prompt despite LAContext. All provider
+// lookups run serially on the main thread. Limit the process-wide change
+// to the synchronous automatic read.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+static OSStatus automaticRead(CFDictionaryRef query, CFTypeRef *data) {
+    Boolean allowed;
+    OSStatus result = SecKeychainGetUserInteractionAllowed(&allowed);
+    if (result != errSecSuccess) return result;
+    if (!allowed) return SecItemCopyMatching(query, data);
+    @try {
+        result = SecKeychainSetUserInteractionAllowed(false);
+        if (result == errSecSuccess) result = SecItemCopyMatching(query, data);
+    } @finally {
+        OSStatus restored = SecKeychainSetUserInteractionAllowed(allowed);
+        if (restored != errSecSuccess) result = restored;
+    }
+    return result;
+}
+#pragma clang diagnostic pop
+
 static NSString *keychain(NSString *op, NSString *account, NSString *value) {
     if (testing || !account.length) return @"";
     // Ad-hoc updates can prompt again per item. Reuse successful reads for
     // this process only and remove them on any attempted account change.
     static NSMutableDictionary<NSString *,NSString *> *sessionKeys;
     static NSMutableDictionary<NSString *,NSDate *> *denied;
+    static NSMutableDictionary<NSString *,NSDate *> *automaticDenied;
     static BOOL warned;
     if (!sessionKeys) {
         sessionKeys=[NSMutableDictionary dictionary];
         denied=[NSMutableDictionary dictionary];
+        automaticDenied=[NSMutableDictionary dictionary];
     }
     NSDictionary *q=@{(__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,
         (__bridge id)kSecAttrService:FLProviderService,(__bridge id)kSecAttrAccount:account};
-    if ([op isEqual:@"secret"]) {
+    BOOL automatic = [op isEqual:@"automatic-secret"];
+    if (automatic || [op isEqual:@"secret"]) {
         if (sessionKeys[account]) return sessionKeys[account];
+        if (automatic && automaticDenied[account].timeIntervalSinceNow>0) return @"";
         if (denied[account].timeIntervalSinceNow>0) return @"";
         NSMutableDictionary *read=[q mutableCopy];
         read[(__bridge id)kSecReturnData]=@YES;
+        if (automatic) {
+            LAContext *context = [LAContext new];
+            context.interactionNotAllowed = YES;
+            read[(__bridge id)kSecUseAuthenticationContext] = context;
+        }
         CFTypeRef data=NULL;
-        OSStatus result=SecItemCopyMatching((__bridge CFDictionaryRef)read,&data);
+        CFDictionaryRef query = (__bridge CFDictionaryRef)read;
+        OSStatus result = automatic ? automaticRead(query, &data) : SecItemCopyMatching(query, &data);
+        NSString *key = string(CFBridgingRelease(data));
+        if (automatic && (result != errSecSuccess || !key.length)) {
+            automaticDenied[account] = [NSDate dateWithTimeIntervalSinceNow:60];
+            return @"";
+        }
         if(result!=errSecSuccess) {
             if (result!=errSecItemNotFound) denied[account]=[NSDate dateWithTimeIntervalSinceNow:60];
             if (result!=errSecItemNotFound && !warned) {
@@ -405,12 +444,12 @@ static NSString *keychain(NSString *op, NSString *account, NSString *value) {
             }
             return @"";
         }
-        NSString *key=string(CFBridgingRelease(data));
         if (key.length) sessionKeys[account]=key;
         return key ?: @"";
     }
     [sessionKeys removeObjectForKey:account];
     [denied removeObjectForKey:account];
+    [automaticDenied removeObjectForKey:account];
     OSStatus result;
     if(!value.length) {
         result=SecItemDelete((__bridge CFDictionaryRef)q);
@@ -469,6 +508,7 @@ static void worker(NSString *identifier, NSString *payload) {
 }
 
 static NSString *command(NSString *op, NSString *key, NSString *v) {
+    if ([op hasPrefix:@"inline-"]) return testing ? @"" : FLInlineCommand(op, key, v);
     if([op isEqual:@"init"]) return start(v);
     if([op isEqual:@"next"]){
         while(!events.count) @autoreleasepool {
@@ -494,7 +534,7 @@ static NSString *command(NSString *op, NSString *key, NSString *v) {
         return @"";
     }
     if([op isEqual:@"worker"]){ worker(key,v); return @""; }
-    if([op isEqual:@"secret"] || [op isEqual:@"store"]) return keychain(op,key,v);
+    if([op isEqual:@"automatic-secret"] || [op isEqual:@"secret"] || [op isEqual:@"store"]) return keychain(op,key,v);
     if([op isEqual:@"uuid"]) return NSUUID.UUID.UUIDString;
     if([op isEqual:@"now"]) return [NSString stringWithFormat:@"%lld",(long long)NSDate.date.timeIntervalSince1970];
     if([op isEqual:@"version"]) return [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"dev";
@@ -528,13 +568,23 @@ static NSString *command(NSString *op, NSString *key, NSString *v) {
             NSWindow *host=[[NSWindow alloc] initWithContentRect:view.bounds styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
             host.contentView=view;
             [host displayIfNeeded];
-            NSRect area=[kind isEqual:@"tray"] ? NSMakeRect(6,44,320,230) : NSMakeRect(8,7,[kind isEqual:@"ask"] ? 604 : 544,252);
+            NSRect area=[kind isEqual:@"tray"] ? NSMakeRect(6,425,324,110) : NSMakeRect(8,7,[kind isEqual:@"ask"] ? 604 : 544,252);
             NSBitmapImageRep *rep=[view bitmapImageRepForCachingDisplayInRect:area];
             [view cacheDisplayInRect:area toBitmapImageRep:rep];
             NSString *name=[NSString stringWithFormat:@"%@-%@.png",kind,key];
             if(![[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[directory stringByAppendingPathComponent:name] atomically:YES]) return @"";
         }
         return @"1";
+    }
+    if ([op isEqual:@"test-suggestions"] && testing) {
+        NSView *document = scroll.documentView;
+        for (NSView *row in document.subviews) {
+            if (![row.identifier isEqual:@"preset/inline/enabled"]) continue;
+            [document scrollPoint:NSMakePoint(0, MAX(0, NSMinY(row.frame) - 54))];
+            [window displayIfNeeded];
+            return @"1";
+        }
+        return @"";
     }
     if([op isEqual:@"snapshot"] && testing){
         NSView *view=window.contentView;
@@ -563,6 +613,22 @@ static NSString *command(NSString *op, NSString *key, NSString *v) {
         NSSavePanel *p=[NSSavePanel savePanel];
         p.nameFieldStringValue=key;
         if([p runModal]==NSModalResponseOK && [bytes(v) writeToURL:p.URL atomically:YES]) return @"1";
+    }
+    if ([op isEqual:@"choose-apps"]) {
+        NSOpenPanel *panel = [NSOpenPanel openPanel];
+        panel.allowedContentTypes = @[UTTypeApplicationBundle];
+        panel.allowsMultipleSelection = YES;
+        panel.directoryURL = [NSURL fileURLWithPath:@"/Applications" isDirectory:YES];
+        if ([panel runModal] != NSModalResponseOK) return @"[]";
+        NSMutableArray *apps = [NSMutableArray array];
+        for (NSURL *url in panel.URLs) {
+            NSBundle *bundle = [NSBundle bundleWithURL:url];
+            NSString *name = [NSFileManager.defaultManager displayNameAtPath:url.path];
+            if ([name.pathExtension.lowercaseString isEqual:@"app"]) name = name.stringByDeletingPathExtension;
+            if (bundle.bundleIdentifier.length && name.length)
+                [apps addObject:@{@"bundle":bundle.bundleIdentifier, @"app":name}];
+        }
+        return json(apps);
     }
     if([op isEqual:@"openfile"]){
         NSOpenPanel *p=[NSOpenPanel openPanel];

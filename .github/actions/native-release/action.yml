@@ -1,5 +1,5 @@
 name: Build and validate FixLang for macOS
-description: Run the native release checks on the same Apple Silicon runner for pull requests and releases.
+description: Run the native release checks on the same Apple Silicon runner for pull requests, pushes to main and releases.
 runs:
   using: composite
   steps:
@@ -23,11 +23,11 @@ runs:
     - name: Verify native app and migration
       shell: bash
       working-directory: native
+      env:
+        DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       run: |
         set -euo pipefail
-        version="$(node -p 'require("../package.json").version')"
-        test "$(plutil -extract CFBundleShortVersionString raw Info.plist)" = "$version"
-        test "$(plutil -extract CFBundleVersion raw Info.plist)" = "$version"
+        version="$(python3 version.py)"
         # A clean runner has no dependency receipts yet. Verify the fetch
         # against the checked-in lock before running any dependency code.
         blood pkg fetch
@@ -37,6 +37,7 @@ runs:
         blood --frozen test --engine native
         ./verify-migration.sh
         ./build.sh
+        test -s dist/FixLang.app/Contents/Frameworks/InlineModel.dylib
         python3 smoke.py
         ./package-dmg.sh
         cd dist

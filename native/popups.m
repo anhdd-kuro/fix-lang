@@ -163,6 +163,7 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
 
 @interface FLTrayController : NSObject <NSPopoverDelegate>
 @property(nonatomic, strong) NSStatusItem *item;
+@property(nonatomic) BOOL enablingSuggestions;
 @property(nonatomic, strong) NSPopover *popover;
 @end
 
@@ -195,7 +196,10 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
 
 - (void)toggle:(NSButton *)sender {
     if (self.popover.shown) [self.popover performClose:nil];
-    else [self.popover showRelativeToRect:sender.bounds ofView:sender preferredEdge:NSRectEdgeMinY];
+    else {
+        FLAction(@"tray-open", @"");
+        [self.popover showRelativeToRect:sender.bounds ofView:sender preferredEdge:NSRectEdgeMinY];
+    }
 }
 
 - (void)navigate:(NSButton *)sender {
@@ -210,7 +214,13 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
 }
 
 - (void)chooseModel:(FLSelect *)sender {
-    if (sender.selectedValue.length) FLAction(@"model", sender.selectedValue);
+    if (sender.selectedValue.length) FLAction(sender.identifier, sender.selectedValue);
+}
+
+- (void)toggleSuggestions:(NSSwitch *)sender {
+    BOOL enabling = sender.state == NSControlStateValueOn;
+    self.enablingSuggestions = enabling;
+    FLAction(enabling ? @"tray-inline-enable" : sender.identifier, enabling ? @"1" : @"0");
 }
 
 - (void)selectSegment:(FLChoice *)sender {
@@ -293,6 +303,7 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
     if (models.count) {
         FLSelect *picker = [FLSelect selectWithLabels:FLModelLabels(models) values:models selected:model
             background:view.background ink:view.ink primary:view.primary japanese:ja target:self action:@selector(chooseModel:)];
+        picker.identifier = @"model";
         picker.frame = frame;
         picker.placeholder = ja ? @"モデルを選択" : @"Choose a model";
         picker.accessibilityLabel = title;
@@ -318,9 +329,44 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
     refresh.accessibilityLabel = refresh.toolTip;
 }
 
+- (void)suggestions:(NSDictionary *)data in:(FLContent *)view japanese:(BOOL)ja {
+    [view surface:NSMakeRect(13, 436, 310, 89) color:view.card radius:12];
+    NSString *title = ja ? @"ほかのアプリでの入力補完" : @"Suggestions in other apps";
+    NSString *setup = data[@"inlineSetup"];
+    if (self.enablingSuggestions && setup.length) [self.popover performClose:nil];
+    self.enablingSuggestions = NO;
+    [view label:setup.length ? setup : title frame:NSMakeRect(25, 450, 230, 20)];
+    NSSwitch *toggle = [NSSwitch new];
+    toggle.identifier = @"preset/inline/enabled";
+    toggle.accessibilityLabel = title;
+    if (setup.length) toggle.accessibilityHelp = setup;
+    toggle.target = self;
+    toggle.action = @selector(toggleSuggestions:);
+    toggle.state = [data[@"inlineEnabled"] boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
+    [toggle sizeToFit];
+    [toggle setFrameOrigin:NSMakePoint(311 - NSWidth(toggle.frame), 459 - floor(NSHeight(toggle.frame)/2))];
+    [view addSubview:toggle];
+
+    NSArray *options = data[@"inlineModels"] ?: @[];
+    FLSelect *picker = [FLSelect selectWithLabels:FLModelLabels(options) values:options
+        selected:data[@"inlineModel"] ?: @"" background:view.background ink:view.ink primary:view.primary
+        japanese:ja target:self action:@selector(chooseModel:)];
+    picker.identifier = @"preset/inline/model";
+    picker.accessibilityLabel = ja ? @"入力補完モデル" : @"Suggestion model";
+    picker.placeholder = options.count ? (ja ? @"モデルを選択" : @"Choose a model") :
+        (ja ? @"利用可能なモデルなし" : @"No models available");
+    picker.frame = NSMakeRect(25, 479, 250, 32);
+    [view addSubview:picker];
+    NSButton *settings = [view button:@"" symbol:setup.length ? @"exclamationmark.circle" : @"slider.horizontal.3" frame:NSMakeRect(279, 479, 32, 32)
+                                 target:self action:@selector(navigate:)];
+    settings.identifier = @"inline-settings";
+    settings.toolTip = setup.length ? setup : (ja ? @"アプリとモデルを設定" : @"Manage apps and models");
+    settings.accessibilityLabel = settings.toolTip;
+}
+
 - (void)update:(NSDictionary *)data {
     BOOL ja = [data[@"language"] isEqual:@"ja"];
-    FLContent *view = [[FLContent alloc] initWithData:data width:336 height:487];
+    FLContent *view = [[FLContent alloc] initWithData:data width:336 height:588];
     [view button:ja ? @"  概要" : @"  Overview" symbol:@"square.grid.2x2" frame:NSMakeRect(9, 9, 104, 32)
            target:self action:@selector(navigate:)].identifier = @"overview";
     NSArray *actions = @[@"updates", @"settings", @"ask", @"quit"];
@@ -361,9 +407,10 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
     [self model:data in:view japanese:ja];
     [self effort:data[@"effort"] in:view japanese:ja];
 
-    [view surface:NSMakeRect(13, 436, 310, 38) color:view.card radius:12];
+    [self suggestions:data in:view japanese:ja];
+    [view surface:NSMakeRect(13, 537, 310, 38) color:view.card radius:12];
     NSButton *profile = [view button:data[@"profile"] ?: @"" symbol:@"person.crop.circle"
-                               frame:NSMakeRect(16, 439, 304, 32) target:self action:@selector(navigate:)];
+                               frame:NSMakeRect(16, 540, 304, 32) target:self action:@selector(navigate:)];
     profile.identifier = @"switch";
     profile.toolTip = ja ? @"プロファイルを切り替え" : @"Switch profile";
     profile.accessibilityLabel = [NSString stringWithFormat:@"%@, %@", profile.toolTip, profile.title];
