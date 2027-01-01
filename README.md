@@ -4,7 +4,7 @@ FixLang is a native macOS menu-bar app for rewriting selected text. It uses Bloo
 
 ## Install or upgrade
 
-**Apple Silicon and macOS 15 or later are required for 0.40.4.** On older macOS versions, stay on [0.38.0](https://github.com/anhdd-kuro/fix-lang/releases/tag/v0.38.0).
+**Apple Silicon and macOS 15 or later are required for 0.41.0.** On older macOS versions, stay on [0.38.0](https://github.com/anhdd-kuro/fix-lang/releases/tag/v0.38.0).
 
 For a new installation run `brew install --cask anhdd-kuro/tap/fixlang` or download the [latest DMG](https://github.com/anhdd-kuro/fix-lang/releases/latest). Releases are ad-hoc signed. macOS may ask you to approve the app.
 
@@ -39,6 +39,12 @@ Select text in another app and press a shortcut. Choose **Direct paste** to repl
 
 Ask AI accepts a question with optional selection or clipboard context. With autocomplete enabled, press Tab to accept a suggestion and Escape to dismiss it.
 
+### Suggestions in other apps
+
+In the menu bar, choose a model under **Suggestions in other apps** and turn on the switch. Use the sliders button to manage apps in **Settings → Autocomplete**. Select **Add apps…** to choose one or more installed apps. Grant Accessibility access in macOS. Try typing at the end of a TextEdit document. When a suggestion appears, press **Tab** for the next word, **Control+Tab** for everything visible or **Esc** to dismiss. Continue typing to replace the prediction.
+
+This feature starts off in every profile. Apple Intelligence runs on-device when available. Ollama and LM Studio require a server on this Mac. To send drafts to OpenRouter, turn on **Allow OpenRouter models** and choose a priced model. Read the [privacy and compatibility notes](native/README.md#suggestions-in-other-apps) before enabling it.
+
 ## Dashboard and privacy
 
 The sidebar opens Overview, History, Models, Usage, Logs, Security, About and Settings. History and logs are shared across profiles. Settings opens in the main window. Choose English or Japanese and switch between the default wine-red Blood palette and 92 other themes.
@@ -47,7 +53,7 @@ Each connected provider receives the text you submit and its own credentials. Co
 
 ## Development
 
-See [native build, verification and packaging](native/README.md). The Electron source remains in this repository for migration tests and comparison with the [0.38.0 documentation](https://github.com/anhdd-kuro/fix-lang/blob/v0.38.0/README.md).
+See [native build, verification and packaging](native/README.md). The [0.38.0 source](https://github.com/anhdd-kuro/fix-lang/tree/v0.38.0) remains available for historical reference.
 
 ## License
 

@@ -1,0 +1,1 @@
+Full level: drop articles. Sentence fragments are fine. Use short synonyms in place of long phrases. Keep general technical terms spelled out in full — shortening them belongs to the ultra level. Classic caveman compression.

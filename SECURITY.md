@@ -89,6 +89,17 @@ so you can decide whether to install FixLang.
   current text selection and identifies the frontmost app. It is a broad
   privilege: granting it means trusting this app with what you have selected in
   other applications.
+- **Suggestions in other apps can process unsent drafts.** This feature is off
+  by default and requires a model and individual app choices. In an enabled
+  editor, up to 512 UTF-16 code units before the caret may go to the chosen
+  model as you type. OpenRouter requires a separate opt-in. A local server can
+  forward requests elsewhere. Suggestions always check for known secret patterns,
+  high-entropy tokens, private key footers and long unbroken tokens, even if
+  secret detection is off for manual actions. Only the captured text is
+  checked. Short fragments and unfamiliar credential formats can still pass,
+  and ordinary identifiers can suppress suggestions. FixLang keeps these
+  drafts out of its history and logs. Avoid enabling suggestions in apps used
+  for sensitive data.
 - **Transform and PromptGen history is not encrypted at rest.** It is stored in a
   SQLite database under `~/Library/Application Support`, readable by anything
   running as your user. If you transform sensitive text, that text is on disk in

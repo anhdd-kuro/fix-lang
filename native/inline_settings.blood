@@ -1,0 +1,265 @@
+namespace fixlang
+
+priv struct InlineApp {
+    bundle: str
+    name: str
+    japanese: str
+    custom: bool = false
+}
+
+priv fn builtin_inline_apps() -> Vec<InlineApp> {
+    [
+        InlineApp { bundle: "com.apple.TextEdit", name: "TextEdit", japanese: "テキストエディット" },
+        InlineApp { bundle: "com.apple.Notes", name: "Notes", japanese: "メモ" },
+        InlineApp { bundle: "com.apple.MobileSMS", name: "Messages", japanese: "メッセージ" },
+        InlineApp { bundle: "com.apple.mail", name: "Mail", japanese: "メール" }
+    ]
+}
+
+priv fn valid_inline_app(bundle: str, name: str) -> bool {
+    if bundle.len() > 255 || !bundle.contains(".") || bundle.starts_with(".") || bundle.ends_with(".") || bundle.contains("..") { return false }
+    for i in 0..bundle.len() {
+        let b = bundle.byte(i)
+        if !std.text.is_ascii_alnum(b) && b != '.' && b != '-' { return false }
+    }
+    if name.trim().is_empty() || name.len() > 512 { return false }
+    for ch in name.chars() {
+        if ch < 32 || ch == 127 || ch == 8232 || ch == 8233 { return false }
+    }
+    let id = std.text.ascii_lower_str(bundle)
+    if id == "com.fixlang.app" || id.starts_with("com.fixlang.app.") || transforms.blocked(id, transforms.denied_apps()) { return false }
+    let sensitive = ["1password", "onepassword", "bitwarden", "dashlane", "nordpass", "keepass", "keepersecurity", "protonpass"]
+    let title = std.text.ascii_lower_str(name.trim())
+    for marker in sensitive {
+        if id.contains(marker) || title.contains(marker) { return false }
+    }
+    id != "com.apple.passwords" && !transforms.blocked(title, ["FixLang", "Passwords", "パスワード", "Keychain Access", "キーチェーンアクセス"])
+}
+
+priv fn custom_inline_apps(s: State) -> Map<str,str> {
+    let saved: Map<str,str> = std.json.decode<Map<str,str>>(get(s, "inlineCustomApps", "{}")) ?? Map.new()
+    let result: Map<str,str> = Map.new()
+    let seen: Set<str> = Set.new()
+    for app in builtin_inline_apps() { let _ = seen.insert(std.text.ascii_lower_str(app.bundle)) }
+    for bundle in saved.keys_view() {
+        let name = saved.get(bundle) ?? ""
+        if valid_inline_app(bundle, name) && seen.insert(std.text.ascii_lower_str(bundle)) {
+            result.insert(bundle.clone(), name)
+        }
+    }
+    result
+}
+
+priv fn supported_inline_apps(s: State) -> Vec<InlineApp> {
+    let list = builtin_inline_apps()
+    let custom = custom_inline_apps(s)
+    for bundle in custom.keys_view() {
+        let name = custom.get(bundle) ?? ""
+        list.push(InlineApp { bundle: bundle.clone(), name: name.clone(), japanese: name, custom: true })
+    }
+    list
+}
+
+priv fn inline_blocked(s: State, app: InlineApp) -> bool {
+    let denied = get(s, "deniedBundleIds", std.text.join(transforms.denied_apps(), "\n")).lines()
+    transforms.blocked(app.bundle, denied) || transforms.blocked(app.name, denied) || transforms.blocked(app.japanese, denied)
+}
+
+fn inline_add_app(mut s: State, bundle: str, name: str) {
+    let app = InlineApp { bundle: bundle.clone(), name: name.clone(), japanese: name.clone(), custom: true }
+    if !valid_inline_app(bundle, name) || inline_blocked(s, app) {
+        s.notice = tr(s, "This app can’t use suggestions.", "このアプリでは入力補完を使用できません。")
+        return
+    }
+    for existing in supported_inline_apps(s) {
+        if !std.text.eq_ignore_ascii_case(existing.bundle, bundle) { continue }
+        if !existing.custom && !inline_blocked(s, existing) { put(mut s, "inlineApp/${existing.bundle}", "1") }
+        return
+    }
+    let custom = custom_inline_apps(s)
+    custom.insert(bundle.clone(), name.clone())
+    put(mut s, "inlineCustomApps", std.json.encode(custom))
+}
+
+fn inline_enabled(s: State) -> bool {
+    get(s, "inlineEnabled", "0") == "1"
+}
+
+fn inline_cloud_cap(s: State) -> f64 {
+    if get(s, "inlineCloud", "0") != "1" { return 0.0 }
+    let cap = std.num.parse_f64(get(s, "inlineCap", "1")) ?? 0.0
+    if cap > 0.0 && cap <= 100.0 { cap } else { 0.0 }
+}
+
+priv fn inline_provider(s: State, provider: str) -> bool {
+    if provider == "openrouter" {
+        return inline_cloud_cap(s) > 0.0 && get(s, "stored/openrouter/api", "") == "1"
+    }
+    if provider != "ollama" && provider != "lmstudio" { return false }
+    let host = connection_host(s, provider)
+    if host != "127.0.0.1" && host != "localhost" { return false }
+    let port = std.num.parse_u64(connection_port(s, provider)) ?? 0
+    port > 0 && port <= 65535
+}
+
+priv fn inline_candidate(model: providers.Model) -> bool {
+    let id = model.id
+    if id.is_empty() || id.contains("::") || id.starts_with(":") || id.ends_with(":") { return false }
+    for ch in id.chars() {
+        if ch <= 32 || ch == 127 { return false }
+    }
+    if model.provider == "openrouter" {
+        let reply = providers.Reply { model: id.clone() }
+        return providers.estimate("openrouter", reply, [model.clone()]).status == "ok"
+    }
+    !std.text.ascii_lower_str(id).contains("cloud")
+}
+
+priv fn available_inline_model(s: State, reference: str) -> bool {
+    if reference == "system::on-device" { return s.on_device }
+    let parts = reference.split("::")
+    if parts.len() != 2 || !inline_provider(s, parts[0]) { return false }
+    let .Some(model) = connected_model(s, reference) else { return false }
+    inline_candidate(model)
+}
+
+fn inline_model(s: State) -> str {
+    let selected = get(s, "inlineModel", "")
+    if available_inline_model(s, selected) { selected } else { "" }
+}
+
+fn inline_label(s: State) -> str {
+    let selected = inline_model(s)
+    if selected == "system::on-device" { "Apple Intelligence" } else { selected }
+}
+
+fn inline_apps(s: State) -> Vec<str> {
+    if !inline_enabled(s) || inline_model(s).is_empty() { return [] }
+    let enabled: Vec<str> = []
+    for app in supported_inline_apps(s) {
+        if (app.custom || get(s, "inlineApp/${app.bundle}", "0") == "1") && !inline_blocked(s, app) {
+            enabled.push(app.bundle.clone())
+        }
+    }
+    enabled
+}
+
+fn inline_setting_event(mut s: State, target: str, value: str) {
+    if target == "enabled" {
+        put(mut s, "inlineEnabled", if value == "1" { "1" } else { "0" })
+        return
+    }
+    if target == "cloud" || target == "cap" {
+        if target == "cloud" {
+            put(mut s, "inlineCloud", if value == "1" { "1" } else { "0" })
+        } else {
+            let cap = std.num.parse_f64(value.trim()) ?? -1.0
+            if cap >= 0.0 && cap <= 100.0 { put(mut s, "inlineCap", value.trim()) }
+            else { s.notice = tr(s, "Enter an amount from 0 to 100 USD.", "0〜100 ドルの金額を入力してください。") }
+        }
+        if inline_cloud_cap(s) == 0.0 && get(s, "inlineModel", "").starts_with("openrouter::") {
+            put(mut s, "inlineModel", "")
+        }
+        return
+    }
+    if target == "model" {
+        if value == "Apple Intelligence" && s.on_device { put(mut s, "inlineModel", "system::on-device") }
+        else if available_inline_model(s, value) { put(mut s, "inlineModel", value) }
+        return
+    }
+    for app in supported_inline_apps(s) {
+        if app.bundle != target { continue }
+        if app.custom {
+            if value == "0" {
+                let custom = custom_inline_apps(s)
+                let _ = custom.remove(target)
+                put(mut s, "inlineCustomApps", std.json.encode(custom))
+            }
+        } else if value == "0" || (value == "1" && !inline_blocked(s, app) && !inline_model(s).is_empty()) {
+            put(mut s, "inlineApp/$target", value)
+        }
+        return
+    }
+}
+
+fn inline_options(s: State) -> Vec<str> {
+    let options: Vec<str> = []
+    if s.on_device { options.push("Apple Intelligence") }
+    let seen: Set<str> = Set.new()
+    for provider in ["ollama", "lmstudio", "openrouter"] {
+        if !inline_provider(s, provider) { continue }
+        for model in catalog(s, provider) {
+            if model.provider != provider { continue }
+            let reference = "$provider::${model.id}"
+            // Billing and connected_model both use the first matching catalog entry.
+            if seen.insert(reference.clone()) && inline_candidate(model) { options.push(move reference) }
+        }
+    }
+    options
+}
+
+fn inline_settings(s: State, mut rows: Vec<Widget>, trusted: bool) {
+    rows.push(Widget { kind: "section", text: tr(s, "Suggestions in other apps", "ほかのアプリでの入力補完") })
+    rows.push(Widget {
+        kind: "toggle", id: "preset/inline/enabled", text: tr(s, "Suggest as you type", "入力中に候補を表示"),
+        value: if inline_enabled(s) { "1" } else { "0" }
+    })
+    let cloud = get(s, "inlineCloud", "0") == "1"
+    rows.push(Widget {
+        kind: "toggle", id: "preset/inline/cloud", text: tr(s, "Allow OpenRouter models", "OpenRouter モデルを許可"),
+        value: if cloud { "1" } else { "0" }
+    })
+    if cloud {
+        rows.push(Widget { kind: "note", text: tr(s,
+            "With an OpenRouter model, text is sent to the cloud as you type. Secret checks can miss partial passwords and keys.",
+            "OpenRouter のモデルを選ぶと入力中の文章がクラウドに送信されます。入力途中のパスワードやキーは検出できない場合があります。") })
+        rows.push(Widget {
+            kind: "field", id: "preset/inline/cap", text: tr(s, "Daily estimate limit (USD)", "1 日の見積額の上限（USD）"),
+            value: get(s, "inlineCap", "1")
+        })
+        rows.push(Widget { kind: "note", text: tr(s,
+            "Cancelled requests count toward this estimate. Set 0 to turn off cloud suggestions.",
+            "キャンセルしたリクエストも見積額に含まれます。0 にするとクラウドの候補をオフにします。") })
+    }
+    let options = inline_options(s)
+    let selected = inline_label(s)
+    let no_models = options.is_empty()
+    let has_cloud = options.any { option => option.starts_with("openrouter::") }
+    let unavailable = selected.is_empty() && !get(s, "inlineModel", "").is_empty()
+    rows.push(Widget {
+        kind: "select", id: "preset/inline/model", text: tr(s, "Model", "モデル"),
+        value: selected.clone(), options: move options,
+        extra: if unavailable { tr(s, "Model unavailable", "モデルを利用できません") } else { "" }
+    })
+    if inline_cloud_cap(s) > 0.0 && !has_cloud {
+        rows.push(Widget { kind: "note", text: tr(s,
+            "Only OpenRouter models with known prices appear. Connect or refresh models in General.",
+            "料金がわかる OpenRouter モデルのみ表示されます。「一般」で接続するか、モデルを更新してください。") })
+    } else if no_models {
+        rows.push(Widget { kind: "note", text: tr(s,
+            "In General, connect to Ollama or LM Studio on this Mac.",
+            "「一般」でこの Mac の Ollama または LM Studio に接続してください。") })
+    }
+    rows.push(Widget { kind: "note", text: tr(s,
+        "The model receives up to 512 UTF-16 code units before the cursor in selected apps. Use only offline models with Ollama or LM Studio.",
+        "選択したアプリでカーソル直前の最大 512 UTF-16 コード単位をモデルに送信します。Ollama と LM Studio ではオフラインモデルのみを使用してください。") })
+    if !trusted {
+        rows.push(Widget { kind: "row", id: "access", text: tr(s, "Allow Accessibility access", "アクセシビリティを許可"),
+            value: tr(s, "Read text and insert suggestions in selected apps", "選択したアプリでテキストを読み取り、候補を挿入します"), extra: "↗" })
+    }
+    for app in supported_inline_apps(s) {
+        let name = tr(s, app.name, app.japanese)
+        let blocked = inline_blocked(s, app)
+        let enabled = app.custom || get(s, "inlineApp/${app.bundle}", "0") == "1"
+        rows.push(Widget {
+            kind: "toggle", id: "preset/inline/${app.bundle}",
+            text: if blocked { tr(s, "$name (blocked in Security)", "$name（保護設定でブロック中）") } else { name },
+            value: if enabled { "1" } else { "0" },
+            extra: if !enabled && (blocked || selected.is_empty()) { "disabled" } else { "" }
+        })
+    }
+    rows.push(Widget { kind: "button", id: "preset/inline/add", text: tr(s, "Add apps…", "アプリを追加…") })
+    rows.push(Widget { kind: "note", text: tr(s,
+        "Tab accepts one word. Control+Tab accepts the full suggestion. Esc dismisses it.",
+        "Tab で 1 語、Control+Tab で候補全体を挿入します。Esc で候補を閉じます。") })
+}

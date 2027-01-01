@@ -1,14 +1,14 @@
 Package {
     name: "fixlang"
-    version: "0.40.4"
+    version: "0.41.0"
     entry: "fixlang.main"
     ffi: Ffi {
         symbols: ["fl_*","fixlang_sql_*"]
         macos: Link {
-            c_sources: ["mac.m","shortcuts.m","widgets.m","segments.m","FLSelect.m","charts.m","popups.m","history_sql.c","legacy-preferences.m","migration.m","legacy-secrets.m","updater.m"]
+            c_sources: ["mac.m","shortcuts.m","widgets.m","segments.m","FLSelect.m","FLInline.m","FLInlineInference.m","FLInlineTarget.m","charts.m","popups.m","history_sql.c","legacy-preferences.m","migration.m","legacy-secrets.m","updater.m"]
             libs: ["sqlite3"]
             c_flags: ["-fobjc-arc"]
-            frameworks: ["Cocoa", "QuartzCore", "Carbon", "Security"]
+            frameworks: ["Cocoa", "QuartzCore", "Carbon", "Security", "LocalAuthentication", "UniformTypeIdentifiers"]
         }
     }
     deps: [Dep { name: "regex", source: .Blood }]

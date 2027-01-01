@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
+python3 embed-prompts.py --check
 python3 themes.py --check
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -12,6 +13,6 @@ clang -fobjc-arc -Wall -Werror -framework Cocoa -framework Security -lsqlite3 \
 clang -fobjc-arc -Wall -Werror -framework Cocoa -framework Security -lsqlite3 \
     migration.m legacy-secrets.m legacy-preferences.m tests/history-migration.m -o "$work/history-migration"
 "$work/history-migration"
-node tests/migration-fixture.mjs "$work"
+python3 tests/migration-fixture.py "$work"
 "$work/migration" "$work"
 echo "Verified migration, interrupted writes, retry, and clean install."

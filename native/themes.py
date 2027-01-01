@@ -9,12 +9,9 @@ parser.add_argument("--check", action="store_true", help="fail if generated file
 args = parser.parse_args()
 
 root = Path(__file__).resolve().parent
-registry = (root.parent / "src/features/theme/store/backgrounds.ts").read_text()
-swatches = (root.parent / "src/renderer/themes/manifest.generated.ts").read_text()
-colors = json.loads(swatches.split(" = ", 1)[1].split(" as const")[0])
-entries = re.findall(r'\["([^"]+)", "([^"]+)", "(dark|light)"\]', registry)
-if not entries or len(entries) != len(colors) or {key for key, _, _ in entries} != set(colors):
-    raise SystemExit("Theme registry and generated manifest disagree")
+entries = json.loads((root / "resources/themes.json").read_text(encoding="utf-8"))
+if not entries or len({theme["id"] for theme in entries}) != len(entries):
+    raise SystemExit("The theme registry must contain unique IDs")
 
 palettes = [
     "namespace fixlang", "",
@@ -26,8 +23,13 @@ legacy = [
     "static NSString *legacyThemeName(NSString *identifier) {",
     "    NSDictionary *names = @{",
 ]
-for key, label, mode in entries:
-    c = colors[key]
+for c in entries:
+    key, label, mode = c["id"], c["label"], c["mode"]
+    if not key or not label or mode not in ("dark", "light"):
+        raise SystemExit(f"Invalid theme: {key}")
+    for color in ("background", "primary", "accent"):
+        if not re.fullmatch(r"#[a-fA-F0-9]{6}", c[color]):
+            raise SystemExit(f"Invalid {color} color for {key}")
     name = json.dumps(f"{label} · {mode.title()}", ensure_ascii=False)
     palettes.append(
         f'        Theme {{ name: {name}, dark: "{int(mode == "dark")}", '
@@ -39,9 +41,9 @@ legacy.extend(["    };", "    return names[identifier];", "}"])
 
 for filename, lines in [("themes.blood", palettes), ("legacy-themes.h", legacy)]:
     target = root / filename
-    content = "\n".join(lines) + "\n"
+    content = ("\n".join(lines) + "\n").encode("utf-8")
     if args.check:
-        if not target.exists() or target.read_text() != content:
+        if not target.is_file() or target.read_bytes() != content:
             raise SystemExit(f"{filename} is stale. Run python3 themes.py")
     else:
-        target.write_text(content)
+        target.write_bytes(content)

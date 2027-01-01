@@ -1,0 +1,1 @@
+Lite level: keep every article and write full grammatical sentences. Drop only filler words, hedging, and pleasantries. Do not swap words for shorter synonyms, and do not shorten any term. Stay professional but tight.

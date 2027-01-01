@@ -1,7 +1,70 @@
 // Exercise AppKit delegate ordering offscreen with disposable text, no Keychain or hotkeys.
-#import "../mac.m"
-#import "../widgets.m"
+#import <Security/Security.h>
+#import <LocalAuthentication/LocalAuthentication.h>
 #include <assert.h>
+
+static Boolean interaction = true;
+static BOOL failGet, failDisable, failRestore;
+static int reads;
+static OSStatus mockGet(Boolean *state) {
+    *state = interaction;
+    return failGet ? errSecNotAvailable : errSecSuccess;
+}
+static OSStatus mockSet(Boolean state) {
+    if (state ? failRestore : failDisable) return errSecNotAvailable;
+    interaction = state;
+    return errSecSuccess;
+}
+static OSStatus mockRead(CFDictionaryRef query, CFTypeRef *data) {
+    LAContext *context = ((__bridge NSDictionary *)query)[(__bridge id)kSecUseAuthenticationContext];
+    if (context) assert(context.interactionNotAllowed && !interaction);
+    else assert(interaction);
+    reads++;
+    if (reads == 1) return errSecItemNotFound;
+    *data = CFBridgingRetain([@(reads).stringValue dataUsingEncoding:NSUTF8StringEncoding]);
+    return errSecSuccess;
+}
+#define SecKeychainGetUserInteractionAllowed mockGet
+#define SecKeychainSetUserInteractionAllowed mockSet
+#define SecItemCopyMatching mockRead
+#define SecItemUpdate(q, update) ((void)(update), errSecAuthFailed)
+#define SecItemAdd(q, result) ((void)(q), errSecAuthFailed)
+#define SecItemDelete(q) errSecSuccess
+#import "../mac.m"
+#undef SecKeychainGetUserInteractionAllowed
+#undef SecKeychainSetUserInteractionAllowed
+#undef SecItemCopyMatching
+#undef SecItemUpdate
+#undef SecItemAdd
+#undef SecItemDelete
+
+static void checkAutomaticKeychain(void) {
+    NSString *op = @"automatic-secret";
+    failGet = YES;
+    assert(!keychain(op, @"get", @"").length && !reads && interaction);
+    failGet = NO;
+    failDisable = YES;
+    assert(!keychain(op, @"set", @"").length && !reads && interaction);
+    failDisable = NO;
+    assert(!keychain(op, @"a", @"").length && reads == 1 && interaction);
+    assert(!keychain(op, @"a", @"").length && reads == 1);
+    assert([keychain(@"secret", @"a", @"") isEqual:@"2"]);
+    assert(!keychain(@"store", @"a", @"changed").length);
+    assert([keychain(op, @"a", @"") isEqual:@"3"] && interaction);
+    assert([keychain(@"store", @"a", @"") isEqual:@"1"]);
+    interaction = false;
+    assert([keychain(op, @"a", @"") isEqual:@"4"] && !interaction);
+    interaction = true;
+    failRestore = YES;
+    assert(!keychain(op, @"restore", @"").length && reads == 5);
+    failRestore = NO;
+    interaction = true;
+    assert(!keychain(op, @"restore", @"").length && reads == 5);
+    assert([keychain(@"secret", @"restore", @"") isEqual:@"6"]);
+}
+
+#import "../widgets.m"
+#import "../popups.m"
 
 static void checkEdit(NSString *kind, NSString *identifier, NSString *next) {
     NSColor *ink = NSColor.whiteColor;
@@ -34,12 +97,49 @@ static void checkEdit(NSString *kind, NSString *identifier, NSString *next) {
     [events removeAllObjects];
 }
 
+static void checkFieldGeometry(NSColor *primary, NSString *kind, NSString *value) {
+    NSDictionary *spec = @{@"kind":kind, @"id":@"fixture", @"text":@"Field",
+                           @"value":value, @"extra":@"日本語"};
+    NSView *row = FLWidget(spec, 600, NSColor.whiteColor, FLBloodOnSurface(), primary,
+                           FLBloodSurface(), FLBloodContainer(), NO);
+    window.contentView = row;
+    [window makeFirstResponder:nil];
+    NSTextField *field = row.subviews.lastObject;
+    assert(NSHeight(field.frame) == 32 && [field.accessibilityLabel isEqual:@"Field"]);
+    assert([field hitTest:NSMakePoint(NSMinX(field.frame) + 2, NSMinY(field.frame) + 2)] == field);
+    if ([kind isEqual:@"password"]) assert([field.cell isKindOfClass:NSSecureTextFieldCell.class]);
+    NSRect text = [field.cell drawingRectForBounds:field.bounds];
+    assert(fabs(NSMidY(text) - NSMidY(field.bounds)) <= 0.5);
+    assert(NSHeight(text) >= ceil(field.font.ascender - field.font.descender));
+    assert([window makeFirstResponder:field]);
+    NSTextView *editor = (NSTextView *)field.currentEditor;
+    assert(editor && NSEqualRects([field convertRect:editor.visibleRect fromView:editor], text));
+    if ([kind isEqual:@"search"]) {
+        assert(NSMinX(text) > 13 && NSWidth(field.bounds) - NSMaxX(text) > 13);
+    } else {
+        assert(NSMinX(text) + editor.textContainer.lineFragmentPadding == 13);
+    }
+    editor.selectedRange = NSMakeRange(0, value.length);
+    assert(editor.selectedRange.length == value.length);
+    editor.selectedRange = NSMakeRange(0, 0);
+    NSRect caret = [editor firstRectForCharacterRange:editor.selectedRange actualRange:NULL];
+    caret = [field convertRect:[window convertRectFromScreen:caret] fromView:nil];
+    assert(fabs(NSMidY(caret) - NSMidY(text)) <= 1);
+    [window makeFirstResponder:nil];
+    assert(NSEqualRects([field.cell drawingRectForBounds:field.bounds], text));
+}
+
 static void checkControls(void) {
     NSColor *ink = color(@"#FFFFFF"), *muted = color(@"#aaa79f"), *card = color(@"#141414");
     NSColor *red = color(@"#DC1F3A"), *wine = color(@"#5A2236"), *green = color(@"#4d9375");
     NSDictionary *spec = @{@"kind":@"segment", @"id":@"language", @"options":@[@"English",@"日本語"], @"value":@"English"};
     for (NSColor *primary in @[red, green]) {
         BOOL blood = [primary isEqual:red];
+        checkFieldGeometry(primary, @"field", @"1");
+        checkFieldGeometry(primary, @"field", @"Égj 日本語");
+        checkFieldGeometry(primary, @"field", @"");
+        checkFieldGeometry(primary, @"password", @"fixture");
+        checkFieldGeometry(primary, @"search", @"検索");
         NSColor *accent = blood ? wine : color(@"#2e2e2c");
         NSView *row = FLWidget(spec, 144, ink, muted, primary, card, accent, NO);
         FLChoice *choice = row.subviews.lastObject;
@@ -134,6 +234,37 @@ static void checkPicker(void) {
     [window orderOut:nil];
 }
 
+static void checkTraySuggestions(void) {
+    FLTrayController *tray = [[FLTrayController alloc] initWithStatusItem:NO];
+    [tray update:@{@"language":@"en", @"models":@[@"openai::general"], @"model":@"openai::general",
+                   @"inlineModels":@[@"Apple Intelligence", @"ollama::small"],
+                   @"inlineModel":@"Apple Intelligence", @"inlineEnabled":@YES}];
+    NSView *view = tray.popover.contentViewController.view;
+    window.contentView = view;
+    [window orderFront:nil];
+    NSSwitch *toggle = nil;
+    FLSelect *picker = nil;
+    for (NSView *item in view.subviews) {
+        if ([item.identifier isEqual:@"preset/inline/enabled"]) toggle = (NSSwitch *)item;
+        if ([item.identifier isEqual:@"preset/inline/model"]) picker = (FLSelect *)item;
+    }
+    assert(toggle && toggle.state == NSControlStateValueOn);
+    toggle.state = NSControlStateValueOff;
+    [toggle sendAction:toggle.action to:toggle.target];
+    assert(events.count == 1 && [events.firstObject[@"id"] isEqual:@"preset/inline/enabled"]);
+    assert([events.firstObject[@"value"] isEqual:@"0"]);
+    [events removeAllObjects];
+    assert([picker.selectedValue isEqual:@"Apple Intelligence"] && [picker accessibilityPerformShowMenu]);
+    NSTextView *editor = (NSTextView *)window.childWindows.firstObject.firstResponder;
+    [editor selectAll:nil];
+    [editor insertText:@"small" replacementRange:editor.selectedRange];
+    [editor doCommandBySelector:@selector(insertNewline:)];
+    assert(events.count == 1 && [events.firstObject[@"id"] isEqual:@"preset/inline/model"]);
+    assert([events.firstObject[@"value"] isEqual:@"ollama::small"]);
+    [events removeAllObjects];
+    [window orderOut:nil];
+}
+
 static int runFixtureWorker(void) {
     NSData *input = [NSFileHandle.fileHandleWithStandardInput readDataToEndOfFile];
     NSFileHandle *output = NSFileHandle.fileHandleWithStandardOutput;
@@ -187,12 +318,14 @@ static void checkDashboardDock(void) {
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc == 2 && !strcmp(argv[1], "--worker")) return runFixtureWorker();
+        checkAutomaticKeychain();
         [NSApplication sharedApplication];
         events = [NSMutableArray array];
         window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,420,300)
             styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
         checkControls();
         checkPicker();
+        checkTraySuggestions();
         checkHistoryScroll();
         checkEdit(@"editor", @"preset/set/preset/correction/prompt", @"key/correction");
         checkEdit(@"password", @"connect/api", @"switch");

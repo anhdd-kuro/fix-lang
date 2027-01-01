@@ -202,7 +202,7 @@ priv fn placeholder(marker: str, index: u64) -> str {
     "[[$marker$n]]"
 }
 
-priv fn token_byte(b: u8) -> bool {
+pub fn token_byte(b: u8) -> bool {
     std.text.is_ascii_alnum(b) || b == '+' || b == '/' || b == '=' || b == '_' || b == '-'
 }
 

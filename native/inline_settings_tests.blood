@@ -1,0 +1,252 @@
+namespace fixlang
+
+priv fn inline_test_options(s: State) -> Vec<str> {
+    let rows: Vec<Widget> = []
+    inline_settings(s, mut rows, true)
+    for row in rows {
+        if row.id == "preset/inline/model" { return row.options.clone() }
+    }
+    []
+}
+
+test "inline suggestions require an explicit model and separate per-app opt-in for each profile" {
+    let s = State { on_device: true }
+    let local: Vec<providers.Model> = [providers.Model { id: "gemma:2b", name: "Gemma", provider: "ollama" }]
+    put(mut s, "models/ollama", std.json.encode(local))
+    put(mut s, "autocomplete", "1")
+    put(mut s, "autocompleteModel", "ollama::gemma:2b")
+    put(mut s, "model", "ollama::gemma:2b")
+    assert inline_model(s).is_empty()
+    assert !inline_enabled(s)
+    assert inline_label(s).is_empty()
+    assert !inline_options(s).contains("Off")
+    inline_setting_event(mut s, "com.apple.TextEdit", "1")
+    inline_setting_event(mut s, "model", "ollama::gemma:2b")
+    assert inline_model(s) == "ollama::gemma:2b"
+    assert inline_label(s) == "ollama::gemma:2b"
+    assert inline_apps(s).is_empty()
+    inline_setting_event(mut s, "com.apple.TextEdit", "1")
+    inline_setting_event(mut s, "com.example.unknown", "1")
+    assert inline_apps(s).is_empty()
+    inline_setting_event(mut s, "enabled", "1")
+    assert inline_enabled(s)
+    assert inline_apps(s).len() == 1
+    assert inline_apps(s)[0] == "com.apple.TextEdit"
+    s.prefs.active = "work"
+    assert inline_model(s).is_empty()
+    assert !inline_enabled(s)
+    inline_setting_event(mut s, "model", "Apple Intelligence")
+    inline_setting_event(mut s, "enabled", "1")
+    assert inline_apps(s).is_empty()
+    s.prefs.active = "default"
+    assert inline_apps(s).contains("com.apple.TextEdit")
+    inline_setting_event(mut s, "enabled", "0")
+    assert inline_apps(s).is_empty()
+    assert inline_label(s) == "ollama::gemma:2b"
+    inline_setting_event(mut s, "enabled", "1")
+    assert inline_apps(s).contains("com.apple.TextEdit")
+    assert suggestion_model(s) == "ollama::gemma:2b"
+}
+
+test "inline app picker keeps custom apps profile scoped and removable without silently choosing a model" {
+    let s = State { on_device: true }
+    let bundle = "com.example.Editor-beta2"
+    inline_add_app(mut s, bundle, "エディタ")
+    assert !inline_enabled(s)
+    inline_setting_event(mut s, "enabled", "1")
+    assert inline_label(s).is_empty()
+    assert inline_apps(s).is_empty()
+    inline_setting_event(mut s, "model", "Apple Intelligence")
+    inline_add_app(mut s, bundle, "エディタ")
+    inline_add_app(mut s, "COM.EXAMPLE.EDITOR-BETA2", "Duplicate")
+    assert inline_apps(s).len() == 1
+    assert inline_apps(s).contains(bundle)
+    put(mut s, "deniedBundleIds", "エディタ")
+    assert inline_apps(s).is_empty()
+    put(mut s, "deniedBundleIds", "com.example.editor-beta2")
+    assert inline_apps(s).is_empty()
+    put(mut s, "deniedBundleIds", "")
+    s.prefs.active = "other"
+    inline_setting_event(mut s, "enabled", "1")
+    inline_setting_event(mut s, "model", "Apple Intelligence")
+    assert inline_apps(s).is_empty()
+    s.prefs.active = "default"
+    inline_setting_event(mut s, bundle, "0")
+    inline_setting_event(mut s, bundle, "1")
+    assert inline_apps(s).is_empty()
+    inline_add_app(mut s, "com.apple.Notes", "Notes")
+    assert inline_apps(s).contains("com.apple.Notes")
+}
+
+test "inline app picker rejects malformed IDs, sensitive apps and tampered preferences" {
+    let s = State { on_device: true }
+    inline_setting_event(mut s, "model", "Apple Intelligence")
+    inline_setting_event(mut s, "enabled", "1")
+    put(mut s, "deniedBundleIds", "")
+    let bad: Map<str,str> = Map.new()
+    for bundle in ["", "model", ".example", "com.", "com..broken", "com./bad", "com.test app", "a.b\nc.d", "com.apple.Passwords", "COM.APPLE.KEYCHAINACCESS", "com.fixlang.app", "com.fixlang.app.dev", "com.1password.1password", "com.bitwarden.desktop"] {
+        inline_add_app(mut s, bundle, "Editor")
+        bad.insert(bundle.clone(), "Editor")
+    }
+    inline_add_app(mut s, "com.example.editor", "Bad\nName")
+    inline_add_app(mut s, "com.example.vault", "1Password")
+    assert inline_apps(s).is_empty()
+    bad.insert("com.example.editor", "Bad\nName")
+    bad.insert("com.apple.notes", "Spoof")
+    put(mut s, "inlineCustomApps", std.json.encode(bad))
+    assert inline_apps(s).is_empty()
+    put(mut s, "inlineCustomApps", "invalid json")
+    assert inline_apps(s).is_empty()
+    put(mut s, "deniedBundleIds", "Blocked")
+    inline_add_app(mut s, "com.example.blocked", "Blocked")
+    put(mut s, "deniedBundleIds", "")
+    assert inline_apps(s).is_empty()
+}
+
+test "inline Apple Intelligence follows availability and security overrides app consent" {
+    let s = State { ja: true, on_device: true }
+    assert inline_test_options(s).contains("Apple Intelligence")
+    assert !inline_test_options(s).contains("オフ")
+    inline_setting_event(mut s, "enabled", "1")
+    inline_setting_event(mut s, "model", "Apple Intelligence")
+    assert inline_model(s) == "system::on-device"
+    assert inline_label(s) == "Apple Intelligence"
+    for app in ["com.apple.Notes", "com.apple.TextEdit", "com.apple.mail", "com.apple.MobileSMS"] {
+        inline_setting_event(mut s, app, "1")
+    }
+    assert inline_apps(s).len() == 4
+    put(mut s, "deniedBundleIds", "com.apple.NOTES\nTextEdit\n メール \nmessages")
+    assert inline_apps(s).is_empty()
+    inline_setting_event(mut s, "com.apple.TextEdit", "0")
+    inline_setting_event(mut s, "com.apple.TextEdit", "1")
+    put(mut s, "deniedBundleIds", "")
+    assert !inline_apps(s).contains("com.apple.TextEdit")
+    assert inline_apps(s).len() == 3
+    s.on_device = false
+    assert inline_model(s).is_empty()
+    assert inline_label(s).is_empty()
+    assert inline_apps(s).is_empty()
+    assert !inline_test_options(s).contains("Apple Intelligence")
+    s.on_device = true
+    inline_setting_event(mut s, "enabled", "0")
+    assert inline_apps(s).is_empty()
+    assert inline_label(s) == "Apple Intelligence"
+}
+
+test "inline local models must be connected to a loopback port with an exact offline ID" {
+    let s = State {}
+    let list: Vec<providers.Model> = [
+        providers.Model { id: "org/model:3b", name: "Valid", provider: "lmstudio" },
+        providers.Model { id: "org/model:3b-CloUd", name: "Remote", provider: "lmstudio" },
+        providers.Model { id: "wrong", name: "Other", provider: "ollama" },
+        providers.Model { id: "extra::suffix", name: "Invalid", provider: "lmstudio" },
+        providers.Model { id: "", name: "Empty", provider: "lmstudio" },
+        providers.Model { id: "bad\nid", name: "Invalid", provider: "lmstudio" }
+    ]
+    put(mut s, "models/lmstudio", std.json.encode(list))
+    let options = inline_test_options(s)
+    assert options.len() == 1
+    assert options.contains("lmstudio::org/model:3b")
+    for invalid in ["lmstudio::wrong", "lmstudio::org/model:3b-CloUd", "lmstudio::extra::suffix", "lmstudio::", "lmstudio::bad\nid", "ollama::wrong", "openai::gpt", "unknown", "system::on-device"] {
+        put(mut s, "inlineModel", invalid)
+        assert inline_model(s).is_empty()
+    }
+    let selected = "lmstudio::org/model:3b"
+    inline_setting_event(mut s, "model", selected)
+    assert inline_model(s) == selected
+    for host in ["localhost.example", "0.0.0.0", "127.0.0.1/path", "", "10.0.0.1"] {
+        put(mut s, "host/lmstudio", host)
+        assert inline_model(s).is_empty()
+        assert !inline_test_options(s).contains(selected)
+    }
+    put(mut s, "host/lmstudio", "localhost")
+    for port in ["", "0", "65536", "1234xx", "-1"] {
+        put(mut s, "port/lmstudio", port)
+        assert inline_model(s).is_empty()
+    }
+    put(mut s, "port/lmstudio", "65535")
+    assert inline_model(s) == selected
+    put(mut s, "models/lmstudio", "[]")
+    assert inline_model(s).is_empty()
+}
+
+test "inline cloud requires opt-in, connection, first matching price and positive profile budget" {
+    let s = State {}
+    let valid = providers.Model { id: "org/small", name: "Cloud", provider: "openrouter", prompt_price: "0.001", completion_price: "0.002" }
+    let unknown = providers.Model { id: "org/small", name: "Cloud", provider: "openrouter" }
+    let list: Vec<providers.Model> = [valid.clone(), unknown.clone()]
+    let selected = "openrouter::org/small"
+    put(mut s, "models/openrouter", std.json.encode(list))
+    put(mut s, "inlineModel", selected)
+    assert inline_model(s).is_empty()
+    inline_setting_event(mut s, "cloud", "1")
+    assert inline_cloud_cap(s) == 1.0
+    assert inline_model(s).is_empty()
+    put(mut s, "stored/openrouter/api", "1")
+    assert inline_model(s) == selected
+    assert inline_test_options(s).contains(selected)
+    let duplicate: Vec<providers.Model> = [unknown, valid]
+    put(mut s, "models/openrouter", std.json.encode(duplicate))
+    assert inline_model(s).is_empty()
+    assert !inline_test_options(s).contains(selected)
+    put(mut s, "models/openrouter", std.json.encode(list))
+    inline_setting_event(mut s, "cap", "0.25")
+    for invalid in ["-1", "100.01", "NaN", "bad"] {
+        inline_setting_event(mut s, "cap", invalid)
+        assert inline_cloud_cap(s) == 0.25
+    }
+    inline_setting_event(mut s, "cap", "0")
+    assert inline_model(s).is_empty()
+    assert !inline_test_options(s).contains(selected)
+    inline_setting_event(mut s, "cap", "1")
+    assert inline_model(s).is_empty()
+    inline_setting_event(mut s, "model", selected)
+    assert inline_model(s) == selected
+    inline_setting_event(mut s, "cloud", "0")
+    assert inline_model(s).is_empty()
+    assert !inline_test_options(s).contains(selected)
+    inline_setting_event(mut s, "cloud", "1")
+    assert inline_model(s).is_empty()
+    s.prefs.active = "other"
+    assert inline_cloud_cap(s) == 0.0
+}
+
+test "tray setup follows effective apps, permission and the inline daily limit" {
+    let s = State { on_device: true }
+    put(mut s, "model", "ollama::general")
+    assert inline_setup(s, false, "today").is_empty()
+    inline_setting_event(mut s, "enabled", "1")
+    assert inline_setup(s, false, "today") == "Choose a model"
+    inline_setting_event(mut s, "model", "Apple Intelligence")
+    assert inline_setup(s, true, "today") == "Choose an app"
+    inline_setting_event(mut s, "com.apple.TextEdit", "1")
+    assert inline_setup(s, false, "today") == "Allow Accessibility access"
+    assert inline_setup(s, true, "today").is_empty()
+    put(mut s, "deniedBundleIds", "com.apple.TextEdit")
+    assert inline_setup(s, true, "today") == "Choose an app"
+    put(mut s, "deniedBundleIds", "")
+    let list: Vec<providers.Model> = [providers.Model { id: "small", name: "Cloud", provider: "openrouter", prompt_price: "0.001", completion_price: "0.002" }]
+    put(mut s, "models/openrouter", std.json.encode(list))
+    put(mut s, "stored/openrouter/api", "1")
+    inline_setting_event(mut s, "cloud", "1")
+    inline_setting_event(mut s, "model", "openrouter::small")
+    put(mut s, "inlineCap", "2")
+    let config = providers.Config { provider: "openrouter", key: "example" }
+    let request = providers.chat_request(config, "small", transforms.prompt("autocomplete"), transforms.user("autocomplete", "", "a", ""), "none")
+    assert request.error.is_empty()
+    let minimum = (request.body.len() + 128).to_f64() * 0.001 + 96.0 * 0.002
+    put(mut s, "inline/today", "${2.0 - minimum}")
+    assert inline_setup(s, true, "today").is_empty()
+    put(mut s, "inline/today", "${2.0 - minimum + 0.0005}")
+    assert inline_setup(s, true, "today") == "Daily limit reached"
+    put(mut s, "inline/today", "2")
+    assert inline_setup(s, true, "today") == "Daily limit reached"
+    assert inline_setup(s, true, "tomorrow").is_empty()
+    s.ja = true
+    put(mut s, "inline/today", "1.999")
+    assert inline_setup(s, true, "today") == "本日の上限に達しました"
+    inline_setting_event(mut s, "enabled", "0")
+    assert inline_setup(s, false, "today").is_empty()
+    assert inline_label(s) == "openrouter::small"
+    assert get(s, "model", "") == "ollama::general"
+}
