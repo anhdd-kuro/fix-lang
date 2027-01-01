@@ -108,7 +108,8 @@ describe("ad-hoc signed GitHub Releases distribution", () => {
       action.indexOf("tar -xzf"),
     );
     for (const command of [
-      "blood --frozen pkg fetch",
+      "blood pkg fetch",
+      "git diff --exit-code HEAD -- package.lock",
       "blood --frozen check",
       "blood --frozen lint",
       "blood --frozen test --engine native",

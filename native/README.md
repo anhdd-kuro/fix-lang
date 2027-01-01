@@ -10,6 +10,7 @@ Use macOS 15 or later on Apple Silicon, Xcode Command Line Tools and Blood 0.0.2
 
 ```sh
 cd native
+blood pkg fetch
 ./build.sh
 open 'dist/FixLang.app'
 ```
@@ -25,7 +26,7 @@ The build signs the app locally and verifies its signature. It does not install 
 
 The stable app keeps the bundle identifier `com.fixlang.app`. On first launch, it reads the Electron stores under `~/Library/Application Support/fix-lang/` and stages a private `native-v1` directory alongside them. A SQLite backup includes committed WAL rows. Missing history columns are added to the copy. Only daily `fixlang.jsonl` files are imported. A successful directory rename completes migration. Later launches never reimport old records, including history you have deleted.
 
-The importer converts profiles, model catalogs and endpoints, preset shortcuts, inline combo questions, guard settings, appearance, language and autocomplete budgets. Keychain access may require approval. API keys and admin keys go into per-profile Keychain items. If a key cannot be transferred, retry or choose **Reconnect later** and enter the affected keys in Settings. The previous stores, encrypted files and the separate 0.39 preview remain on disk. Clearing data in the native app does not erase those older copies.
+The importer converts profiles, model catalogs and endpoints, preset shortcuts, inline combo questions, guard settings, appearance, language and autocomplete budgets. Keychain access may require approval. API keys and admin keys go into per-profile Keychain items. If a key cannot be transferred, retry or choose **Reconnect later** and enter the affected keys in Settings. If history or logs are damaged, you can retry or explicitly skip that data. The previous stores, encrypted files and the separate 0.39 preview remain on disk. Clearing data in the native app does not erase those older copies.
 
 Native profile exports use `fixlang-blood-v1` and exclude credentials, endpoints, model choices and security settings. Account usage reports, session details and Markdown support are more limited than in 0.38. Local models count as zero cost. Autocomplete needs a local model or a priced OpenRouter model for its daily cap. PromptGen remains disabled in release builds.
 

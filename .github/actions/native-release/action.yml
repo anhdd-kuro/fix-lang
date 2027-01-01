@@ -28,7 +28,10 @@ runs:
         version="$(node -p 'require("../package.json").version')"
         test "$(plutil -extract CFBundleShortVersionString raw Info.plist)" = "$version"
         test "$(plutil -extract CFBundleVersion raw Info.plist)" = "$version"
-        blood --frozen pkg fetch
+        # A clean runner has no dependency receipts yet. Verify the fetch
+        # against the checked-in lock before running any dependency code.
+        blood pkg fetch
+        git diff --exit-code HEAD -- package.lock
         blood --frozen check
         blood --frozen lint
         blood --frozen test --engine native
