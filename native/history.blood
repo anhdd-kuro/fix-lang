@@ -160,6 +160,7 @@ pub struct Group {
     tokens: u64
     cost: f64
     priced: u64
+    by_preset: Map<str, u64> = Map.new()
 }
 
 @derive(std.Json)
@@ -189,7 +190,12 @@ pub fn summary(dir: str, days: u64) -> Summary needs { SQLite } {
             CASE WHEN prompt_tokens>0 THEN prompt_tokens ELSE (length(trim(ifnull(original,'')))+3)/4 END p,
             CASE WHEN completion_tokens>0 THEN completion_tokens ELSE (length(trim(ifnull(corrected,'')))+3)/4 END c,
             CASE WHEN cost_status IN ('ok','zero') THEN estimated_cost_usd END usd
-          FROM history WHERE ?1='0' OR julianday(timestamp)>=julianday('now')-CAST(?1 AS INTEGER)
+          FROM history WHERE ?1='0' OR date(timestamp,'localtime') BETWEEN
+            date('now','localtime',printf('-%d days',CAST(?1 AS INTEGER)-1)) AND date('now','localtime')
+        ), daily_presets AS (
+          SELECT day, json_group_object(preset,n) counts FROM (
+            SELECT day,preset,count(*) n FROM rows WHERE day IS NOT NULL GROUP BY day,preset
+          ) GROUP BY day
         ), dimensions AS (
           SELECT 'models' kind,model_name name,p,c,usd FROM rows
           UNION ALL SELECT 'presets',preset,p,c,usd FROM rows
@@ -197,10 +203,13 @@ pub fn summary(dir: str, days: u64) -> Summary needs { SQLite } {
         ), groups AS (
           SELECT kind, name, count(*) cnt, sum(p+c) tokens, total(usd) usd, count(usd) priced
           FROM dimensions GROUP BY kind,name
-          ORDER BY CASE WHEN kind='dates' THEN name END, cnt DESC, name
         ), stats AS (
-          SELECT kind,json_group_array(json_object('name',name,'count',cnt,'tokens',tokens,'cost',usd,'priced',priced)) items
-          FROM groups GROUP BY kind
+          SELECT kind,json_group_array(json_object('name',name,'count',cnt,'tokens',tokens,'cost',usd,'priced',priced,
+              'by_preset',json(ifnull(counts,'{}')))) items
+          FROM (
+            SELECT groups.*,counts FROM groups LEFT JOIN daily_presets ON kind='dates' AND day=name
+            ORDER BY CASE WHEN kind='dates' THEN name END, cnt DESC, name
+          ) GROUP BY kind
         ), calendar AS (
           SELECT name day, julianday(name)-row_number() OVER (ORDER BY name) series
           FROM groups WHERE kind='dates' AND name<=date('now','localtime')

@@ -1,6 +1,6 @@
 # FixLang for macOS
 
-<img src="resources/icon.svg" alt="Red F with a drop hanging from its underline" width="96" />
+<img src="resources/icon.svg" alt="Red F with a single drop" width="96" />
 
 FixLang 0.40 runs without Electron, React, Node or a web view. Blood owns the app state, preferences, transformations, provider requests, history queries and dashboard content. Objective-C connects the app to AppKit, Carbon shortcuts, Accessibility, Keychain and worker processes. A C bridge binds SQLite parameters. The app uses the system curl executable for HTTPS and AWS request signing.
 
@@ -22,11 +22,13 @@ The build signs the app locally and verifies its signature. It does not install 
 3. Select text in another app and press **Control+Shift+F** for Correction or **Control+Shift+A** for Ask AI. Use **Control+Esc** to stop a running combo. A request already sent to a provider may still be billed.
 4. Choose **Settings → Appearance** to switch from the default wine-red [Blood](https://uiuxskills.com/library/blood) palette to any of the 92 imported themes.
 
+Switches, range filters, dropdown selections, primary actions and charts use the current theme’s primary color. The Overview activity calendar always shows the past year. The range filter applies to totals, preset share and time series. Existing native installs keep the saved theme. Choose **Settings → Appearance → Use Blood** to switch.
+
 ## Data and compatibility
 
 The stable app keeps the bundle identifier `com.fixlang.app`. On first launch, it reads the Electron stores under `~/Library/Application Support/fix-lang/` and stages a private `native-v1` directory alongside them. A SQLite backup includes committed WAL rows. Missing history columns are added to the copy. Only daily `fixlang.jsonl` files are imported. A successful directory rename completes migration. Later launches never reimport old records, including history you have deleted.
 
-The importer converts profiles, model catalogs and endpoints, preset shortcuts, inline combo questions, guard settings, appearance, language and autocomplete budgets. Keychain access may require approval. API keys and admin keys go into per-profile Keychain items. If a key cannot be transferred, retry or choose **Reconnect later** and enter the affected keys in Settings. If history or logs are damaged, you can retry or explicitly skip that data. The previous stores, encrypted files and the separate 0.39 preview remain on disk. Clearing data in the native app does not erase those older copies.
+The importer converts profiles, model catalogs and endpoints, preset shortcuts, inline combo questions, guard settings, appearance, language and autocomplete budgets. The old default Vitesse Dark maps to Blood on import. Other saved themes are preserved. You can select Vitesse Dark again under **Settings → Appearance**. Keychain access may require approval. API keys and admin keys go into per-profile Keychain items. If a key cannot be transferred, retry or choose **Reconnect later** and enter the affected keys in Settings. If history or logs are damaged, you can retry or explicitly skip that data. The previous stores, encrypted files and the separate 0.39 preview remain on disk. Clearing data in the native app does not erase those older copies.
 
 Native profile exports use `fixlang-blood-v1` and exclude credentials, endpoints, model choices and security settings. Account usage reports, session details and Markdown support are more limited than in 0.38. Local models count as zero cost. Autocomplete needs a local model or a priced OpenRouter model for its daily cap. PromptGen remains disabled in release builds.
 
@@ -47,7 +49,7 @@ blood test --engine native
 python3 smoke.py
 ```
 
-The migration suite creates synthetic encrypted stores, a simulated Keychain and temporary SQLite files. The smoke test checks that pending edits commit before profile, provider and shortcut actions. It then runs the signed executable against a temporary loopback server. It checks discovery, masking, the combo sequence, cancellation state, autocomplete, Ask AI, SQLite persistence, preferences and 38 cropped dashboard, settings, tray and popup images in English and Japanese. It skips real credentials, global shortcut registration, cross-app paste and interaction with visible popups or the menu bar. Test those separately on a Mac before distribution.
+The migration suite creates synthetic encrypted stores, a simulated Keychain and temporary SQLite files. The smoke test checks that pending edits commit before profile, provider and shortcut actions. It then runs the signed executable against a temporary loopback server. It checks discovery, masking, the combo sequence, cancellation state, autocomplete, Ask AI, SQLite persistence, preferences and 44 cropped dashboard, settings, tray and popup images in English and Japanese. It skips real credentials, global shortcut registration, cross-app paste and interaction with visible popups or the menu bar. Test those separately on a Mac before distribution.
 
 To keep the UI crops, pass an empty directory to the executable.
 

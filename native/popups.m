@@ -1,4 +1,6 @@
 #import "segments.h"
+#import "BloodPalette.h"
+#import "FLSelect.h"
 
 extern BOOL FLComboKey(BOOL enabled);
 extern void FLAction(NSString *identifier, NSString *value);
@@ -73,11 +75,12 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
         self.ink = dark ? NSColor.whiteColor : FLColor(@"#181819", NSColor.labelColor);
         self.primary = FLColor(data[@"primary"], NSColor.controlAccentColor);
         self.accent = FLColor(data[@"accent"], NSColor.selectedTextBackgroundColor);
-        self.muted = [self.background blendedColorWithFraction:0.70 ofColor:self.ink];
-        self.card = [data[@"accent"] isEqual:@"#5A2236"] ? FLColor(@"#141414", self.background)
+        BOOL blood = FLIsBlood(self.primary);
+        self.muted = blood ? FLBloodOnSurface() : [self.background blendedColorWithFraction:0.70 ofColor:self.ink];
+        self.card = blood ? FLBloodSurface()
                                                          : [self.background blendedColorWithFraction:0.045 ofColor:self.ink];
-        self.fill = [self.background blendedColorWithFraction:0.095 ofColor:self.ink];
-        self.border = [self.background blendedColorWithFraction:0.17 ofColor:self.ink];
+        self.fill = blood ? FLBloodContainer() : [self.background blendedColorWithFraction:0.095 ofColor:self.ink];
+        self.border = blood ? FLBloodOutline() : [self.background blendedColorWithFraction:0.17 ofColor:self.ink];
         self.wantsLayer = YES;
         self.layer.backgroundColor = self.background.CGColor;
     }
@@ -89,6 +92,7 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
     surface.wantsLayer = YES;
     surface.layer.backgroundColor = color.CGColor;
     surface.layer.cornerRadius = radius;
+    if (FLIsBlood(self.primary) && radius && [color isEqual:self.card]) FLBloodBorder(surface);
     [self addSubview:surface];
     return surface;
 }
@@ -157,7 +161,7 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
 - (void)drawTickMarks {}
 @end
 
-@interface FLTrayController : NSObject
+@interface FLTrayController : NSObject <NSPopoverDelegate>
 @property(nonatomic, strong) NSStatusItem *item;
 @property(nonatomic, strong) NSPopover *popover;
 @end
@@ -168,6 +172,7 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
     if (self) {
         self.popover = [NSPopover new];
         self.popover.behavior = NSPopoverBehaviorTransient;
+        self.popover.delegate = self;
         self.popover.contentViewController = [NSViewController new];
         if (!install) return self;
         self.item = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
@@ -181,6 +186,11 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
         button.action = @selector(toggle:);
     }
     return self;
+}
+
+- (void)popoverWillClose:(NSNotification *)notification {
+    for (NSView *item in self.popover.contentViewController.view.subviews)
+        if ([item isKindOfClass:FLSelect.class]) [(FLSelect *)item cancelOperation:nil];
 }
 
 - (void)toggle:(NSButton *)sender {
@@ -199,8 +209,8 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
     else FLAction(action, @"");
 }
 
-- (void)chooseModel:(NSPopUpButton *)sender {
-    if (sender.selectedItem) FLAction(@"model", sender.selectedItem.title);
+- (void)chooseModel:(FLSelect *)sender {
+    if (sender.selectedValue.length) FLAction(@"model", sender.selectedValue);
 }
 
 - (void)selectSegment:(FLChoice *)sender {
@@ -214,7 +224,7 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
                                             target:self action:@selector(selectSegment:)];
     control.identifier = key;
     control.accessibilityLabel = title;
-    control.selectedSegmentBezelColor = view.accent;
+    [control arrangeForWidth:286 joined:YES compact:YES ink:view.ink muted:view.muted primary:view.primary surface:view.card];
     control.frame = NSMakeRect(25, y, 286, 32);
     [view addSubview:control];
 }
@@ -232,7 +242,7 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
     [self heading:title in:view y:343 japanese:ja];
     NSSlider *slider = [[NSSlider alloc] initWithFrame:NSMakeRect(22, 364, 292, 24)];
     FLEffortCell *cell = [FLEffortCell new];
-    cell.track = view.fill;
+    cell.track = FLIsBlood(view.primary) ? view.accent : view.fill;
     cell.tint = view.primary;
     cell.background = view.background;
     slider.cell = cell;
@@ -276,36 +286,28 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
 - (void)model:(NSDictionary *)data in:(FLContent *)view japanese:(BOOL)ja {
     NSString *title = ja ? @"既定のモデル" : @"Global model";
     [self heading:title in:view y:268 japanese:ja];
-    NSView *field = [view surface:NSMakeRect(25, 293, 250, 32) color:view.background radius:8];
-    field.layer.borderColor = view.border.CGColor;
-    field.layer.borderWidth = 1;
-    NSPopUpButton *picker = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(33, 294, 234, 30) pullsDown:NO];
-    picker.bordered = NO;
-    picker.font = FLFont(13, NSFontWeightMedium);
-    picker.cell.lineBreakMode = NSLineBreakByTruncatingTail;
-    [picker addItemsWithTitles:data[@"models"] ?: @[]];
-    NSString *model = data[@"model"];
-    if (model.length && ![picker itemWithTitle:model]) [picker addItemWithTitle:model];
-    if (picker.numberOfItems) {
-        if (model.length) [picker selectItemWithTitle:model];
-        else {
-            [picker insertItemWithTitle:ja ? @"モデルを選択" : @"Choose a model" atIndex:0];
-            [picker selectItemAtIndex:0];
-            picker.autoenablesItems = NO;
-            [picker itemAtIndex:0].enabled = NO;
-        }
+    NSRect frame = NSMakeRect(25, 293, 250, 32);
+    NSMutableArray *models = [NSMutableArray arrayWithArray:data[@"models"]];
+    NSString *model = data[@"model"] ?: @"";
+    if (model.length && ![models containsObject:model]) [models addObject:model];
+    if (models.count) {
+        FLSelect *picker = [FLSelect selectWithLabels:FLModelLabels(models) values:models selected:model
+            background:view.background ink:view.ink primary:view.primary japanese:ja target:self action:@selector(chooseModel:)];
+        picker.frame = frame;
+        picker.placeholder = ja ? @"モデルを選択" : @"Choose a model";
         picker.accessibilityLabel = title;
         picker.toolTip = model.length ? model : title;
-        picker.target = self;
-        picker.action = @selector(chooseModel:);
         [view addSubview:picker];
     } else {
+        NSView *field = [view surface:frame color:view.background radius:8];
+        field.layer.borderColor = view.border.CGColor;
+        field.layer.borderWidth = 1;
         FLPopupButton *connect = [view button:ja ? @"プロバイダーに接続" : @"Connect a provider"
             symbol:@"chevron.down" frame:NSInsetRect(field.frame, 8, 1) target:self action:@selector(navigate:)];
         connect.imagePosition = NSImageTrailing;
         connect.identifier = @"setup";
         connect.alignment = NSTextAlignmentLeft;
-        connect.font = picker.font;
+        connect.font = FLFont(13, NSFontWeightMedium);
         connect.ink = view.muted;
         [connect paintHovered:NO];
     }
@@ -366,7 +368,10 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
     profile.toolTip = ja ? @"プロファイルを切り替え" : @"Switch profile";
     profile.accessibilityLabel = [NSString stringWithFormat:@"%@, %@", profile.toolTip, profile.title];
     self.popover.appearance = view.appearance;
+    NSView *previous = self.popover.shown ? self.popover.contentViewController.view : nil;
+    NSResponder *focus = previous.window.firstResponder;
     self.popover.contentViewController.view = view;
+    [FLChoice restoreFrom:previous to:view focus:focus];
     self.popover.contentSize = view.frame.size;
 }
 @end
@@ -579,17 +584,6 @@ static void FLMarkdown(NSTextView *body, NSString *answer) {
 }
 @end
 
-static CGFloat FLLinearChannel(CGFloat value) {
-    return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4);
-}
-
-static NSColor *FLContrastInk(NSColor *background) {
-    NSColor *rgb = [background colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
-    CGFloat luminance = 0.2126 * FLLinearChannel(rgb.redComponent) + 0.7152 * FLLinearChannel(rgb.greenComponent)
-                      + 0.0722 * FLLinearChannel(rgb.blueComponent);
-    return luminance > 0.179 ? NSColor.blackColor : NSColor.whiteColor;
-}
-
 @interface FLPanel : NSPanel
 @property(nonatomic, copy) NSString *answer;
 @end
@@ -688,7 +682,7 @@ static NSColor *FLContrastInk(NSColor *background) {
 
     FLContent *editor = [[FLContent alloc] initWithData:data width:588 height:112];
     editor.layer.cornerRadius = 12;
-    editor.layer.backgroundColor = view.fill.CGColor;
+    editor.layer.backgroundColor = (FLIsBlood(view.primary) ? view.background : view.fill).CGColor;
     editor.layer.borderColor = view.primary.CGColor;
     editor.layer.borderWidth = 2;
     [view addSubview:editor];

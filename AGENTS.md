@@ -2,7 +2,7 @@
 
 ## Overview
 
-The stable app is FixLang **v0.40.0**, built with Blood and AppKit under [native/](native/README.md). Run `blood check`, `blood lint`, `blood test --engine native`, `./verify-migration.sh`, `./build.sh` and `python3 smoke.py` there. Settings is a dashboard page. Use English and Japanese in native views. Keep provider keys in Keychain and preserve the old stores during migration. Never test against a user's real credentials.
+The stable app is FixLang **v0.40.1**, built with Blood and AppKit under [native/](native/README.md). Run `blood check`, `blood lint`, `blood test --engine native`, `./verify-migration.sh`, `./build.sh` and `python3 smoke.py` there. Settings is a dashboard page. Use English and Japanese in native views. Keep provider keys in Keychain and preserve the old stores during migration. Never test against a user's real credentials.
 
 Release by updating package.json, native/package.blood and native/Info.plist. PR to main. The macOS CI job runs the same native build and DMG checks as release.yml. Stable identity stays FixLang.app, com.fixlang.app, v<version>, anhdd-kuro/tap/fixlang. Dispatch sync-fixlang.yml in the tap after publication and verify the checksum and cask version.
 

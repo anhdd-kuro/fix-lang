@@ -30,6 +30,57 @@ priv fn dash_groups(ja: bool, groups: Vec<history.Group>, mut rows: Vec<Widget>)
     }
 }
 
+@derive(std.Json)
+struct ChartSeries {
+    dates: Vec<history.Group>
+    days: u64
+    ja: bool
+    mode: str
+}
+
+priv fn dash_charts(s: State, data: history.Summary, mut rows: Vec<Widget>) {
+    let tokens = tr(s, "Tokens", "トークン")
+    let series = std.json.encode(ChartSeries {
+        dates: data.dates.clone(), days: s.days, ja: s.ja, mode: s.activity_mode.clone()
+    })
+    let models_page = s.page == "models"
+    if models_page && !data.dates.is_empty() {
+        rows.push(Widget { kind: "section", text: tr(s, "Token usage over time", "トークン使用量の推移") })
+        rows.push(Widget { kind: "chart", id: "tokens", text: tokens.clone(), extra: series.clone() })
+    }
+    let groups = if models_page { data.models.clone() } else { data.presets.clone() }
+    let names: Vec<str> = []
+    let counts: Vec<u64> = []
+    for group in groups {
+        names.push(group.name.clone())
+        counts.push(group.count)
+    }
+    let title = if models_page { tr(s, "Transforms by model", "モデル別の変換件数") }
+        else { tr(s, "Preset share and transforms over time", "プリセット比率と変換数の推移") }
+    rows.push(Widget { kind: "section", text: move title })
+    rows.push(Widget {
+        kind: "chart", id: if models_page { "donut" } else { "presets" },
+        text: tr(s, "Transforms", "変換件数"), options: move names, value: std.json.encode(counts),
+        extra: if models_page { "" } else { series.clone() }
+    })
+}
+
+// As in the Electron dashboard, the rolling calendar is independent of the
+// range applied to totals, preset shares and the daily bar charts.
+priv fn dash_calendar(s: State, data: history.Summary, mut rows: Vec<Widget>) needs { history.SQLite } {
+    if s.page != "overview" { return }
+    let dates = if s.days == 0 { data.dates.clone() } else { history.summary(s.dir, 0).dates }
+    if dates.is_empty() { return }
+    let series = std.json.encode(ChartSeries {
+        dates: move dates, days: 0, ja: s.ja, mode: s.activity_mode.clone()
+    })
+    let modes: Vec<str> = if s.ja { ["日次", "週次", "累計"] } else { ["Daily", "Weekly", "Cumulative"] }
+    let index: u64 = match s.activity_mode { "weekly" => 1, "cumulative" => 2, _ => 0 }
+    rows.push(Widget { kind: "section", text: tr(s, "Token activity", "トークン利用状況") })
+    rows.push(Widget { kind: "segment", id: "dash/activity", value: modes[index].clone(), options: move modes })
+    rows.push(Widget { kind: "chart", id: "calendar", text: tr(s, "Tokens", "トークン"), extra: move series })
+}
+
 priv fn dash_analytics(s: State, mut rows: Vec<Widget>) needs { history.SQLite } {
     let ja = s.ja
     dash_range(s, mut rows)
@@ -78,8 +129,11 @@ priv fn dash_analytics(s: State, mut rows: Vec<Widget>) needs { history.SQLite }
         if !disconnected {
             rows.push(Widget { kind: "text", text: dash_text(ja, "No activity in this period.", "この期間の利用履歴はありません。") })
         }
+        dash_calendar(s, data, mut rows)
         return
     }
+    dash_charts(s, data, mut rows)
+    dash_calendar(s, data, mut rows)
     if s.page == "models" {
         rows.push(Widget { kind: "section", text: dash_text(ja, "By model", "モデル別") })
         dash_groups(ja, data.models, mut rows)
@@ -247,6 +301,7 @@ fn dashboard_event(mut s: State, id: str, value: str) -> bool needs { history.SQ
     if id == "dash/search" || id == "dash/preset" || id == "dash/previous" || id == "dash/next" { s.detail = 0 }
     match id {
         "dash/range" => s.days = match value { "30d" | "30日間" => 30, "7d" | "7日間" => 7, _ => 0 }
+        "dash/activity" => s.activity_mode = match value { "Weekly" | "週次" => "weekly", "Cumulative" | "累計" => "cumulative", _ => "daily" }
         "dash/search" => {
             s.search = value.clone()
             s.offset = 0

@@ -160,6 +160,9 @@ fn smoke(mut s: State) -> u8 needs { Mac, history.SQLite, std.sys.Fs, std.sys.Cl
         for page in pages() {
             navigate(mut s,page)
             draw(s)
+            if page=="overview" || page=="models" {
+                if send("snapshot","{{90,212},{920,406}}","chart-$page-$locale.png")!="1" { return 7 }
+            }
             if page=="history" {
                 if send("snapshot","{{0,40},{82,680}}","rail-$locale.png")!="1" { return 2 }
             }
@@ -169,6 +172,13 @@ fn smoke(mut s: State) -> u8 needs { Mac, history.SQLite, std.sys.Fs, std.sys.Cl
             s.tab=tab.clone()
             draw(s)
             if send("snapshot","{{90,45},{920,495}}","settings-$tab-$locale.png")!="1" { return 4 }
+            if tab=="general" {
+                let previous=s.prefs.theme.clone()
+                s.prefs.theme="Vitesse Dark · Dark"
+                draw(s)
+                if send("snapshot","{{90,45},{920,355}}","vitesse-$locale.png")!="1" { return 8 }
+                s.prefs.theme=move previous
+            }
         }
     }
     0
