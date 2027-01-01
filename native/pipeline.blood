@@ -18,7 +18,8 @@ fn inherited(s: State, id: str, field: str, fallback: str) -> str {
 }
 
 fn system_text(s: State, id: str, metadata: str) -> str {
-    transforms.system(id, get(s,"preset/$id/prompt",""),get(s,"preset/$id/intensity","full"),s.run.app,metadata)
+    let source = if s.run.step == 0 && !requires_input(s,id) { s.run.app.clone() } else { "" }
+    transforms.system(id,get(s,"preset/$id/prompt",""),get(s,"preset/$id/intensity","full"),source,metadata)
 }
 
 fn popup(s: State, kind: str, answer: str) needs { Mac } {
@@ -32,8 +33,9 @@ fn popup(s: State, kind: str, answer: str) needs { Mac } {
     v.source = s.run.source.clone()
     v.answer = answer.clone()
     v.question = s.run.question.clone()
+    v.markdown = markdown_output(s,s.run.preset)
     if kind=="ask" {
-        v.system = system_text(s,"ask",s.run.metadata)
+        v.system = system_text(s,s.run.preset,s.run.metadata)
         v.metadata = s.run.metadata.clone()
         v.autocomplete = get(s,"autocomplete","0")
     }
@@ -59,6 +61,30 @@ fn safe_mode(s: State, ask: bool) -> str {
     if ask || s.run.sequence.len()>1 { mode.replace("mask","confirm") } else { mode }
 }
 
+priv fn step_payload(s: State, id: str) -> str {
+    if !requires_input(s,id) { return s.run.current.clone() }
+    let question = if s.run.sequence.len()>1 {
+        get(s,"preset/${s.run.preset}/question/${s.run.step}","")
+    } else { s.run.question.clone() }
+    transforms.user("ask",s.run.current,question,s.run.metadata)
+}
+
+// Validate every inline question before sending even the first request.
+priv fn missing_question(s: State, combo: str, steps: Vec<str>) -> Option<u64> {
+    for i in 0..steps.len() {
+        if requires_input(s,steps[i]) && get(s,"preset/$combo/question/$i","").trim().is_empty() {
+            return .Some(i+1)
+        }
+    }
+    .None
+}
+
+priv fn direct_output(s: State, id: str) -> bool {
+    let output = preset_output(s,id)
+    if output.is_empty() { return get(s,"output","direct")=="direct" }
+    output=="paste"
+}
+
 fn run_step(mut s: State) needs { Mac, std.sys.Fs, std.sys.Clock } {
     let step = s.run.step
     if step>=s.run.sequence.len() { return }
@@ -69,13 +95,12 @@ fn run_step(mut s: State) needs { Mac, std.sys.Fs, std.sys.Clock } {
         stop_run(mut s,tr(s,"Connect a provider and choose a model in Settings.","設定でプロバイダーに接続し、モデルを選択してください。"))
         return
     }
-    let ask = id=="ask"
-    let question = if s.run.sequence.len()>1 { get(s,"preset/${s.run.preset}/question/$step","") } else { s.run.question.clone() }
-    if ask && question.trim().is_empty() {
-        stop_run(mut s,tr(s,"Add a question to the Ask AI step.","Ask AI の質問を入力してください。"))
+    let ask = requires_input(s,id)
+    let payload = step_payload(s,id)
+    if ask && payload.is_empty() {
+        stop_run(mut s,tr(s,"Enter a question.","質問を入力してください。"))
         return
     }
-    let payload = if ask { transforms.user(id,s.run.current,question,s.run.metadata) } else { s.run.current.clone() }
     let gate = transforms.guard(payload,s.run.metadata,safe_mode(s,ask),send("uuid","",""))
     if gate.confirm {
         let answer = send("confirm",tr(s,"Send possible secrets?","機密情報を送信しますか？"),
@@ -88,12 +113,11 @@ fn run_step(mut s: State) needs { Mac, std.sys.Fs, std.sys.Clock } {
         }
     }
     if gate.masked { let _ = history.record_mask(s.dir,gate.matches,gate.placeholders) }
-    let source = if step==0 { s.run.app.clone() } else { "" }
-    let system = transforms.system(id,get(s,"preset/$id/prompt",""),get(s,"preset/$id/intensity","full"),source,gate.metadata)
+    let system = system_text(s,id,gate.metadata)
     let message = if ask { gate.text.clone() } else { transforms.user(id,gate.text,"","") }
     let reasoning = if id=="ask" || id=="business-writing" || id=="prompt-optimization" { "low" } else { "" }
     let effort = get(s,"preset/$id/reasoning",reasoning)
-    let job = Job { kind:"chat",config:connection(s,parts[0],false), model:parts[1].clone(), system:system, user:message, effort:if effort.is_empty() { get(s,"effort","medium") } else { effort } }
+    let job = Job { kind:"chat",config:connection(s,parts[0],false), model:parts[1].clone(), system:system, user:message, effort:if effort.is_empty() { get(s,"effort","none") } else { effort } }
     s.run.guard = .Some(move gate)
     s.run.model = model
     popup(s,"busy","")
@@ -101,15 +125,16 @@ fn run_step(mut s: State) needs { Mac, std.sys.Fs, std.sys.Clock } {
 }
 
 fn begin(mut s: State, id: str, focus: Focus, selected: Selection) needs { Mac, history.SQLite, std.sys.Fs, std.sys.Clock } {
+    let ask = requires_input(s,id)
     let context = selected.text.clone()
     if transforms.oversized(context,std.num.parse_u64(get(s,"maxSelectionChars","20000")) ?? 20000) {
         if send("confirm",tr(s,"Use this large selection?","長い選択範囲を使用しますか？"),preset_name(s,id))!="1" {
-            let _ = history.record(s.dir,if id=="ask" {"context-dropped"} else {"declined"})
-            if id!="ask" { return }
+            let _ = history.record(s.dir,if ask {"context-dropped"} else {"declined"})
+            if !ask { return }
             context=""
         }
     }
-    if context.is_empty() && id!="ask" {
+    if context.is_empty() && !ask {
         stop_run(mut s,if selected.error.is_empty() {tr(s,"Select text or copy it before using this shortcut.","先にテキストを選択またはコピーしてください。")} else {selected.error.clone()})
         return
     }
@@ -119,11 +144,17 @@ fn begin(mut s: State, id: str, focus: Focus, selected: Selection) needs { Mac, 
         stop_run(mut s,tr(s,"Check the steps in this combo.","コンボのステップを確認してください。"))
         return
     }
-    let output = inherited(s,id,"output","direct")
-    s.run = Run { preset:id.clone(), context:context.clone(), current:context, sequence:move steps, source:selected.source.clone(),
-        metadata:context_metadata(s), app:focus.app.clone(), uuid:send("uuid","",""), asking:id=="ask",
-        direct:id!="ask" && (output=="direct" || output=="paste") }
-    if id=="ask" { popup(s,"ask","") }
+    if combo {
+        if missing_question(s,id,steps) is .Some(n) {
+            stop_run(mut s,tr(s,"Add a question to step $n in Combos.","コンボのステップ $n に質問を追加してください。"))
+            return
+        }
+    }
+    let source = if context.is_empty() { "" } else { selected.source.clone() }
+    s.run = Run { preset:id.clone(), context:context.clone(), current:context, sequence:move steps, source:source,
+        metadata:context_metadata(s), app:focus.app.clone(), uuid:send("uuid","",""), asking:ask,
+        direct:direct_output(s,id) }
+    if ask { popup(s,"ask","") }
     else { run_step(mut s) }
 }
 
@@ -136,6 +167,8 @@ fn shortcut(mut s: State, id: str, value: str) needs { Mac, history.SQLite, std.
     }
     let selection = if value.is_empty() { Selection {} } else { std.json.decode<Selection>(send("selection","","")) ?? Selection {} }
     begin(mut s,id,focus,selection)
+    // A tray press has no freshly captured target. Never paste into a previous hotkey's app.
+    if value.is_empty() { s.run.direct=false }
 }
 
 fn finish_step(mut s: State, value: str) needs { Mac, history.SQLite, std.sys.Fs, std.sys.Clock } {
@@ -148,7 +181,7 @@ fn finish_step(mut s: State, value: str) needs { Mac, history.SQLite, std.sys.Fs
     let step = s.run.step
     let id = s.run.sequence[step].clone()
     let original = s.run.current.clone()
-    let answer = if id=="ask" { reply.text.clone() } else { transforms.clean(s.run.current,reply.text) }
+    let answer = if requires_input(s,id) { reply.text.clone() } else { transforms.clean(s.run.current,reply.text) }
     let stored = answer.clone()
     if s.run.guard is .Some(g) {
         original=g.text.clone()
@@ -230,4 +263,58 @@ fn finish_ghost(mut s: State, value: str) needs { Mac, std.sys.Fs, std.sys.Clock
     } else if reply.error.is_empty() {
         popup(s,"ghost",transforms.suggestion(s.run.question,reply.text))
     }
+}
+
+test "input presets keep their own prompts and scan the question and optional context" {
+    let state = State { run: Run { preset:"presets-1", app:"Mail", sequence:["presets-1"], question:" Explain? ", metadata:"ja" } }
+    put(mut state,"presets","presets-1")
+    put(mut state,"preset/presets-1/requiresInput","1")
+    put(mut state,"preset/presets-1/prompt","Custom prompt")
+    put(mut state,"preset/correction/requiresInput","1")
+    put(mut state,"secretMode","mask")
+    assert requires_input(state,"presets-1")
+    assert !requires_input(state,"correction")
+    assert system_text(state,"presets-1",state.run.metadata) == "Custom prompt\n\nja"
+    assert system_text(state,"correction","").contains("Mail")
+    assert step_payload(state,"presets-1") == "Explain?\n\nja"
+    state.run.current = "sk-abcdefghijklmnopqrstuvw"
+    let message = step_payload(state,"presets-1")
+    let mode = safe_mode(state,requires_input(state,"presets-1"))
+    assert transforms.guard(message,"ja",mode,"fixture").confirm
+    state.run.question = "sk-abcdefghijklmnopqrstuvw"
+    state.run.current = ""
+    assert transforms.guard(step_payload(state,"presets-1"),"ja",mode,"fixture").confirm
+}
+
+test "combo questions are required up front and never replace the carried context" {
+    let state = State { run: Run { preset:"combos-2", app:"Mail", sequence:["ask","presets-1","correction"], current:"Draft", metadata:"en" } }
+    put(mut state,"presets","presets-1")
+    put(mut state,"preset/presets-1/requiresInput","1")
+    put(mut state,"preset/combos-2/question/0","First?")
+    put(mut state,"preset/combos-2/question/1","  ")
+    assert (missing_question(state,"combos-2",state.run.sequence) ?? 0) == 2
+    put(mut state,"preset/combos-2/question/1","Second?")
+    assert !missing_question(state,"combos-2",state.run.sequence).is_some()
+    assert !system_text(state,"ask","").contains("Mail")
+    assert step_payload(state,"ask").starts_with("First?")
+    state.run.current = "Result"
+    state.run.step = 1
+    assert step_payload(state,"presets-1") == "Second?\n\n----- context -----\nResult\n----- end context -----\n\nen"
+    state.run.step = 2
+    assert step_payload(state,"correction") == "Result"
+    assert !system_text(state,"correction","").contains("Mail")
+}
+
+test "Ask delivery respects explicit overrides and inheritance" {
+    let state = State {}
+    assert !direct_output(state,"ask")
+    assert markdown_output(state,"ask") == "1"
+    put(mut state,"preset/ask/output","")
+    assert direct_output(state,"ask")
+    put(mut state,"output","popup")
+    assert !direct_output(state,"ask")
+    put(mut state,"preset/ask/output","paste")
+    put(mut state,"preset/ask/markdownOutput","0")
+    assert direct_output(state,"ask")
+    assert markdown_output(state,"ask") == "0"
 }

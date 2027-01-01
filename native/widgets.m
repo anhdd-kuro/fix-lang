@@ -4,6 +4,10 @@
 extern void FLAction(NSString *identifier, NSString *value);
 extern void FLQueueEdit(NSString *identifier, NSString *value);
 
+@interface FLChoice ()
+@property NSInteger hoveredSegment;
+@end
+
 @implementation FLChoice
 + (instancetype)choiceWithLabels:(NSArray<NSString *> *)labels
                           values:(NSArray<NSString *> *)values
@@ -13,14 +17,54 @@ extern void FLQueueEdit(NSString *identifier, NSString *value);
     FLChoice *choice = [self segmentedControlWithLabels:labels
         trackingMode:NSSegmentSwitchTrackingSelectOne target:target action:action];
     choice.values = values;
-    choice.segmentStyle = NSSegmentStyleRounded;
-    // Long setting tabs need proportional widths at the minimum window size.
-    choice.segmentDistribution = labels.count > 3 ?
-        NSSegmentDistributionFillProportionally : NSSegmentDistributionFillEqually;
-    choice.font = [NSFont systemFontOfSize:12 weight:NSFontWeightMedium];
+    choice.hoveredSegment = -1;
+    choice.segmentDistribution = NSSegmentDistributionFillEqually;
+    [choice addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect
+        options:NSTrackingInVisibleRect | NSTrackingMouseEnteredAndExited | NSTrackingMouseMoved |
+                NSTrackingActiveInActiveApp owner:choice userInfo:nil]];
+    choice.font = FLFont(12, NSFontWeightMedium);
     NSUInteger index = [values indexOfObject:selected];
     choice.selectedSegment = index == NSNotFound ? -1 : (NSInteger)index;
     return choice;
+}
+
+- (void)mouseMoved:(NSEvent *)event {
+    CGFloat x = [self convertPoint:event.locationInWindow fromView:nil].x;
+    NSInteger index = floor(x * self.segmentCount / MAX(1, NSWidth(self.bounds)));
+    if (index != self.hoveredSegment) {
+        self.hoveredSegment = index;
+        self.needsDisplay = YES;
+    }
+}
+- (void)mouseEntered:(NSEvent *)event { [self mouseMoved:event]; }
+- (void)mouseExited:(NSEvent *)event {
+    self.hoveredSegment = -1;
+    self.needsDisplay = YES;
+}
+- (void)resetCursorRects { [self addCursorRect:self.bounds cursor:NSCursor.pointingHandCursor]; }
+
+// AppKit retains selection, keyboard handling, focus rings and accessibility.
+- (void)drawRect:(NSRect)dirtyRect {
+    NSColor *ink = NSColor.labelColor;
+    NSColor *fill = self.selectedSegmentBezelColor ?: [ink colorWithAlphaComponent:0.16];
+    CGFloat stride = NSWidth(self.bounds) / MAX(1, self.segmentCount);
+    for (NSInteger i = 0; i < self.segmentCount; i++) {
+        BOOL selected = self.selectedSegment == i, hover = self.hoveredSegment == i;
+        CGFloat x = round(i * stride);
+        NSRect rect = NSMakeRect(x + 1, 0, round((i + 1) * stride) - x - 2, NSHeight(self.bounds));
+        if (hover || selected) {
+            [(selected ? fill : [ink colorWithAlphaComponent:0.10]) setFill];
+            [[NSBezierPath bezierPathWithRoundedRect:rect xRadius:7 yRadius:7] fill];
+        }
+        NSDictionary *attributes = @{
+            NSFontAttributeName: FLFont(12, selected ? NSFontWeightSemibold : NSFontWeightMedium),
+            NSForegroundColorAttributeName: selected || hover ? ink : [ink colorWithAlphaComponent:0.74]
+        };
+        NSString *label = [self labelForSegment:i];
+        NSSize size = [label sizeWithAttributes:attributes];
+        [label drawAtPoint:NSMakePoint(round(NSMidX(rect) - size.width / 2),
+                                     round(NSMidY(rect) - size.height / 2)) withAttributes:attributes];
+    }
 }
 @end
 
@@ -44,10 +88,17 @@ extern void FLQueueEdit(NSString *identifier, NSString *value);
 }
 
 - (void)activate:(NSButton *)sender { [self sendChoice:self.clickValue]; }
+- (void)deleteEntry:(NSButton *)sender {
+    FLAction(@"dash/delete", [self.actionID substringFromIndex:@"dash/entry/".length]);
+}
 - (void)toggle:(NSButton *)sender {
     [self sendChoice:sender.state == NSControlStateValueOn ? @"1" : @"0"];
 }
 - (void)selectItem:(NSPopUpButton *)sender { [self sendChoice:sender.titleOfSelectedItem]; }
+- (void)selectEffort:(NSControl *)sender {
+    NSInteger index = [sender isKindOfClass:NSSlider.class] ? sender.integerValue : sender.tag;
+    [self sendChoice:@[@"none", @"low", @"medium", @"high"][index]];
+}
 - (void)selectSegment:(FLChoice *)sender {
     if (sender.selectedSegment >= 0) [self sendChoice:sender.values[sender.selectedSegment]];
 }
@@ -112,16 +163,19 @@ void FLFlushSettings(NSView *document) {
 }
 - (void)mouseEntered:(NSEvent *)event { self.layer.backgroundColor = self.hoverColor.CGColor; }
 - (void)mouseExited:(NSEvent *)event { self.layer.backgroundColor = self.restingColor.CGColor; }
-- (void)resetCursorRects { [self addCursorRect:self.bounds cursor:NSCursor.pointingHandCursor]; }
+- (void)resetCursorRects {
+    if (self.trackingAreas.count) [self addCursorRect:self.bounds cursor:NSCursor.pointingHandCursor];
+}
 @end
 
 static NSTextField *FLLabel(NSView *parent, NSString *text, NSRect frame,
                             CGFloat size, NSFontWeight weight, NSColor *color) {
     NSTextField *label = [NSTextField labelWithString:text];
-    label.font = [NSFont systemFontOfSize:size weight:weight];
+    label.font = FLFont(size, weight);
     label.textColor = color;
     label.lineBreakMode = NSLineBreakByTruncatingTail;
     label.frame = frame;
+    label.autoresizingMask = NSViewWidthSizable;
     if (label.intrinsicContentSize.width > frame.size.width) label.toolTip = text;
     [parent addSubview:label];
     return label;
@@ -129,7 +183,7 @@ static NSTextField *FLLabel(NSView *parent, NSString *text, NSRect frame,
 
 static void FLRoundCard(NSView *view, NSColor *color) {
     view.wantsLayer = YES;
-    view.layer.cornerRadius = 10;
+    view.layer.cornerRadius = 12;
     view.layer.backgroundColor = color.CGColor;
 }
 
@@ -138,56 +192,120 @@ static CGFloat FLStats(FLWidgetView *root, NSString *text, NSString *value, NSSt
     NSArray<NSString *> *names = [text componentsSeparatedByString:@"|"];
     NSArray<NSString *> *numbers = [value componentsSeparatedByString:@"|"];
     NSArray<NSString *> *captions = [extra componentsSeparatedByString:@"|"];
-    CGFloat height = [extra stringByReplacingOccurrencesOfString:@"|" withString:@""].length ? 84 : 64;
-    CGFloat stride = (NSWidth(root.frame) + 8) / names.count;
+    BOOL captionsVisible = [extra stringByReplacingOccurrencesOfString:@"|" withString:@""].length > 0;
+    CGFloat height = captionsVisible ? 104 : 84;
+    NSArray *icons = captionsVisible ? @[@"bubble.left", @"circle.hexagongrid", @"dollarsign.circle"] :
+                                       @[@"eye.slash", @"nosign", @"xmark.circle"];
+    if ([root.actionID isEqual:@"overview/totals"]) icons = @[@"bubble.left", @"circle.hexagongrid", @"calendar"];
+    if ([root.actionID isEqual:@"overview/activity"]) icons = @[@"flame", @"clock", @"cube"];
+    CGFloat stride = (NSWidth(root.frame) + 12) / names.count;
     for (NSUInteger i = 0; i < names.count; i++) {
         CGFloat x = round(i * stride);
-        CGFloat width = MAX(1, round((i + 1) * stride) - x - 8);
-        CGFloat inset = MIN(12, floor(width / 8));
+        CGFloat width = MAX(1, round((i + 1) * stride) - x - 12);
+        CGFloat inset = MIN(16, floor(width / 8));
         CGFloat space = width - 2 * inset;
         FLWidgetView *tile = [[FLWidgetView alloc] initWithFrame:NSMakeRect(x, 0, width, height)];
+        tile.autoresizingMask = NSViewMinXMargin | NSViewWidthSizable | NSViewMaxXMargin;
         FLRoundCard(tile, card);
+        tile.layer.borderWidth = 0.5;
+        tile.layer.borderColor = [ink colorWithAlphaComponent:0.08].CGColor;
         [root addSubview:tile];
-        FLLabel(tile, names[i], NSMakeRect(inset, 9, space, 16), 12, NSFontWeightMedium, muted);
+        NSTextField *title = FLLabel(tile, names[i], NSMakeRect(inset, 16, space, 18),
+                                     13, NSFontWeightMedium, muted);
+        if (i < icons.count && title.intrinsicContentSize.width + 28 <= space) {
+            NSImage *icon = [NSImage imageWithSystemSymbolName:icons[i] accessibilityDescription:nil];
+            NSImageView *image = [NSImageView imageViewWithImage:icon];
+            image.contentTintColor = muted;
+            image.frame = NSMakeRect(width - inset - 16, 16, 16, 18);
+            image.autoresizingMask = NSViewMinXMargin;
+            [tile addSubview:image];
+        }
         NSString *number = i < numbers.count ? numbers[i] : @"";
-        NSTextField *metric = FLLabel(tile, number, NSMakeRect(inset, 28, space, 28),
+        NSTextField *metric = FLLabel(tile, number, NSMakeRect(inset, 39, space, 28),
                                      21, NSFontWeightSemibold, ink);
         metric.font = [NSFont monospacedDigitSystemFontOfSize:21 weight:NSFontWeightSemibold];
         if (i < captions.count && captions[i].length) {
-            FLLabel(tile, captions[i], NSMakeRect(inset, 59, space, 16), 11, NSFontWeightRegular, muted);
+            FLLabel(tile, captions[i], NSMakeRect(inset, 71, space, 17), 12, NSFontWeightRegular, muted);
         }
     }
     return height;
 }
 
-static CGFloat FLRow(FLWidgetView *root, NSString *text, NSString *value, NSString *extra,
+static CGFloat FLRow(FLWidgetView *root, NSString *text, NSString *value, NSString *extra, NSArray *options,
                      NSColor *ink, NSColor *muted, NSColor *card, NSColor *selected) {
     CGFloat width = NSWidth(root.frame);
-    CGFloat height = value.length ? 56 : 40;
+    BOOL history = [root.actionID hasPrefix:@"dash/entry/"];
+    BOOL chosen = history && [options.lastObject isEqual:@"1"];
+    CGFloat height = history ? 90 : (value.length ? 56 : 40);
     FLRowButton *row = [[FLRowButton alloc] initWithFrame:NSMakeRect(0, 0, width, height)];
+    row.autoresizingMask = NSViewWidthSizable;
     row.title = @"";
     row.bordered = NO;
     row.target = root;
     row.action = @selector(activate:);
-    row.restingColor = card;
-    row.hoverColor = selected;
-    FLRoundCard(row, card);
-    [row addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect
+    row.restingColor = chosen ? [card blendedColorWithFraction:0.36 ofColor:selected] : card;
+    row.hoverColor = history ? [row.restingColor blendedColorWithFraction:0.08 ofColor:ink] : selected;
+    FLRoundCard(row, row.restingColor);
+    if (chosen) {
+        row.layer.borderWidth = 1;
+        row.layer.borderColor = [ink colorWithAlphaComponent:0.12].CGColor;
+        row.accessibilitySelected = YES;
+    }
+    row.layer.cornerRadius = 8;
+    if (root.actionID.length) [row addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect
         options:NSTrackingMouseEnteredAndExited | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect
         owner:row userInfo:nil]];
     [root addSubview:row];
     CGFloat space = MAX(1, width - 24);
-    if (extra.length) {
-        NSTextField *detail = FLLabel(row, extra, NSMakeRect(0, 0, space * 0.4, 16),
-                                     12, NSFontWeightMedium, muted);
-        CGFloat right = MIN(ceil(detail.intrinsicContentSize.width), floor(space * 0.4));
-        detail.frame = NSMakeRect(width - 12 - right, (height - 16) / 2, right, 16);
-        detail.alignment = NSTextAlignmentRight;
-        space = MAX(1, space - right - 12);
-    }
-    FLLabel(row, text, NSMakeRect(12, value.length ? 9 : 11, space, 18), 13, NSFontWeightMedium, ink);
-    if (value.length) {
-        FLLabel(row, value, NSMakeRect(12, 30, space, 17), 12, NSFontWeightRegular, muted);
+    if (history) {
+        static NSISO8601DateFormatter *iso;
+        if (!iso) {
+            iso = [NSISO8601DateFormatter new];
+            iso.formatOptions = NSISO8601DateFormatWithInternetDateTime | NSISO8601DateFormatWithFractionalSeconds;
+        }
+        NSDate *date = [iso dateFromString:extra];
+        if (date) extra = [NSDateFormatter localizedStringFromDate:date dateStyle:NSDateFormatterShortStyle timeStyle:NSDateFormatterShortStyle];
+        FLLabel(row, extra, NSMakeRect(8, 10, space * 0.58, 18), 12, NSFontWeightMedium, muted);
+        NSTextField *preset = FLLabel(row, text, NSMakeRect(12 + space * 0.58, 10, space * 0.42 - 22, 18),
+                                     12, NSFontWeightSemibold, ink);
+        preset.alignment = NSTextAlignmentRight;
+        preset.autoresizingMask = NSViewMinXMargin;
+        if (options.count >= 4) {
+            NSImage *trash = [NSImage imageWithSystemSymbolName:@"trash" accessibilityDescription:options[2]];
+            NSButton *remove = [NSButton buttonWithImage:trash target:root action:@selector(deleteEntry:)];
+            remove.frame = NSMakeRect(width - 29, 5, 24, 25);
+            remove.autoresizingMask = NSViewMinXMargin;
+            remove.bordered = NO;
+            remove.contentTintColor = [NSColor.systemRedColor blendedColorWithFraction:0.25 ofColor:ink];
+            remove.toolTip = options[2];
+            remove.accessibilityLabel = [NSString stringWithFormat:@"%@ · %@ · %@", options[2], text, extra];
+            [root addSubview:remove];
+        }
+        NSImageView *eye = [NSImageView imageViewWithImage:[NSImage imageWithSystemSymbolName:@"eye" accessibilityDescription:nil]];
+        eye.contentTintColor = muted;
+        eye.frame = NSMakeRect(10, 36, 15, 17);
+        [row addSubview:eye];
+        FLLabel(row, value, NSMakeRect(30, 35, width - 40, 19), 13, NSFontWeightRegular, ink);
+        if (options.count >= 2) {
+            FLLabel(row, options[0], NSMakeRect(8, 61, space * 0.59, 18), 12, NSFontWeightMedium, ink);
+            NSTextField *cost = FLLabel(row, options[1], NSMakeRect(12 + space * 0.59, 61, space * 0.41, 18), 12, NSFontWeightMedium, muted);
+            cost.alignment = NSTextAlignmentRight;
+            cost.autoresizingMask = NSViewMinXMargin;
+        }
+    } else {
+        if (extra.length) {
+            NSTextField *detail = FLLabel(row, extra, NSMakeRect(0, 0, space * 0.4, 16),
+                                         12, NSFontWeightMedium, muted);
+            CGFloat right = MIN(ceil(detail.intrinsicContentSize.width) + 8, floor(space * 0.4));
+            detail.frame = NSMakeRect(width - 12 - right, (height - 16) / 2, right, 16);
+            detail.alignment = NSTextAlignmentRight;
+            detail.autoresizingMask = NSViewMinXMargin;
+            space = MAX(1, space - right - 12);
+        }
+        FLLabel(row, text, NSMakeRect(12, value.length ? 9 : 11, space, 18), 13, NSFontWeightMedium, ink);
+        if (value.length) {
+            FLLabel(row, value, NSMakeRect(12, 30, space, 17), 12, NSFontWeightRegular, muted);
+        }
     }
     row.accessibilityLabel = text;
     row.accessibilityValue = value.length && extra.length ?
@@ -200,11 +318,15 @@ static NSScrollView *FLEditor(FLWidgetView *root, NSString *name, NSString *valu
                               NSRect frame, NSColor *ink, NSColor *accent, NSColor *card) {
     NSScrollView *scroll = [NSTextView scrollableTextView];
     scroll.frame = frame;
+    scroll.autoresizingMask = NSViewWidthSizable;
     scroll.borderType = NSNoBorder;
     scroll.autohidesScrollers = YES;
     scroll.backgroundColor = card;
     FLRoundCard(scroll, card);
     scroll.layer.masksToBounds = YES;
+    scroll.layer.cornerRadius = 8;
+    scroll.layer.borderColor = [ink colorWithAlphaComponent:0.20].CGColor;
+    scroll.layer.borderWidth = 1;
     NSTextView *editor = scroll.documentView;
     editor.richText = NO;
     editor.importsGraphics = NO;
@@ -213,7 +335,7 @@ static NSScrollView *FLEditor(FLWidgetView *root, NSString *name, NSString *valu
     editor.automaticDashSubstitutionEnabled = NO;
     editor.automaticTextReplacementEnabled = NO;
     editor.textContainerInset = NSMakeSize(6, 9);
-    editor.font = [NSFont systemFontOfSize:13];
+    editor.font = FLFont(13, NSFontWeightRegular);
     editor.backgroundColor = card;
     editor.textColor = ink;
     editor.insertionPointColor = accent;
@@ -229,49 +351,131 @@ NSView *FLWidget(NSDictionary *w, CGFloat width, NSColor *ink, NSColor *muted,
     NSArray<NSString *> *options = w[@"options"];
     FLWidgetView *root = [[FLWidgetView alloc] initWithFrame:NSMakeRect(0, 0, width, 0)];
     root.actionID = w[@"id"];
+    root.identifier = root.actionID;
+    root.autoresizingMask = NSViewWidthSizable;
     CGFloat height = 0;
-    if ([kind isEqual:@"stat"]) {
+    if ([kind isEqual:@"effort"]) {
+        NSUInteger index = [@[@"none", @"low", @"medium", @"high"] indexOfObject:value];
+        if (index == NSNotFound) index = 0;
+        NSSlider *slider = [[NSSlider alloc] initWithFrame:NSMakeRect(-2, 0, width + 4, 24)];
+        FLEffortCell *cell = [FLEffortCell new];
+        cell.track = [card blendedColorWithFraction:0.12 ofColor:ink];
+        cell.tint = accent;
+        cell.background = card;
+        slider.cell = cell;
+        slider.minValue = 0;
+        slider.maxValue = 3;
+        slider.numberOfTickMarks = 4;
+        slider.allowsTickMarkValuesOnly = YES;
+        slider.integerValue = index;
+        slider.continuous = NO;
+        slider.target = root;
+        slider.action = @selector(selectEffort:);
+        slider.accessibilityLabel = text;
+        slider.accessibilityValueDescription = options[index];
+        slider.enabled = !locked;
+        slider.autoresizingMask = NSViewWidthSizable;
+        [root addSubview:slider];
+        for (NSUInteger i=0; i<4; i++) {
+            NSButton *label = [NSButton buttonWithTitle:options[i] target:root action:@selector(selectEffort:)];
+            label.enabled = !locked;
+            label.tag = i;
+            label.bordered = NO;
+            label.attributedTitle = [[NSAttributedString alloc] initWithString:options[i] attributes:@{
+                NSFontAttributeName:FLFont(12,i==index ? NSFontWeightSemibold : NSFontWeightRegular),
+                NSForegroundColorAttributeName:i==index ? ink : muted
+            }];
+            label.accessibilitySelected = i==index;
+            [label sizeToFit];
+            CGFloat length = NSWidth(label.frame)+8;
+            CGFloat x = MIN(width-length, MAX(0, round(width*i/3-length/2)));
+            label.frame = NSMakeRect(x, 24, length, 24);
+            [root addSubview:label];
+        }
+        height = 48;
+    } else if ([kind isEqual:@"stat"]) {
         height = FLStats(root, text, value, extra, ink, muted, card);
     } else if ([kind isEqual:@"row"]) {
         root.clickValue = value;
-        height = FLRow(root, text, value, extra, ink, muted, card, selected);
+        if ([root.actionID hasPrefix:@"dash/entry/"]) root.clickValue = @"";
+        height = FLRow(root, text, value, extra, options, ink, muted, card, selected);
+    } else if ([kind isEqual:@"history-body"]) {
+        height = 140;
+        NSScrollView *box = FLEditor(root, text, value, NSMakeRect(0, 0, width, height), ink, accent,
+                                    [card blendedColorWithFraction:0.03 ofColor:ink]);
+        NSTextView *body = box.documentView;
+        body.editable = NO;
+        body.delegate = nil;
+        [root addSubview:box];
     } else if ([kind isEqual:@"title"] || [kind isEqual:@"section"] ||
                [kind isEqual:@"note"] || [kind isEqual:@"text"]) {
         BOOL title = [kind isEqual:@"title"], section = [kind isEqual:@"section"];
         BOOL note = [kind isEqual:@"note"];
         NSTextField *label = [NSTextField wrappingLabelWithString:text];
-        label.font = title ? [NSFont systemFontOfSize:22 weight:NSFontWeightMedium] :
-                     section ? [NSFont boldSystemFontOfSize:15] : [NSFont systemFontOfSize:note ? 12 : 13];
+        label.font = title ? FLFont(19, NSFontWeightSemibold) :
+                     section ? FLFont(15, NSFontWeightSemibold) : FLFont(13, NSFontWeightRegular);
         label.textColor = note ? muted : ink;
         label.selectable = [kind isEqual:@"text"];
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
         if (@available(macOS 26.0, *)) {
             if (title || section) label.accessibilityRole = NSAccessibilityHeadingRole;
         }
+#endif
+        label.autoresizingMask = NSViewWidthSizable;
         label.preferredMaxLayoutWidth = width;
         height = ceil([label.cell cellSizeForBounds:NSMakeRect(0, 0, width, CGFLOAT_MAX)].height);
         label.frame = NSMakeRect(0, 0, width, height);
         [root addSubview:label];
     } else {
         BOOL search = [kind isEqual:@"search"], button = [kind isEqual:@"button"];
-        BOOL toggle = [kind isEqual:@"toggle"];
+        BOOL toggle = [kind isEqual:@"toggle"], editor = [kind isEqual:@"editor"];
+        CGFloat fieldX = 0, labelHeight = 0;
         if (text.length && !search && !button && !toggle) {
-            FLLabel(root, text, NSMakeRect(0, 0, width, 17), 12, NSFontWeightMedium, ink);
-            height = 22;
+            BOOL inlineLabel = !editor && width >= 520;
+            fieldX = inlineLabel ? 196 : 0;
+            CGFloat labelWidth = inlineLabel ? fieldX - 16 : width;
+            NSTextField *label = [NSTextField wrappingLabelWithString:text];
+            label.font = FLFont(13, NSFontWeightMedium);
+            label.textColor = ink;
+            labelHeight = ceil([label.cell cellSizeForBounds:NSMakeRect(0, 0, labelWidth, CGFLOAT_MAX)].height);
+            label.frame = NSMakeRect(0, inlineLabel ? MAX(0, floor((32 - labelHeight) / 2)) : 0,
+                                     labelWidth, labelHeight);
+            [root addSubview:label];
+            if (!inlineLabel) height = labelHeight + 8;
         }
         NSControl *control = nil;
-        if ([kind isEqual:@"editor"]) {
+        if (editor) {
             CGFloat size = extra.doubleValue;
             if (!(size > 0 && isfinite(size))) size = 130;
             NSScrollView *box = FLEditor(root, text, value, NSMakeRect(0, height, width, size),
-                                       ink, accent, card);
+                                       ink, accent, [card blendedColorWithFraction:0.04 ofColor:ink]);
             [(NSTextView *)box.documentView setEditable:!locked];
             [root addSubview:box];
             height += size;
         } else if (button) {
-            NSButton *push = [NSButton buttonWithTitle:text target:root action:@selector(activate:)];
-            push.bezelStyle = NSBezelStylePush;
-            if ([extra isEqual:@"primary"]) push.bezelColor = accent;
-            if ([extra isEqual:@"danger"]) push.bezelColor = NSColor.systemRedColor;
+            FLRowButton *push = [[FLRowButton alloc] initWithFrame:NSZeroRect];
+            push.bordered = NO;
+            push.target = root;
+            push.action = @selector(activate:);
+            BOOL danger = [extra isEqual:@"danger"], primary = [extra isEqual:@"primary"];
+            NSColor *red = [NSColor colorWithSRGBRed:0.88 green:0.17 blue:0.20 alpha:1];
+            NSColor *titleColor = danger ? [red blendedColorWithFraction:0.38 ofColor:ink] : ink;
+            push.attributedTitle = [[NSAttributedString alloc] initWithString:text attributes:@{
+                NSFontAttributeName:FLFont(13, NSFontWeightSemibold),
+                NSForegroundColorAttributeName:titleColor
+            }];
+            push.restingColor = primary ? selected :
+                [card blendedColorWithFraction:danger ? 0.11 : 0.025 ofColor:danger ? red : ink];
+            push.hoverColor = [push.restingColor blendedColorWithFraction:0.10 ofColor:ink];
+            FLRoundCard(push, push.restingColor);
+            push.layer.cornerRadius = 7;
+            if (!primary && !danger) {
+                push.layer.borderColor = [ink colorWithAlphaComponent:0.17].CGColor;
+                push.layer.borderWidth = 1;
+            }
+            [push addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect
+                options:NSTrackingMouseEnteredAndExited | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect
+                owner:push userInfo:nil]];
             root.clickValue = value;
             control = push;
         } else if (toggle) {
@@ -288,8 +492,10 @@ NSView *FLWidget(NSDictionary *w, CGFloat width, NSColor *ink, NSColor *muted,
             menu.action = @selector(selectItem:);
             control = menu;
         } else if ([kind isEqual:@"segment"]) {
-            control = [FLChoice choiceWithLabels:options values:options selected:value
-                                        target:root action:@selector(selectSegment:)];
+            FLChoice *choice = [FLChoice choiceWithLabels:options values:options selected:value
+                                                target:root action:@selector(selectSegment:)];
+            choice.selectedSegmentBezelColor = selected;
+            control = choice;
         } else if (search) {
             NSSearchField *field = [[NSSearchField alloc] initWithFrame:NSZeroRect];
             field.sendsWholeSearchString = YES;
@@ -308,20 +514,207 @@ NSView *FLWidget(NSDictionary *w, CGFloat width, NSColor *ink, NSColor *muted,
             control = field;
         }
         if (control) {
+            if (locked && ![root.actionID isEqual:@"tabs"] && ![root.actionID hasPrefix:@"dash/"]) control.enabled = NO;
             if (text.length) control.accessibilityLabel = text;
+            if (search || toggle || [kind isEqual:@"select"] || [kind isEqual:@"field"]) control.font = FLFont(13, NSFontWeightRegular);
             [control sizeToFit];
-            CGFloat size = MAX(24, NSHeight(control.frame));
-            CGFloat length = button || toggle || [kind isEqual:@"segment"] ?
-                MIN(width, ceil(NSWidth(control.frame)) + (button ? 12 : 0)) : width;
-            if ([kind isEqual:@"segment"]) {
-                size = MAX(28, size);
-                length = MIN(width, MAX(length, MIN(3, options.count) * 100));
+            CGFloat size = MAX(30, NSHeight(control.frame));
+            CGFloat length = width - fieldX;
+            if (button || toggle) {
+                length = MIN(width, ceil(NSWidth(control.frame)) + (button ? 24 : 0));
+                if (button) {
+                    width = length;
+                    root.autoresizingMask = NSViewNotSizable;
+                }
+            } else {
+                control.autoresizingMask = NSViewWidthSizable;
+                if ([kind isEqual:@"segment"]) {
+                    BOOL toolbar = [root.actionID isEqual:@"dash/range"] || ([root.actionID isEqual:@"language"] && !text.length);
+                    size = toolbar ? 26 : 32;
+                }
             }
-            control.frame = NSMakeRect(0, height, length, size);
+            CGFloat rowHeight = MAX(32, MAX(labelHeight, size));
+            if (!fieldX) rowHeight = size;
+            control.frame = NSMakeRect(fieldX, height + floor((rowHeight - size) / 2), length, size);
             [root addSubview:control];
-            height += size;
+            height += rowHeight;
         }
     }
     [root setFrameSize:NSMakeSize(width, height)];
     return root;
+}
+
+CGFloat FLLayoutWidgets(NSView *, NSArray<NSDictionary *> *, NSColor *, NSColor *, NSColor *, NSColor *, NSColor *, BOOL);
+
+static NSScrollView *FLHistoryPane(NSView *parent, NSRect frame, BOOL flexible) {
+    NSScrollView *pane = [[NSScrollView alloc] initWithFrame:frame];
+    pane.drawsBackground = NO;
+    pane.hasVerticalScroller = YES;
+    pane.scrollerStyle = NSScrollerStyleOverlay;
+    pane.autoresizingMask = NSViewHeightSizable | (flexible ? NSViewWidthSizable : 0);
+    [parent addSubview:pane];
+    FLWidgetView *body = [[FLWidgetView alloc] initWithFrame:NSMakeRect(0, 0, pane.contentSize.width, frame.size.height)];
+    // A style change can resize the clip view after layout. Use the pane's
+    // final width so the list never moves trailing controls past its edge.
+    body.autoresizingMask = NSViewNotSizable;
+    body.frame = NSMakeRect(0, 0, frame.size.width, frame.size.height);
+    pane.documentView = body;
+    return pane;
+}
+
+static CGFloat FLHistoryLayout(NSView *document, NSArray<NSDictionary *> *specs,
+                               NSColor *ink, NSColor *muted, NSColor *accent, NSColor *card, NSColor *selected, BOOL locked) {
+    CGFloat height = NSHeight(document.bounds) - 16;
+    CGFloat left = MIN(330, MAX(254, floor(NSWidth(document.bounds) * 0.36)));
+    CGFloat width = left - 24;
+    FLWidgetView *panel = [[FLWidgetView alloc] initWithFrame:NSMakeRect(16, 0, left, height)];
+    panel.autoresizingMask = NSViewHeightSizable;
+    FLRoundCard(panel, card);
+    [document addSubview:panel];
+
+    NSMutableArray *right = [NSMutableArray array];
+    NSUInteger i = 0;
+    while (i < specs.count && ![specs[i][@"kind"] isEqual:@"history-list"]) [right addObject:specs[i++]];
+    i++;
+    CGFloat y = 12;
+    while (i < specs.count && ([specs[i][@"kind"] isEqual:@"search"] || [specs[i][@"id"] isEqual:@"dash/preset"])) {
+        NSDictionary *spec = specs[i++];
+        NSArray *filters = spec[@"options"];
+        if (filters.count && filters.count <= 6) {
+            CGFloat x = 0;
+            for (NSString *filter in filters) {
+                BOOL active = [filter isEqual:spec[@"value"]];
+                NSString *title = [filter isEqual:filters.firstObject] ? spec[@"extra"] : filter;
+                NSDictionary *chip = @{@"kind":@"button", @"id":@"dash/preset", @"text":title, @"value":filter};
+                NSView *choice = FLWidget(chip, width, ink, muted, accent, card, selected, locked);
+                FLRowButton *button = choice.subviews.firstObject;
+                CGFloat length = MAX(35, NSWidth(choice.frame) - 8);
+                if (x && x + length > width) { y += 29; x = 0; }
+                button.restingColor = active ? selected : card;
+                button.hoverColor = [button.restingColor blendedColorWithFraction:0.09 ofColor:ink];
+                button.layer.backgroundColor = button.restingColor.CGColor;
+                button.layer.borderWidth = 0;
+                button.accessibilitySelected = active;
+                button.toolTip = filter;
+                choice.frame = NSMakeRect(12 + x, y, length, 25);
+                button.frame = choice.bounds;
+                [panel addSubview:choice];
+                x += length + 4;
+            }
+            y += 35;
+        } else {
+            NSView *widget = FLWidget(spec, width, ink, muted, accent, card, selected, locked);
+            if (filters.count) widget.subviews.firstObject.accessibilityLabel = filters.firstObject;
+            [widget setFrameOrigin:NSMakePoint(12, y)];
+            [panel addSubview:widget];
+            y += NSHeight(widget.frame) + 10;
+        }
+    }
+
+    NSScrollView *list = FLHistoryPane(panel, NSMakeRect(12, y, width, MAX(72, height - y - 10)), NO);
+    y = 0;
+    NSView *current = nil;
+    while (i < specs.count && ![specs[i][@"kind"] isEqual:@"history-preview"]) {
+        NSDictionary *spec = specs[i++];
+        NSView *widget = FLWidget(spec, width - 10, ink, muted, accent, card, selected, locked);
+        [widget setFrameOrigin:NSMakePoint(0, y)];
+        [list.documentView addSubview:widget];
+        if ([[spec[@"options"] lastObject] isEqual:@"1"]) current = widget;
+        y += NSHeight(widget.frame) + 5;
+    }
+    [list.documentView setFrameSize:NSMakeSize(width, MAX(list.contentSize.height, y))];
+    if (current) [current scrollRectToVisible:current.bounds];
+
+    CGFloat x = left + 32, room = NSWidth(document.bounds) - x - 16;
+    if (i < specs.count) {
+        FLLabel(document, specs[i++][@"text"], NSMakeRect(x, 1, room, 25), 18, NSFontWeightSemibold, ink);
+    }
+    while (i < specs.count) [right addObject:specs[i++]];
+    NSScrollView *preview = FLHistoryPane(document, NSMakeRect(x - 16, 36, room + 32, height - 36), YES);
+    CGFloat bottom = FLLayoutWidgets(preview.documentView, right, ink, muted, accent, card, selected, locked);
+    [preview.documentView setFrameSize:NSMakeSize(room + 32, MAX(bottom, preview.contentSize.height))];
+    return height;
+}
+
+// Panels are backgrounds. Keep editable widgets as direct document children for FLFlushSettings.
+CGFloat FLLayoutWidgets(NSView *document, NSArray<NSDictionary *> *specs, NSColor *ink,
+                        NSColor *muted, NSColor *accent, NSColor *card, NSColor *selected, BOOL locked) {
+    for (NSDictionary *spec in specs) {
+        if ([spec[@"kind"] isEqual:@"history-list"]) return FLHistoryLayout(document, specs, ink, muted, accent, card, selected, locked);
+    }
+    CGFloat width = NSWidth(document.bounds) - 32, content = width - 32;
+    NSView *(^makeWidget)(NSDictionary *, CGFloat) = ^NSView *(NSDictionary *spec, CGFloat length) {
+        return FLWidget(spec, length, ink, muted, accent, card, selected, locked);
+    };
+    CGFloat y = 0;
+    NSDictionary *heading = nil;
+    for (NSUInteger i = 0; i < specs.count;) {
+        NSDictionary *first = specs[i];
+        NSString *kind = first[@"kind"];
+        BOOL tabs = [first[@"id"] isEqual:@"tabs"];
+        if (tabs || [kind isEqual:@"stat"] || [kind isEqual:@"note"]) {
+            NSView *widget = makeWidget(first, width);
+            [widget setFrameOrigin:NSMakePoint(16, y)];
+            [document addSubview:widget];
+            y += NSHeight(widget.frame) + 16;
+            if (tabs && i+1<specs.count && ![specs[i+1][@"kind"] isEqual:@"section"])
+                heading = @{@"kind":@"section", @"text":first[@"value"]};
+            i++;
+            continue;
+        }
+        if ([kind isEqual:@"section"] || [kind isEqual:@"title"]) {
+            heading = first;
+            i++;
+        }
+        NSView *panel = [[NSView alloc] initWithFrame:NSMakeRect(16, y, width, 0)];
+        panel.autoresizingMask = NSViewWidthSizable;
+        FLRoundCard(panel, card);
+        panel.layer.masksToBounds = YES;
+        [document addSubview:panel];
+        CGFloat headerHeight = 0;
+        if (heading) {
+            NSView *title = makeWidget(heading, content);
+            [title setFrameOrigin:NSMakePoint(32, y + 12)];
+            [document addSubview:title];
+            headerHeight = NSHeight(title.frame) + 24;
+            y += headerHeight;
+            heading = nil;
+        }
+        y += 12;
+        CGFloat nextButtonX = 0;
+        NSString *previous = nil;
+        for (; i < specs.count; i++) {
+            NSDictionary *spec = specs[i];
+            NSString *type = spec[@"kind"];
+            if ([type isEqual:@"section"] || [type isEqual:@"title"] || [type isEqual:@"stat"] ||
+                [spec[@"id"] isEqual:@"tabs"]) break;
+            BOOL button = [type isEqual:@"button"], row = [type isEqual:@"row"];
+            NSView *widget = makeWidget(spec, row ? content + 16 : content);
+            CGFloat height = NSHeight(widget.frame);
+            CGFloat x = row ? 24 : 32;
+            if (button && nextButtonX && nextButtonX + NSWidth(widget.frame) <= 32 + content) {
+                x = nextButtonX;
+                y -= height;
+            } else if (previous) {
+                y += row && [previous isEqual:@"row"] ? 2 : 10;
+            }
+            [widget setFrameOrigin:NSMakePoint(x, y)];
+            [document addSubview:widget];
+            nextButtonX = button ? NSMaxX(widget.frame) + 8 : 0;
+            y += height;
+            previous = type;
+        }
+        y += 12;
+        [panel setFrameSize:NSMakeSize(width, y - NSMinY(panel.frame))];
+        if (headerHeight) {
+            NSView *band = [[NSView alloc] initWithFrame:NSMakeRect(0, NSHeight(panel.frame) - headerHeight,
+                                                                   width, headerHeight)];
+            band.autoresizingMask = NSViewWidthSizable;
+            band.wantsLayer = YES;
+            band.layer.backgroundColor = [ink colorWithAlphaComponent:0.055].CGColor;
+            [panel addSubview:band];
+        }
+        y += 16;
+    }
+    return y;
 }

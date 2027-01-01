@@ -1,0 +1,44 @@
+name: Build and validate FixLang for macOS
+description: Run the native release checks on the same Apple Silicon runner for pull requests and releases.
+runs:
+  using: composite
+  steps:
+    - name: Install verified Blood toolchain
+      shell: bash
+      env:
+        BLOOD_VERSION: "0.0.27"
+        BLOOD_SHA256: cc95dee3f8a31e936fe7514a99278d6b0498cbb72079a117b37cb08515e1ce2a
+      run: |
+        set -euo pipefail
+        test "$(uname -m)" = arm64
+        toolchain="$(mktemp -d "$RUNNER_TEMP/blood.XXXXXXXX")"
+        cd "$toolchain"
+        curl --fail --location --retry 3 --output blood.tar.gz \
+          "https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}/blood-${BLOOD_VERSION}-macos-arm64.tar.gz"
+        printf '%s  blood.tar.gz\n' "$BLOOD_SHA256" | shasum -a 256 -c -
+        tar -xzf blood.tar.gz
+        ./blood --version
+        echo "$toolchain" >> "$GITHUB_PATH"
+
+    - name: Verify native app and migration
+      shell: bash
+      working-directory: native
+      run: |
+        set -euo pipefail
+        version="$(node -p 'require("../package.json").version')"
+        test "$(plutil -extract CFBundleShortVersionString raw Info.plist)" = "$version"
+        test "$(plutil -extract CFBundleVersion raw Info.plist)" = "$version"
+        # A clean runner has no dependency receipts yet. Verify the fetch
+        # against the checked-in lock before running any dependency code.
+        blood pkg fetch
+        git diff --exit-code HEAD -- package.lock
+        blood --frozen check
+        blood --frozen lint
+        blood --frozen test --engine native
+        ./verify-migration.sh
+        ./build.sh
+        python3 smoke.py
+        ./package-dmg.sh
+        cd dist
+        test -s "FixLang-${version}-arm64.dmg"
+        shasum -a 256 -c SHA256SUMS.txt

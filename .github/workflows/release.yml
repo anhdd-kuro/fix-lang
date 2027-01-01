@@ -224,84 +224,8 @@ jobs:
       - name: Check i18n catalog
         run: bun run i18n:check
 
-      - name: Build renderer and processes
-        run: bun run build
-
-      - name: Check bundle externals
-        run: bun run check:bundle
-
-      # build.mac.identity is "-" (ad-hoc). electron-builder still prefers any
-      # keychain identity whose name contains "-", so the validation step's
-      # Signature=adhoc assertion is the real guard, not this env var.
-      - name: Build ad-hoc signed arm64 DMG
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: bunx electron-builder --mac --arm64 --publish never
-
       - name: Validate ad-hoc signed arm64 artifacts
-        shell: bash
-        run: |
-          set -euo pipefail
-          package_version="$(bun -e 'console.log((await Bun.file("package.json").json()).version)')"
-          artifact_name="FixLang-${package_version}-arm64.dmg"
-          artifact_path="release/${artifact_name}"
-          test -s "release/FixLang-${package_version}-arm64.dmg"
-          hdiutil verify "release/FixLang-${package_version}-arm64.dmg"
-
-          mount_path="$(mktemp -d)"
-          cleanup() {
-            hdiutil detach "${mount_path}" -quiet >/dev/null 2>&1 || true
-            rmdir "${mount_path}" >/dev/null 2>&1 || true
-          }
-          trap cleanup EXIT
-          hdiutil attach "${artifact_path}" -nobrowse -readonly -noverify -mountpoint "${mount_path}" >/dev/null
-          app_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "${mount_path}/FixLang.app/Contents/Info.plist")"
-          if [ "${app_version}" != "${package_version}" ]; then
-            echo "DMG contains FixLang ${app_version}, expected ${package_version}." >&2
-            exit 1
-          fi
-
-          # Without a full ad-hoc seal (bound Info.plist, sealed resources) a
-          # quarantined copy is reported as "damaged" and only `xattr` opens it.
-          # The linker's stub signature on the Electron binary alone fails here.
-          app_path="${mount_path}/FixLang.app"
-          codesign --verify --deep --strict "${app_path}"
-          signature_details="$(codesign -dv "${app_path}" 2>&1)"
-          if ! grep -qx 'Identifier=com.fixlang.app' <<< "${signature_details}" \
-            || ! grep -qx 'Signature=adhoc' <<< "${signature_details}"; then
-            echo "FixLang.app is not ad-hoc signed as com.fixlang.app:" >&2
-            echo "${signature_details}" >&2
-            exit 1
-          fi
-
-          # build.files excludes node_modules from app.asar on the premise that
-          # electron-vite inlines every runtime dependency into out/ (see
-          # check:bundle above). Assert the packed artifact actually matches
-          # that premise: no node_modules made it in, and the renderer output
-          # (whose absence would ship a white-screen app) did.
-          asar_path="${mount_path}/FixLang.app/Contents/Resources/app.asar"
-          test -s "${asar_path}"
-          # Scoped name, and declared in devDependencies, on purpose. The bare
-          # `asar` bin is only hoisted here transitively via electron-builder;
-          # if that ever stops, `bunx asar` silently fetches the *deprecated*
-          # standalone `asar` package from the registry instead of the
-          # @electron/asar this repo actually pins.
-          asar_entries="$(bunx @electron/asar list "${asar_path}")"
-          if grep -q '/node_modules/' <<< "${asar_entries}"; then
-            echo "app.asar contains node_modules entries; build.files must exclude them." >&2
-            exit 1
-          fi
-          if ! grep -q '^/out/renderer/' <<< "${asar_entries}"; then
-            echo "app.asar is missing out/renderer; the packaged app would show a white screen." >&2
-            exit 1
-          fi
-
-          (
-            cd release
-            shasum -a 256 "${artifact_name}" > SHA256SUMS.txt
-          )
-          test -s release/SHA256SUMS.txt
-          grep -Fq "${artifact_name}" release/SHA256SUMS.txt
+        uses: ./.github/actions/native-release
 
       - name: Create or resume draft release
         shell: bash
@@ -316,6 +240,7 @@ jobs:
           else
             gh release create "${RELEASE_TAG}" \
               --draft \
+              --notes "Requires Apple Silicon and macOS 15 or later. On older macOS versions, keep FixLang 0.38.0. The first native launch copies your profiles, history and logs. Allow Keychain access to transfer provider keys. If necessary, grant Accessibility access again in System Settings." \
               --generate-notes \
               --title "FixLang ${RELEASE_TAG}"
           fi
@@ -338,8 +263,8 @@ jobs:
 
           if [ "${expected_count}" -eq 0 ]; then
             gh release upload "${RELEASE_TAG}" \
-              "release/FixLang-${package_version}-arm64.dmg" \
-              release/SHA256SUMS.txt
+              "native/dist/FixLang-${package_version}-arm64.dmg" \
+              native/dist/SHA256SUMS.txt
           elif [ "${expected_count}" -eq 2 ]; then
             echo "Draft ${RELEASE_TAG} already has the validated immutable assets; resuming publication."
           else

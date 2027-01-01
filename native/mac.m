@@ -1,6 +1,11 @@
 #import <Cocoa/Cocoa.h>
 #import <Carbon/Carbon.h>
 #import <Security/Security.h>
+#import "migration.h"
+#import "segments.h"
+
+extern BOOL FLAllowUpdateLaunch(void);
+extern void FLCheckForUpdates(BOOL japanese);
 
 extern NSDictionary *FLBind(NSDictionary *);
 extern NSDictionary *FLSelection(void);
@@ -19,6 +24,25 @@ static NSMutableArray *events;
 static NSString *directory;
 static BOOL testing;
 static NSData *reply;
+static NSString *fontFamily;
+static CGFloat bodySize;
+
+static void useTypography(NSDictionary *view) {
+    fontFamily = view[@"fontName"];
+    bodySize = [view[@"fontSize"] doubleValue];
+}
+
+NSFont *FLFont(CGFloat baseSize, NSFontWeight weight) {
+    CGFloat scale = bodySize > 0 ? MAX(11.5, MIN(bodySize, 16)) / 13 : 1;
+    // Keep compact navigation and picker labels inside their fixed hit targets.
+    CGFloat size = baseSize * ((baseSize <= 12 || baseSize >= 19) ? MIN(1.04, scale) : scale);
+    NSFont *fallback = [NSFont systemFontOfSize:size weight:weight];
+    if (!fontFamily.length || [fontFamily isEqual:@"System"]) return fallback;
+    NSFontDescriptor *descriptor = [NSFontDescriptor fontDescriptorWithFontAttributes:@{
+        NSFontFamilyAttribute:fontFamily, NSFontTraitsAttribute:@{NSFontWeightTrait:@(weight)}
+    }];
+    return [NSFont fontWithDescriptor:descriptor size:size] ?: [NSFont fontWithName:fontFamily size:size] ?: fallback;
+}
 
 static NSData *bytes(NSString *s) { return [s dataUsingEncoding:NSUTF8StringEncoding]; }
 static NSString *string(NSData *d) { return d ? [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] : nil; }
@@ -67,19 +91,27 @@ static NSColor *color(NSString *hex) {
 
 @interface FLRailItem : NSButton
 @property NSColor *hover;
+@property NSColor *ink;
+@property NSColor *muted;
+@property NSImageView *icon;
 @property BOOL chosen;
 @property NSString *targetPage;
 @end
 @implementation FLRailItem
-- (void)updateTrackingAreas {
-    [super updateTrackingAreas];
-    for (NSTrackingArea *area in self.trackingAreas) if (area.owner==self) [self removeTrackingArea:area];
-    [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect
-        options:NSTrackingInVisibleRect|NSTrackingMouseEnteredAndExited|NSTrackingActiveInActiveApp
-        owner:self userInfo:nil]];
+- (BOOL)isFlipped { return YES; }
+- (void)mouseEntered:(NSEvent *)event {
+    if (!self.chosen) {
+        self.icon.layer.backgroundColor = self.hover.CGColor;
+        self.icon.contentTintColor = self.ink;
+    }
 }
-- (void)mouseEntered:(NSEvent *)e { if (!self.chosen) self.layer.backgroundColor=self.hover.CGColor; }
-- (void)mouseExited:(NSEvent *)e { if (!self.chosen) self.layer.backgroundColor=nil; }
+- (void)mouseExited:(NSEvent *)event {
+    if (!self.chosen) {
+        self.icon.layer.backgroundColor = nil;
+        self.icon.contentTintColor = self.muted;
+    }
+}
+- (void)resetCursorRects { [self addCursorRect:self.bounds cursor:NSCursor.pointingHandCursor]; }
 - (NSView *)hitTest:(NSPoint)point { return [super hitTest:point] ? self : nil; }
 - (void)pick:(id)sender { [self.window makeFirstResponder:nil]; FLAction(@"page",self.targetPage); }
 @end
@@ -88,81 +120,125 @@ static void paint(NSView *v, NSColor *c) {
     v.wantsLayer=YES;
     v.layer.backgroundColor=c.CGColor;
 }
+
+static void addRail(NSView *sidebar, NSDictionary *d, NSColor *ink, NSColor *muted,
+                    NSColor *selected, NSColor *hover) {
+    NSArray *items = d[@"rail"];
+    CGFloat width = NSWidth(sidebar.bounds), height = NSHeight(sidebar.bounds);
+    CGFloat pitch = MIN(61, floor((height - 48) / MAX(1, items.count)));
+    for (NSUInteger i = 0; i < items.count; i++) {
+        NSDictionary *item = items[i];
+        BOOL last = i + 1 == items.count;
+        CGFloat top = last ? height - pitch - 5 : 38 + i * pitch;
+        FLRailItem *button = [[FLRailItem alloc] initWithFrame:NSMakeRect(0, top, width, pitch)];
+        if (last) button.autoresizingMask = NSViewMinYMargin;
+        button.title = @"";
+        button.targetPage = item[@"id"];
+        button.chosen = [button.targetPage isEqual:d[@"page"]];
+        button.bordered = NO;
+        button.target = button;
+        button.action = @selector(pick:);
+        button.hover = hover;
+        button.ink = ink;
+        button.muted = muted;
+        button.accessibilityLabel = item[@"text"];
+        button.accessibilitySelected = button.chosen;
+        [button addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect
+            options:NSTrackingInVisibleRect|NSTrackingMouseEnteredAndExited|NSTrackingActiveInActiveApp
+            owner:button userInfo:nil]];
+
+        NSImage *icon = [NSImage imageWithSystemSymbolName:item[@"value"] accessibilityDescription:nil];
+        NSImageView *image = [NSImageView imageViewWithImage:[icon imageWithSymbolConfiguration:
+            [NSImageSymbolConfiguration configurationWithPointSize:14 weight:NSFontWeightMedium]]];
+        CGFloat y = floor((pitch - 50) / 2);
+        image.frame = NSMakeRect((width - 30) / 2, y, 30, 30);
+        image.imageScaling = NSImageScaleNone;
+        image.contentTintColor = button.chosen ? ink : muted;
+        paint(image, button.chosen ? selected : NSColor.clearColor);
+        image.layer.cornerRadius = 8;
+        if (button.chosen) {
+            image.layer.borderWidth = 1;
+            image.layer.borderColor = [ink colorWithAlphaComponent:0.18].CGColor;
+        }
+        button.icon = image;
+        [button addSubview:image];
+        NSTextField *label = [NSTextField labelWithString:item[@"text"]];
+        label.alignment = NSTextAlignmentCenter;
+        label.textColor = ink;
+        label.font = FLFont(12, button.chosen ? NSFontWeightSemibold : NSFontWeightRegular);
+        label.frame = NSMakeRect(0, y + 35, width, 16);
+        [button addSubview:label];
+        [sidebar addSubview:button];
+    }
+}
+
+extern CGFloat FLLayoutWidgets(NSView *, NSArray *, NSColor *, NSColor *, NSColor *, NSColor *, NSColor *, BOOL);
+
 static void render(NSDictionary *d) {
-    CGFloat offset=[screen[@"route"] isEqual:d[@"route"]] ? scroll.contentView.bounds.origin.y : 0;
-    screen=d;
-    BOOL dark=[d[@"dark"] boolValue];
-    window.appearance=[NSAppearance appearanceNamed:dark?NSAppearanceNameDarkAqua:NSAppearanceNameAqua];
-    NSColor *bg=color(d[@"background"]), *primary=color(d[@"primary"]), *selected=color(d[@"accent"]);
-    NSColor *ink=dark?NSColor.whiteColor:color(@"#181819");
-    NSColor *muted=[bg blendedColorWithFraction:0.68 ofColor:ink];
-    NSColor *card=[d[@"accent"] isEqual:@"#5A2236"] ? color(@"#141414") : [bg blendedColorWithFraction:0.044 ofColor:ink];
-    window.backgroundColor=bg;
-    NSSize size=window.contentView.bounds.size;
-    CGFloat w=size.width,h=size.height,rail=82;
-    FLCanvas *root=[[FLCanvas alloc] initWithFrame:NSMakeRect(0,0,w,h)];
-    window.contentView=root;
-    paint(root,bg);
-    NSView *sidebar=[[FLCanvas alloc] initWithFrame:NSMakeRect(0,0,rail,h)];
+    CGFloat offset = [screen[@"route"] isEqual:d[@"route"]] ? scroll.contentView.bounds.origin.y : 0;
+    screen = d;
+    useTypography(d);
+    BOOL dark = [d[@"dark"] boolValue];
+    window.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
+    NSColor *bg = color(d[@"background"]), *primary = color(d[@"primary"]), *selected = color(d[@"accent"]);
+    NSColor *ink = dark ? color(@"#F5F4F3") : color(@"#181819");
+    NSColor *muted = [bg blendedColorWithFraction:0.70 ofColor:ink];
+    NSColor *card = [d[@"accent"] isEqual:@"#5A2236"] ? color(@"#141414") : [bg blendedColorWithFraction:0.045 ofColor:ink];
+    window.backgroundColor = bg;
+    NSSize size = window.contentView.bounds.size;
+    CGFloat w = size.width, h = size.height, rail = 80, header = 54;
+    FLCanvas *root = [[FLCanvas alloc] initWithFrame:NSMakeRect(0, 0, w, h)];
+    window.contentView = root;
+    paint(root, bg);
+    NSView *sidebar = [[FLCanvas alloc] initWithFrame:NSMakeRect(0, 0, rail, h)];
+    sidebar.autoresizingMask = NSViewHeightSizable;
     [root addSubview:sidebar];
-    paint(sidebar,card);
-    CGFloat pitch=MIN(72, (h-54)/8);
-    NSInteger i=0;
-    for (NSDictionary *item in d[@"rail"]) {
-        CGFloat top=i==7 ? h-pitch-5 : 41+i*pitch;
-        FLRailItem *b=[[FLRailItem alloc] initWithFrame:NSMakeRect(4,top,rail-8,pitch-7)];
-        b.title=@"";
-        b.targetPage=item[@"id"];
-        b.chosen=[b.targetPage isEqual:d[@"page"]];
-        b.bordered=NO;
-        b.target=b;
-        b.action=@selector(pick:);
-        b.hover=[bg blendedColorWithFraction:0.115 ofColor:ink];
-        b.wantsLayer=YES;
-        b.layer.cornerRadius=10;
-        if(b.chosen) paint(b,selected);
-        [b setAccessibilityLabel:item[@"text"]];
-        [b setAccessibilitySelected:b.chosen];
-        NSImage *icon=[NSImage imageWithSystemSymbolName:item[@"value"] accessibilityDescription:nil];
-        NSImageView *iv=[NSImageView imageViewWithImage:icon];
-        CGFloat y=(pitch-7-39)/2;
-        iv.frame=NSMakeRect(27,y,20,19);
-        iv.contentTintColor=b.chosen?ink:muted;
-        [b addSubview:iv];
-        NSTextField *label=[NSTextField labelWithString:item[@"text"]];
-        label.alignment=NSTextAlignmentCenter;
-        label.textColor=ink;
-        label.font=[NSFont systemFontOfSize:11 weight:b.chosen?NSFontWeightSemibold:NSFontWeightRegular];
-        label.frame=NSMakeRect(0,y+25,rail-8,14);
-        [b addSubview:label];
-        [sidebar addSubview:b];
-        i++;
-    }
-    CGFloat left=rail+24, inner=w-left-24;
-    NSTextField *heading=[NSTextField labelWithString:d[@"title"]];
-    heading.font=[NSFont systemFontOfSize:19 weight:NSFontWeightSemibold];
-    heading.textColor=ink;
-    heading.frame=NSMakeRect(left,16,inner,27);
+    paint(sidebar, [bg blendedColorWithFraction:0.065 ofColor:ink]);
+    addRail(sidebar, d, ink, muted, selected, [bg blendedColorWithFraction:0.17 ofColor:ink]);
+
+    CGFloat left = rail + 16, inner = w - left - 16;
+    NSTextField *heading = [NSTextField labelWithString:d[@"title"]];
+    heading.font = FLFont(24, NSFontWeightBold);
+    heading.textColor = ink;
+    heading.frame = NSMakeRect(left - 2, 12, inner, 31);
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
+    if (@available(macOS 26.0, *)) heading.accessibilityRole = NSAccessibilityHeadingRole;
+#endif
     [root addSubview:heading];
-    scroll=[[NSScrollView alloc] initWithFrame:NSMakeRect(rail,56,w-rail,h-56)];
-    scroll.hasVerticalScroller=YES;
-    scroll.drawsBackground=NO;
-    scroll.scrollerStyle=NSScrollerStyleOverlay;
-    FLCanvas *doc=[[FLCanvas alloc] initWithFrame:NSMakeRect(0,0,w-rail,1)];
-    CGFloat y=4;
-    for(NSDictionary *spec in d[@"widgets"]){
-        NSView *view=FLWidget(spec,inner,ink,muted,primary,card,selected,[d[@"locked"] boolValue]);
-        if(!view) continue;
-        view.identifier=spec[@"id"];
-        if([spec[@"kind"] isEqual:@"section"] && y>4) y+=8;
-        [view setFrameOrigin:NSMakePoint(24,y)];
-        [doc addSubview:view];
-        y+=NSHeight(view.frame)+10;
+    CGFloat right = w - 16;
+    if (![d[@"page"] isEqual:@"settings"]) {
+        NSDictionary *language = @{@"kind":@"segment", @"id":@"language", @"options":@[@"English",@"日本語"],
+            @"value":[d[@"language"] isEqual:@"ja"] ? @"日本語" : @"English"};
+        NSView *picker = FLWidget(language, 144, ink, muted, primary, card, selected, [d[@"locked"] boolValue]);
+        picker.autoresizingMask = NSViewMinXMargin;
+        right -= NSWidth(picker.frame);
+        [picker setFrameOrigin:NSMakePoint(right, floor((header - NSHeight(picker.frame)) / 2))];
+        [root addSubview:picker];
+        right -= 12;
     }
-    [doc setFrameSize:NSMakeSize(w-rail,MAX(h-56,y+16))];
-    scroll.documentView=doc;
+    NSMutableArray *body = [NSMutableArray array];
+    for (NSDictionary *spec in d[@"widgets"]) {
+        if ([spec[@"id"] isEqual:@"dash/range"]) {
+            NSView *range = FLWidget(spec, 190, ink, muted, primary, card, selected, NO);
+            range.autoresizingMask = NSViewMinXMargin;
+            [range setFrameOrigin:NSMakePoint(right - NSWidth(range.frame), floor((header - NSHeight(range.frame)) / 2))];
+            [root addSubview:range];
+        } else {
+            [body addObject:spec];
+        }
+    }
+    scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(rail, header, w - rail, h - header)];
+    scroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    scroll.hasVerticalScroller = YES;
+    scroll.drawsBackground = NO;
+    scroll.scrollerStyle = NSScrollerStyleOverlay;
+    FLCanvas *doc = [[FLCanvas alloc] initWithFrame:NSMakeRect(0, 0, w - rail, h - header)];
+    doc.autoresizingMask = NSViewNotSizable;
+    CGFloat bottom = FLLayoutWidgets(doc, body, ink, muted, primary, card, selected, [d[@"locked"] boolValue]);
+    [doc setFrameSize:NSMakeSize(w - rail, MAX(h - header, bottom + 16))];
+    scroll.documentView = doc;
     [root addSubview:scroll];
-    [doc scrollPoint:NSMakePoint(0,offset)];
+    [doc scrollPoint:NSMakePoint(0, offset)];
     [window displayIfNeeded];
 }
 
@@ -191,17 +267,6 @@ static NSString *start(NSString *testPath) {
     delegate=[FLApp new];
     NSApp.delegate=delegate;
     NSString *base=[NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory,NSUserDomainMask,YES) firstObject];
-    directory=testing ? testPath : [base stringByAppendingPathComponent:@"FixLang Blood"];
-    if(![NSFileManager.defaultManager createDirectoryAtPath:directory withIntermediateDirectories:YES
-        attributes:@{NSFilePosixPermissions:@0700} error:nil]) return @"";
-    // macOS temporary paths use /var, a symlink. Keep SQLite NOFOLLOW on the file.
-    char resolved[PATH_MAX];
-    if(!realpath(directory.fileSystemRepresentation,resolved)) return @"";
-    directory=[NSFileManager.defaultManager stringWithFileSystemRepresentation:resolved length:strlen(resolved)];
-    if(testing) {
-        NSArray *items=[NSFileManager.defaultManager contentsOfDirectoryAtPath:directory error:nil];
-        if(!items || items.count) return @"";
-    }
     if(!testing && NSBundle.mainBundle.bundleIdentifier && [NSRunningApplication runningApplicationsWithBundleIdentifier:NSBundle.mainBundle.bundleIdentifier].count>1) {
         for(NSRunningApplication *app in [NSRunningApplication runningApplicationsWithBundleIdentifier:NSBundle.mainBundle.bundleIdentifier])
             if(app.processIdentifier!=NSProcessInfo.processInfo.processIdentifier) [app activateWithOptions:0];
@@ -223,10 +288,24 @@ static NSString *start(NSString *testPath) {
     [edit addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
     NSApp.mainMenu=menu;
     [NSApp finishLaunching];
+    if(!testing && !FLAllowUpdateLaunch()) return @"";
+    directory=testing ? testPath : FLPrepareData([base stringByAppendingPathComponent:@"fix-lang"]);
+    if(!directory.length) return @"";
+    if(testing && ![NSFileManager.defaultManager createDirectoryAtPath:directory withIntermediateDirectories:YES
+        attributes:@{NSFilePosixPermissions:@0700} error:nil]) return @"";
+    // macOS temporary paths use /var, a symlink. Keep SQLite NOFOLLOW on the file.
+    char resolved[PATH_MAX];
+    if(!realpath(directory.fileSystemRepresentation,resolved)) return @"";
+    directory=[NSFileManager.defaultManager stringWithFileSystemRepresentation:resolved length:strlen(resolved)];
+    if(testing) {
+        NSArray *items=[NSFileManager.defaultManager contentsOfDirectoryAtPath:directory error:nil];
+        if(!items || items.count) return @"";
+    }
+
     window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,1020,720)
         styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable|NSWindowStyleMaskResizable|NSWindowStyleMaskFullSizeContentView
         backing:NSBackingStoreBuffered defer:NO];
-    window.title=@"FixLang Blood";
+    window.title=@"FixLang";
     window.titlebarAppearsTransparent=YES;
     window.titleVisibility=NSWindowTitleHidden;
     window.movableByWindowBackground=YES;
@@ -240,15 +319,42 @@ static NSString *start(NSString *testPath) {
 
 static NSString *keychain(NSString *op, NSString *account, NSString *value) {
     if (testing || !account.length) return @"";
+    // Ad-hoc updates can prompt again per item. Reuse successful reads for
+    // this process only and remove them on any attempted account change.
+    static NSMutableDictionary<NSString *,NSString *> *sessionKeys;
+    static NSMutableDictionary<NSString *,NSDate *> *denied;
+    static BOOL warned;
+    if (!sessionKeys) {
+        sessionKeys=[NSMutableDictionary dictionary];
+        denied=[NSMutableDictionary dictionary];
+    }
     NSDictionary *q=@{(__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,
-        (__bridge id)kSecAttrService:@"com.fixlang.blood.providers",(__bridge id)kSecAttrAccount:account};
+        (__bridge id)kSecAttrService:FLProviderService,(__bridge id)kSecAttrAccount:account};
     if ([op isEqual:@"secret"]) {
+        if (sessionKeys[account]) return sessionKeys[account];
+        if (denied[account].timeIntervalSinceNow>0) return @"";
         NSMutableDictionary *read=[q mutableCopy];
         read[(__bridge id)kSecReturnData]=@YES;
         CFTypeRef data=NULL;
-        if(SecItemCopyMatching((__bridge CFDictionaryRef)read,&data)!=errSecSuccess) return @"";
-        return string(CFBridgingRelease(data));
+        OSStatus result=SecItemCopyMatching((__bridge CFDictionaryRef)read,&data);
+        if(result!=errSecSuccess) {
+            if (result!=errSecItemNotFound) denied[account]=[NSDate dateWithTimeIntervalSinceNow:60];
+            if (result!=errSecItemNotFound && !warned) {
+                warned=YES;
+                NSAlert *alert=[NSAlert new];
+                BOOL ja=[screen[@"language"] isEqual:@"ja"];
+                alert.messageText=ja ? @"キーチェーンにアクセスできません" : @"Couldn’t access Keychain";
+                alert.informativeText=ja ? @"キーチェーンのロックを解除して再試行してください。" : @"Unlock your Keychain and allow FixLang access, then try again.";
+                [alert runModal];
+            }
+            return @"";
+        }
+        NSString *key=string(CFBridgingRelease(data));
+        if (key.length) sessionKeys[account]=key;
+        return key ?: @"";
     }
+    [sessionKeys removeObjectForKey:account];
+    [denied removeObjectForKey:account];
     OSStatus result;
     if(!value.length) {
         result=SecItemDelete((__bridge CFDictionaryRef)q);
@@ -305,7 +411,7 @@ static NSString *command(NSString *op, NSString *key, NSString *v) {
     if([op isEqual:@"render"]){ render(decode(v)); return @""; }
     if([op isEqual:@"show"]){ [window makeKeyAndOrderFront:nil]; [NSApp activateIgnoringOtherApps:YES]; return @""; }
     if([op isEqual:@"popup"]){ if(!testing) FLPopup(decode(v)); return @""; }
-    if([op isEqual:@"tray"]){ if(!testing) FLTray(decode(v)); return @""; }
+    if([op isEqual:@"tray"]){ if(!testing) { NSDictionary *view=decode(v); useTypography(view); FLTray(view); } return @""; }
     if([op isEqual:@"bind"]) return testing?@"{}":json(FLBind(decode(v)));
     if([op isEqual:@"selection"]) return testing?@"{}":json(FLSelection());
     if([op isEqual:@"paste"]) return !testing && FLPaste(v)?@"1":@"";
@@ -343,13 +449,14 @@ static NSString *command(NSString *op, NSString *key, NSString *v) {
     }
     if([op isEqual:@"preview"] && testing){
         NSDictionary *data=decode(v);
+        useTypography(data);
         for(NSString *kind in @[@"tray",@"ask",@"result"]){
             NSView *view=FLPreview(data,kind);
             if(!view) return @"";
             NSWindow *host=[[NSWindow alloc] initWithContentRect:view.bounds styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
             host.contentView=view;
             [host displayIfNeeded];
-            NSRect area=[kind isEqual:@"tray"] ? NSMakeRect(6,44,320,230) : NSMakeRect(8,7,504,252);
+            NSRect area=[kind isEqual:@"tray"] ? NSMakeRect(6,44,320,230) : NSMakeRect(8,7,[kind isEqual:@"ask"] ? 604 : 544,252);
             NSBitmapImageRep *rep=[view bitmapImageRepForCachingDisplayInRect:area];
             [view cacheDisplayInRect:area toBitmapImageRep:rep];
             NSString *name=[NSString stringWithFormat:@"%@-%@.png",kind,key];
@@ -365,11 +472,9 @@ static NSString *command(NSString *op, NSString *key, NSString *v) {
         return [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[directory stringByAppendingPathComponent:v] atomically:YES]?@"1":@"";
     }
     if(testing) return @"";
-    if([op isEqual:@"legacy"]){
-        NSString *base=[directory stringByDeletingLastPathComponent];
-        NSString *file=[base stringByAppendingPathComponent:@"fix-lang/history.sqlite"];
-        if(![NSFileManager.defaultManager isReadableFileAtPath:file]) return @"";
-        return [[NSURL fileURLWithPath:file].absoluteString stringByAppendingString:@"?mode=ro"];
+    if([op isEqual:@"updates"]) {
+        FLCheckForUpdates([screen[@"language"] isEqual:@"ja"]);
+        return @"";
     }
     if([op isEqual:@"copy"]){
         [NSPasteboard.generalPasteboard clearContents];
@@ -378,7 +483,7 @@ static NSString *command(NSString *op, NSString *key, NSString *v) {
     if([op isEqual:@"releases"]){
         NSString *version=[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
         NSString *base=@"https://github.com/anhdd-kuro/fix-lang/releases";
-        NSString *url=version ? [base stringByAppendingFormat:@"/tag/blood-v%@",version] : base;
+        NSString *url=version ? [base stringByAppendingFormat:@"/tag/v%@",version] : base;
         [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:url]];
     }
     if([op isEqual:@"settings"]) [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"]];

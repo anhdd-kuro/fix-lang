@@ -8,6 +8,8 @@ test "profile transfer allows prompts and shortcuts but no account or security s
     put(mut state,"secretMode","off")
     put(mut state,"output","direct")
     put(mut state,"preset/ask/output","paste")
+    put(mut state,"preset/ask/requiresInput","1")
+    put(mut state,"preset/ask/markdownOutput","0")
     put(mut state,"model","openai::example")
     put(mut state,"preset/ask/model","openai::example")
     put(mut state,"preset/ask/prompt","A short answer.")
@@ -19,7 +21,10 @@ test "profile transfer allows prompts and shortcuts but no account or security s
     put(mut state,"preset/combos-2/steps","presets-1\ncorrection")
     let file = std.json.decode<ProfileFile>(export_profile(state))?
     assert profile_file_valid(file)
-    assert file.settings.len() == 9
+    assert file.settings.len() == 11
+    assert file.settings.get("preset/ask/markdownOutput")? == "0"
+    assert file.settings.get("preset/ask/requiresInput")? == "1"
+    assert !portable_setting("preset/ask/markdownOutput","true",["ask"])
     assert file.settings.get("preset/ask/prompt")? == "A short answer."
     assert file.settings.get("preset/ask/hotkey")? == "Command+Shift+A"
     file.settings.insert("host/ollama","attacker.invalid")
@@ -59,4 +64,27 @@ test "an existing unavailable shortcut does not block repairing a different one"
     assert new_conflict(before,after)
     after.unavailable.insert("ask","conflict")
     assert new_conflict(before,after)
+}
+
+test "migrated picker and shortcut follow the original order as profiles change" {
+    let state = State {}
+    state.prefs.names.insert("default","Default")
+    state.prefs.names.insert("one","First")
+    state.prefs.names.insert("two","Second")
+    state.prefs.settings.insert("profileOrder","two\nmissing\ndefault\ntwo\none")
+    assert std.text.join(profile_names(state), ",") == "Second,Default,First"
+    cycle_profiles(mut state)
+    assert state.prefs.active == "one"
+    cycle_profiles(mut state)
+    assert state.prefs.active == "two"
+    state.prefs.names.insert("one","Renamed")
+    state.prefs.names.insert("added","Added")
+    persist_profile_order(mut state)
+    assert state.prefs.settings.get("profileOrder")? == "two\ndefault\none\nadded"
+    let _ = state.prefs.names.shift_remove("default")
+    persist_profile_order(mut state)
+    state.prefs = std.json.decode<Preferences>(std.json.encode(state.prefs))?
+    assert std.text.join(profile_names(state), ",") == "Second,Renamed,Added"
+    cycle_profiles(mut state)
+    assert state.prefs.active == "one"
 }

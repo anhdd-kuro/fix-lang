@@ -19,9 +19,27 @@ fn bindings(s: State) -> Map<str,str> {
     result
 }
 
+// A JSON object has no stable iteration order. Keep the Electron profile array's
+// order for both the picker and the global shortcut, including after a restart.
+priv fn profile_ids(s: State) -> Vec<str> {
+    let ids: Vec<str> = []
+    for id in (s.prefs.settings.get("profileOrder") ?? "").lines() {
+        if s.prefs.names.contains(id) && !ids.contains(id) { ids.push(id.clone()) }
+    }
+    for id in s.prefs.names.keys_view() {
+        if !ids.contains(id) { ids.push(id.clone()) }
+    }
+    ids
+}
+
+priv fn persist_profile_order(mut s: State) {
+    let order = std.text.join(profile_ids(s), "\n")
+    s.prefs.settings.insert("profileOrder", move order)
+}
+
 priv fn profile_names(s: State) -> Vec<str> {
     let names: Vec<str> = []
-    for id in s.prefs.names.keys_view() { names.push(s.prefs.names.get(id) ?? "") }
+    for id in profile_ids(s) { names.push(s.prefs.names.get(id) ?? "") }
     names
 }
 
@@ -63,6 +81,14 @@ priv fn profile_select(mut s: State, id: str) {
     s.notice = tr(s, "Using $name", "$name に切り替えました")
 }
 
+priv fn cycle_profiles(mut s: State) {
+    let ids = profile_ids(s)
+    if ids.len() > 1 {
+        let current = ids.index_of(s.prefs.active) ?? 0
+        profile_select(mut s, ids[(current + 1) % ids.len()])
+    }
+}
+
 priv fn profile_unique(s: State, name: str, rename: bool) -> bool {
     if name.trim().is_empty() || name.len() > 160 || name.contains("\n") || name.contains("\r") { return false }
     for id in s.prefs.names.keys_view() {
@@ -88,6 +114,7 @@ priv fn portable_setting(key: str, value: str, ids: Vec<str>) -> bool {
         "prompt" => value.len() <= 1048576
         "steps" => value.lines().len() <= 5
         "output" => value == "" || value == "paste" || value == "popup"
+        "requiresInput" | "markdownOutput" => value == "0" || value == "1"
         "reasoning" => value == "" || value == "none" || value == "low" || value == "medium" || value == "high"
         "intensity" => value == "lite" || value == "full" || value == "ultra"
         _ => false
@@ -160,6 +187,7 @@ priv fn profile_create(mut s: State, importing: bool) needs { Mac } {
     let id = send("uuid", "", "")
     if id.is_empty() || s.prefs.names.contains(id) { return }
     s.prefs.names.insert(id.clone(), move name)
+    persist_profile_order(mut s)
     for key in file.settings.keys_view() {
         s.prefs.settings.insert("$id/$key", file.settings.get(key) ?? "")
     }
@@ -169,7 +197,7 @@ priv fn profile_create(mut s: State, importing: bool) needs { Mac } {
 priv fn delete_profile(mut s: State) needs { Mac } {
     if s.prefs.names.len() <= 1 { return }
     let id = s.prefs.active.clone()
-    let ids = s.prefs.names.keys()
+    let ids = profile_ids(s)
     let next = if ids[0] == id { ids[1].clone() } else { ids[0].clone() }
     let name = s.prefs.names.get(id) ?? ""
     let fallback = s.prefs.names.get(next) ?? ""
@@ -178,6 +206,7 @@ priv fn delete_profile(mut s: State) needs { Mac } {
         "設定と保存済みのキーが削除されます。共有の履歴とログは残ります。この操作は取り消せません。")
     if send("confirm", title, detail) != "1" { return }
     let _old = s.prefs.names.shift_remove(id)
+    persist_profile_order(mut s)
     for key in s.prefs.settings.keys() {
         if key.starts_with("$id/") { let _ = s.prefs.settings.remove(key) }
     }
@@ -202,15 +231,9 @@ fn profile_event(mut s: State, id: str, value: str) -> bool needs { Mac } {
         return true
     }
     match id {
-        "switch" => {
-            let ids = s.prefs.names.keys()
-            if ids.len() > 1 {
-                let current = ids.index_of(s.prefs.active) ?? 0
-                profile_select(mut s, ids[(current + 1) % ids.len()])
-            }
-        }
+        "switch" => cycle_profiles(mut s)
         "profile/select" => {
-            for key in s.prefs.names.keys() {
+            for key in profile_ids(s) {
                 if (s.prefs.names.get(key) ?? "") == value { profile_select(mut s, key); break }
             }
         }
@@ -220,7 +243,10 @@ fn profile_event(mut s: State, id: str, value: str) -> bool needs { Mac } {
         "profile/rename" => {
             let name = send("input", tr(s, "Rename profile", "プロファイル名を変更"), s.prefs.names.get(s.prefs.active) ?? "").trim()
             if !name.is_empty() {
-                if profile_unique(s, name, true) { s.prefs.names.insert(s.prefs.active.clone(), move name) }
+                if profile_unique(s, name, true) {
+                    s.prefs.names.insert(s.prefs.active.clone(), move name)
+                    persist_profile_order(mut s)
+                }
                 else { s.notice = tr(s, "Choose a different profile name.", "別のプロファイル名を指定してください。") }
             }
         }

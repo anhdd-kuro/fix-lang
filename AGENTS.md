@@ -2,11 +2,11 @@
 
 ## Overview
 
-Local macOS menu-bar app: fixes grammar and improves writing on selected text via AI (OpenAI, OpenRouter, Anthropic, AWS Bedrock, Ollama, LM Studio). Electron + React + TypeScript, runs on **bun**.
+The stable app is FixLang **v0.40.0**, built with Blood and AppKit under [native/](native/README.md). Run `blood check`, `blood lint`, `blood test --engine native`, `./verify-migration.sh`, `./build.sh` and `python3 smoke.py` there. Settings is a dashboard page. Use English and Japanese in native views. Keep provider keys in Keychain and preserve the old stores during migration. Never test against a user's real credentials.
 
-Current release: **v0.38.0**.
+Release by updating package.json, native/package.blood and native/Info.plist. PR to main. The macOS CI job runs the same native build and DMG checks as release.yml. Stable identity stays FixLang.app, com.fixlang.app, v<version>, anhdd-kuro/tap/fixlang. Dispatch sync-fixlang.yml in the tap after publication and verify the checksum and cask version.
 
-The [Blood preview](native/README.md) lives in `native/`. It uses AppKit and separate user data. For changes there, run `blood check`, `blood lint`, `blood test --engine native`, `./build.sh` and `python3 smoke.py` from that directory. Keep the Electron release pipeline separate.
+The Electron 0.38 implementation remains available for reference and compatibility testing. The mapping below describes that source. Use the native README for current packaging and data paths.
 
 ## Main Features
 
@@ -288,7 +288,7 @@ new Notification({
 - **Vitest runs as two projects, and the split is the whole reason CI is fast** — `node` (everything outside `src/renderer/`) and `renderer` (`src/renderer/**`, `jsdom`). jsdom costs roughly 0.75 s of environment setup **per test file**, so running all 188 files under it spent ~143 s of cumulative environment time for the 33 files that actually need a DOM; the split cut a full local run from 24.7 s to 13.4 s with no change to what is tested. A new test outside `src/renderer/` that reaches for `document`/`window` will fail under the `node` project — move it under `src/renderer/`, or give that one file a `// @vitest-environment jsdom` docblock, rather than widening the `renderer` project's globs.
 - **Coverage is off by default** (`coverage.enabled: false`); run `bun run test:coverage` for a report. Nothing gates on it, and a sharded run only ever sees its own third of the files, so a coverage number collected in CI would be a lie.
 
-## Release & Distribution
+## Legacy Electron release and update compatibility (through 0.38)
 
 - **Trigger** — bump `package.json` to a strictly higher stable semver, PR to `main`, merge. Push to `main` fires `.github/workflows/release.yml` (`prepare` on ubuntu creates the `v<version>` tag; `release` on macos-15 runs lint → test → `i18n:check` → build → `check:bundle` → DMG, validates the DMG, publishes `FixLang-<v>-arm64.dmg` + `SHA256SUMS.txt`). The DMG is compressed with ULFO (LZFSE) via `build.dmg.format` and ships only the `en`/`ja` Electron locale paks (`build.mac.electronLanguages`); with `node_modules` gone from `app.asar` that lands at ~102 MiB. Between _Build renderer and processes_ and _Build ad-hoc signed arm64 DMG_, a `bun run check:bundle` step AST-scans the built CommonJS for bare `require()` specifiers so a future dynamic dependency cannot silently become a `MODULE_NOT_FOUND` in a shipped app. Docs-only pushes no-op (version already public).
 - **The DMG validation step is the packaged-artifact half of that guard** — it mounts the image, matches `CFBundleShortVersionString` against `package.json`, then asserts via `bunx @electron/asar list` that `app.asar` holds **no** `/node_modules/` entries and **does** hold `/out/renderer/` (a missing renderer ships a white-screen app). `@electron/asar` is a declared devDependency on purpose: the bare `asar` bin was only hoisted transitively through electron-builder, and `bunx asar` would otherwise fetch the deprecated standalone package from the registry.

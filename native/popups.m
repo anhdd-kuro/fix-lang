@@ -14,49 +14,147 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
                                 blue:(rgb & 255) / 255.0 alpha:1];
 }
 
-@interface FLContent : NSView
+@interface FLPopupButton : NSButton
+@property(nonatomic, strong) NSColor *fill;
+@property(nonatomic, strong) NSColor *hover;
 @property(nonatomic, strong) NSColor *ink;
+@property(nonatomic, strong) NSColor *hoverInk;
+@end
+
+@implementation FLPopupButton
+- (void)updateTrackingAreas {
+    [super updateTrackingAreas];
+    for (NSTrackingArea *area in self.trackingAreas)
+        if (area.owner == self) [self removeTrackingArea:area];
+    [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect
+        options:NSTrackingInVisibleRect | NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways
+        owner:self userInfo:nil]];
+}
+
+- (void)paintHovered:(BOOL)hovered {
+    NSColor *color = hovered ? self.hoverInk : self.ink;
+    self.layer.backgroundColor = (hovered ? self.hover : self.fill).CGColor;
+    self.contentTintColor = color;
+    if (!self.title.length) return;
+    NSMutableParagraphStyle *style = [NSMutableParagraphStyle new];
+    style.alignment = self.alignment;
+    style.lineBreakMode = NSLineBreakByTruncatingTail;
+    self.attributedTitle = [[NSAttributedString alloc] initWithString:self.title attributes:@{
+        NSFontAttributeName:self.font, NSForegroundColorAttributeName:color,
+        NSParagraphStyleAttributeName:style
+    }];
+}
+
+- (void)mouseEntered:(NSEvent *)event { if (self.enabled) [self paintHovered:YES]; }
+- (void)mouseExited:(NSEvent *)event { [self paintHovered:NO]; }
+@end
+
+@interface FLContent : NSView
+@property(nonatomic, strong) NSColor *background;
+@property(nonatomic, strong) NSColor *ink;
+@property(nonatomic, strong) NSColor *muted;
 @property(nonatomic, strong) NSColor *primary;
 @property(nonatomic, strong) NSColor *accent;
+@property(nonatomic, strong) NSColor *card;
+@property(nonatomic, strong) NSColor *fill;
+@property(nonatomic, strong) NSColor *border;
 @end
 
 @implementation FLContent
 - (BOOL)isFlipped { return YES; }
+- (BOOL)mouseDownCanMoveWindow { return YES; }
 
 - (instancetype)initWithData:(NSDictionary *)data width:(CGFloat)width height:(CGFloat)height {
     self = [super initWithFrame:NSMakeRect(0, 0, width, height)];
     if (self) {
         BOOL dark = [data[@"dark"] boolValue];
         self.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
+        self.background = FLColor(data[@"background"], dark ? NSColor.blackColor : NSColor.whiteColor);
         self.ink = dark ? NSColor.whiteColor : FLColor(@"#181819", NSColor.labelColor);
         self.primary = FLColor(data[@"primary"], NSColor.controlAccentColor);
         self.accent = FLColor(data[@"accent"], NSColor.selectedTextBackgroundColor);
+        self.muted = [self.background blendedColorWithFraction:0.70 ofColor:self.ink];
+        self.card = [data[@"accent"] isEqual:@"#5A2236"] ? FLColor(@"#141414", self.background)
+                                                         : [self.background blendedColorWithFraction:0.045 ofColor:self.ink];
+        self.fill = [self.background blendedColorWithFraction:0.095 ofColor:self.ink];
+        self.border = [self.background blendedColorWithFraction:0.17 ofColor:self.ink];
         self.wantsLayer = YES;
-        [self.appearance performAsCurrentDrawingAppearance:^{
-            self.layer.backgroundColor = FLColor(data[@"background"], NSColor.windowBackgroundColor).CGColor;
-        }];
+        self.layer.backgroundColor = self.background.CGColor;
     }
     return self;
 }
 
-- (void)label:(NSString *)text frame:(NSRect)frame {
+- (NSView *)surface:(NSRect)frame color:(NSColor *)color radius:(CGFloat)radius {
+    NSView *surface = [[NSView alloc] initWithFrame:frame];
+    surface.wantsLayer = YES;
+    surface.layer.backgroundColor = color.CGColor;
+    surface.layer.cornerRadius = radius;
+    [self addSubview:surface];
+    return surface;
+}
+
+- (NSTextField *)label:(NSString *)text frame:(NSRect)frame {
     NSTextField *label = [NSTextField labelWithString:text];
-    label.font = [NSFont systemFontOfSize:12 weight:NSFontWeightSemibold];
+    label.font = FLFont(13, NSFontWeightSemibold);
     label.textColor = self.ink;
     label.lineBreakMode = NSLineBreakByTruncatingTail;
     label.frame = frame;
     [self addSubview:label];
+    return label;
 }
 
-- (NSButton *)button:(NSString *)title symbol:(NSString *)symbol frame:(NSRect)frame
-              target:(id)target action:(SEL)action {
-    NSButton *button = [NSButton buttonWithTitle:title target:target action:action];
-    button.image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil];
-    button.imagePosition = NSImageLeading;
-    button.frame = frame;
+- (NSTextField *)caption:(NSString *)text frame:(NSRect)frame {
+    NSTextField *label = [self label:text frame:frame];
+    label.font = FLFont(12, NSFontWeightMedium);
+    label.textColor = self.muted;
+    return label;
+}
+
+- (FLPopupButton *)button:(NSString *)title symbol:(NSString *)symbol frame:(NSRect)frame
+                    target:(id)target action:(SEL)action {
+    FLPopupButton *button = [[FLPopupButton alloc] initWithFrame:frame];
+    button.title = title;
+    button.target = target;
+    button.action = action;
+    button.bordered = NO;
+    button.font = FLFont(13, NSFontWeightSemibold);
+    if (symbol) {
+        button.image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil];
+        button.imagePosition = title.length ? NSImageLeading : NSImageOnly;
+    }
+    button.wantsLayer = YES;
+    button.layer.cornerRadius = 8;
+    button.fill = NSColor.clearColor;
+    button.hover = [self.fill blendedColorWithFraction:0.04 ofColor:self.ink];
+    button.ink = title.length ? self.ink : self.muted;
+    button.hoverInk = self.ink;
+    [button paintHovered:NO];
     [self addSubview:button];
     return button;
 }
+@end
+
+@implementation FLEffortCell
+- (void)drawBarInside:(NSRect)rect flipped:(BOOL)flipped {
+    NSRect bar = NSMakeRect(NSMinX(rect), floor(NSMidY(rect)) - 2, NSWidth(rect), 4);
+    [self.track setFill];
+    [[NSBezierPath bezierPathWithRoundedRect:bar xRadius:2 yRadius:2] fill];
+    bar.size.width *= self.doubleValue / self.maxValue;
+    [self.tint setFill];
+    [[NSBezierPath bezierPathWithRoundedRect:bar xRadius:2 yRadius:2] fill];
+}
+
+- (void)drawKnob:(NSRect)rect {
+    NSRect thumb = NSMakeRect(round(NSMidX(rect)) - 6, round(NSMidY(rect)) - 6, 12, 12);
+    NSBezierPath *circle = [NSBezierPath bezierPathWithOvalInRect:thumb];
+    [self.background setFill];
+    [circle fill];
+    [self.tint setStroke];
+    circle.lineWidth = 1.5;
+    [circle stroke];
+}
+
+- (void)drawTickMarks {}
 @end
 
 @interface FLTrayController : NSObject
@@ -93,6 +191,10 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
 - (void)navigate:(NSButton *)sender {
     [self.popover performClose:nil];
     NSString *action = sender.identifier;
+    if ([action isEqual:@"setup"]) {
+        FLAction(@"setup", @"");
+        action = @"settings";
+    }
     if ([action isEqual:@"overview"] || [action isEqual:@"settings"] || [action isEqual:@"usage"]) FLAction(@"page", action);
     else FLAction(action, @"");
 }
@@ -108,72 +210,161 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
 
 - (void)segments:(NSString *)key title:(NSString *)title labels:(NSArray *)labels
           values:(NSArray *)values selected:(NSString *)selected in:(FLContent *)view y:(CGFloat)y {
-    [view label:title frame:NSMakeRect(16, y, 300, 17)];
     FLChoice *control = [FLChoice choiceWithLabels:labels values:values selected:selected
                                             target:self action:@selector(selectSegment:)];
     control.identifier = key;
     control.accessibilityLabel = title;
-    control.frame = NSMakeRect(13, y + 19, 306, 28);
+    control.selectedSegmentBezelColor = view.accent;
+    control.frame = NSMakeRect(25, y, 286, 32);
     [view addSubview:control];
+}
+
+- (void)changeEffort:(NSControl *)sender {
+    NSInteger index = [sender isKindOfClass:NSSlider.class] ? sender.integerValue : sender.tag;
+    FLAction(@"effort", @[@"none", @"low", @"medium", @"high"][index]);
+}
+
+- (void)effort:(NSString *)effort in:(FLContent *)view japanese:(BOOL)ja {
+    NSString *title = ja ? @"既定の推論の深さ" : @"Global reasoning effort";
+    NSArray *labels = ja ? @[@"なし", @"低", @"中", @"高"] : @[@"None", @"Low", @"Medium", @"High"];
+    NSUInteger index = [@[@"none", @"low", @"medium", @"high"] indexOfObject:effort];
+    if (index == NSNotFound) index = 2;
+    [self heading:title in:view y:343 japanese:ja];
+    NSSlider *slider = [[NSSlider alloc] initWithFrame:NSMakeRect(22, 364, 292, 24)];
+    FLEffortCell *cell = [FLEffortCell new];
+    cell.track = view.fill;
+    cell.tint = view.primary;
+    cell.background = view.background;
+    slider.cell = cell;
+    slider.minValue = 0;
+    slider.maxValue = 3;
+    slider.numberOfTickMarks = 4;
+    slider.allowsTickMarkValuesOnly = YES;
+    slider.integerValue = index;
+    slider.continuous = NO;
+    slider.target = self;
+    slider.action = @selector(changeEffort:);
+    slider.accessibilityLabel = title;
+    slider.accessibilityValueDescription = labels[index];
+    [view addSubview:slider];
+    const CGFloat x[] = { 17, 86, 181, 262 };
+    for (NSUInteger i = 0; i < labels.count; i++) {
+        FLPopupButton *label = [view button:labels[i] symbol:nil frame:NSMakeRect(x[i], 386, i == 2 ? 67 : 57, 24)
+                                     target:self action:@selector(changeEffort:)];
+        label.tag = i;
+        label.font = FLFont(12, i == index ? NSFontWeightSemibold : NSFontWeightRegular);
+        label.ink = i == index ? view.ink : view.muted;
+        label.accessibilitySelected = i == index;
+        [label paintHovered:NO];
+    }
+}
+
+- (void)heading:(NSString *)title in:(FLContent *)view y:(CGFloat)y japanese:(BOOL)ja {
+    NSTextField *heading = [view label:title frame:NSMakeRect(25, y, 286, 18)];
+    NSString *help = ja ? @"このプロファイルの既定値です。設定でプリセットごとに変更できます。"
+                        : @"You can override this profile default for each preset in Settings.";
+    heading.accessibilityHelp = help;
+    heading.toolTip = help;
+    NSImageView *hint = [NSImageView imageViewWithImage:
+        [NSImage imageWithSystemSymbolName:@"questionmark.circle" accessibilityDescription:help]];
+    hint.frame = NSMakeRect(29 + ceil(heading.intrinsicContentSize.width), y, 16, 16);
+    hint.toolTip = help;
+    hint.contentTintColor = view.muted;
+    [view addSubview:hint];
+}
+
+- (void)model:(NSDictionary *)data in:(FLContent *)view japanese:(BOOL)ja {
+    NSString *title = ja ? @"既定のモデル" : @"Global model";
+    [self heading:title in:view y:268 japanese:ja];
+    NSView *field = [view surface:NSMakeRect(25, 293, 250, 32) color:view.background radius:8];
+    field.layer.borderColor = view.border.CGColor;
+    field.layer.borderWidth = 1;
+    NSPopUpButton *picker = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(33, 294, 234, 30) pullsDown:NO];
+    picker.bordered = NO;
+    picker.font = FLFont(13, NSFontWeightMedium);
+    picker.cell.lineBreakMode = NSLineBreakByTruncatingTail;
+    [picker addItemsWithTitles:data[@"models"] ?: @[]];
+    NSString *model = data[@"model"];
+    if (model.length && ![picker itemWithTitle:model]) [picker addItemWithTitle:model];
+    if (picker.numberOfItems) {
+        if (model.length) [picker selectItemWithTitle:model];
+        else {
+            [picker insertItemWithTitle:ja ? @"モデルを選択" : @"Choose a model" atIndex:0];
+            [picker selectItemAtIndex:0];
+            picker.autoenablesItems = NO;
+            [picker itemAtIndex:0].enabled = NO;
+        }
+        picker.accessibilityLabel = title;
+        picker.toolTip = model.length ? model : title;
+        picker.target = self;
+        picker.action = @selector(chooseModel:);
+        [view addSubview:picker];
+    } else {
+        FLPopupButton *connect = [view button:ja ? @"プロバイダーに接続" : @"Connect a provider"
+            symbol:@"chevron.down" frame:NSInsetRect(field.frame, 8, 1) target:self action:@selector(navigate:)];
+        connect.imagePosition = NSImageTrailing;
+        connect.identifier = @"setup";
+        connect.alignment = NSTextAlignmentLeft;
+        connect.font = picker.font;
+        connect.ink = view.muted;
+        [connect paintHovered:NO];
+    }
+    NSButton *refresh = [view button:@"" symbol:@"arrow.triangle.2.circlepath" frame:NSMakeRect(279, 293, 32, 32)
+                                target:self action:@selector(navigate:)];
+    refresh.identifier = @"connect/discover";
+    refresh.toolTip = ja ? @"モデルを更新" : @"Refresh models";
+    refresh.accessibilityLabel = refresh.toolTip;
 }
 
 - (void)update:(NSDictionary *)data {
     BOOL ja = [data[@"language"] isEqual:@"ja"];
-    FLContent *view = [[FLContent alloc] initWithData:data width:332 height:378];
-    [view label:@"FixLang" frame:NSMakeRect(16, 17, 73, 18)];
-    NSButton *profile = [view button:data[@"profile"] ?: @""
-                              symbol:@"arrow.triangle.2.circlepath" frame:NSMakeRect(90, 10, 229, 30)
-                              target:self action:@selector(navigate:)];
-    profile.identifier = @"switch";
-    profile.cell.lineBreakMode = NSLineBreakByTruncatingTail;
-    profile.toolTip = ja ? @"プロファイルを切り替え" : @"Switch profile";
-    profile.accessibilityLabel = [NSString stringWithFormat:@"%@, %@", profile.toolTip, profile.title];
-
-    [self segments:@"language" title:ja ? @"言語" : @"Language" labels:@[@"English", @"日本語"]
-            values:@[@"en", @"ja"] selected:data[@"language"] in:view y:50];
-    [self segments:@"output" title:ja ? @"出力方法" : @"Output"
-            labels:ja ? @[@"直接貼り付け", @"ポップアップ表示"] : @[@"Direct paste", @"Show popup"]
-            values:@[@"direct", @"popup"] selected:data[@"output"] in:view y:108];
-
-    NSString *modelLabel = ja ? @"既定のモデル" : @"Default model";
-    [view label:modelLabel frame:NSMakeRect(16, 166, 300, 17)];
-    NSPopUpButton *picker = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(13, 185, 306, 28) pullsDown:NO];
-    [picker addItemsWithTitles:data[@"models"] ?: @[]];
-    NSString *model = data[@"model"];
-    if (model.length && ![picker itemWithTitle:model]) [picker addItemWithTitle:model];
-    if (model.length) [picker selectItemWithTitle:model];
-    else [picker selectItem:nil];
-    picker.enabled = picker.numberOfItems > 0;
-    if (!picker.enabled) [picker addItemWithTitle:ja ? @"モデルがありません" : @"No models available"];
-    picker.accessibilityLabel = modelLabel;
-    picker.target = self;
-    picker.action = @selector(chooseModel:);
-    [view addSubview:picker];
-
-    [self segments:@"effort" title:ja ? @"推論の深さ" : @"Reasoning effort"
-            labels:ja ? @[@"低", @"中", @"高"] : @[@"Low", @"Medium", @"High"]
-            values:@[@"low", @"medium", @"high"] selected:data[@"effort"] in:view y:224];
-
-    NSButton *usage = [view button:data[@"usage"] ?: (ja ? @"使用量" : @"Usage") symbol:@"chart.bar"
-                              frame:NSMakeRect(13, 281, 306, 28) target:self action:@selector(navigate:)];
-    usage.identifier = @"usage";
-    usage.cell.lineBreakMode = NSLineBreakByTruncatingTail;
-    NSBox *line = [[NSBox alloc] initWithFrame:NSMakeRect(16, 317, 300, 1)];
-    line.boxType = NSBoxSeparator;
-    [view addSubview:line];
-    [view button:ja ? @"概要" : @"Dashboard" symbol:@"rectangle.grid.2x2"
-           frame:NSMakeRect(13, 332, 119, 30) target:self action:@selector(navigate:)].identifier = @"overview";
-    [view button:ja ? @"AIに質問" : @"Ask AI" symbol:@"sparkles"
-           frame:NSMakeRect(136, 332, 94, 30) target:self action:@selector(navigate:)].identifier = @"ask";
-    NSArray *labels = ja ? @[@"設定を開く", @"FixLang を終了"] : @[@"Open Settings", @"Quit FixLang"];
-    for (NSInteger i = 0; i < 2; i++) {
-        NSButton *button = [view button:@"" symbol:i ? @"power" : @"gearshape"
-                                 frame:NSMakeRect(236 + i * 43, 332, 40, 30) target:self action:@selector(navigate:)];
-        button.identifier = i ? @"quit" : @"settings";
-        button.imagePosition = NSImageOnly;
+    FLContent *view = [[FLContent alloc] initWithData:data width:336 height:487];
+    [view button:ja ? @"  概要" : @"  Overview" symbol:@"square.grid.2x2" frame:NSMakeRect(9, 9, 104, 32)
+           target:self action:@selector(navigate:)].identifier = @"overview";
+    NSArray *actions = @[@"updates", @"settings", @"ask", @"quit"];
+    NSArray *symbols = @[@"arrow.down.to.line", @"gearshape", @"sparkles", @"power"];
+    NSArray *labels = ja ? @[@"アップデートを確認", @"設定を開く", @"AIに質問", @"FixLang を終了"]
+                         : @[@"Check for updates", @"Open Settings", @"Ask AI", @"Quit FixLang"];
+    for (NSInteger i = 0; i < 4; i++) {
+        NSButton *button = [view button:@"" symbol:symbols[i] frame:NSMakeRect(187 + i * 36, 9, 32, 32)
+                                 target:self action:@selector(navigate:)];
+        button.identifier = actions[i];
         button.toolTip = labels[i];
         button.accessibilityLabel = labels[i];
     }
+    [view surface:NSMakeRect(0, 49, 336, 1) color:view.border radius:0];
+
+    [view surface:NSMakeRect(13, 62, 310, 71) color:view.card radius:12];
+    [view label:ja ? @"プロバイダー" : @"Providers" frame:NSMakeRect(25, 76, 286, 18)];
+    NSString *summary = data[@"usage"];
+    if (!summary.length || [summary isEqual:@"Usage"] || [summary isEqual:@"使用量"])
+        summary = ja ? @"OpenAI または OpenRouter の使用量を表示" : @"View OpenAI or OpenRouter usage";
+    FLPopupButton *usage = [view button:summary symbol:nil frame:NSMakeRect(25, 97, 286, 29)
+                                 target:self action:@selector(navigate:)];
+    usage.identifier = @"usage";
+    usage.ink = view.muted;
+    usage.font = FLFont(13, NSFontWeightMedium);
+    usage.alignment = NSTextAlignmentLeft;
+    usage.toolTip = summary;
+    [usage paintHovered:NO];
+
+    [view surface:NSMakeRect(13, 145, 310, 96) color:view.card radius:12];
+    [self segments:@"language" title:ja ? @"言語" : @"Language" labels:@[@"English", @"日本語"]
+            values:@[@"en", @"ja"] selected:data[@"language"] in:view y:157];
+    [self segments:@"output" title:ja ? @"出力方法" : @"Output"
+            labels:ja ? @[@"直接ペースト", @"ポップアップ表示"] : @[@"Direct paste", @"Show popup"]
+            values:@[@"direct", @"popup"] selected:data[@"output"] in:view y:197];
+
+    [view surface:NSMakeRect(13, 253, 310, 171) color:view.card radius:12];
+    [self model:data in:view japanese:ja];
+    [self effort:data[@"effort"] in:view japanese:ja];
+
+    [view surface:NSMakeRect(13, 436, 310, 38) color:view.card radius:12];
+    NSButton *profile = [view button:data[@"profile"] ?: @"" symbol:@"person.crop.circle"
+                               frame:NSMakeRect(16, 439, 304, 32) target:self action:@selector(navigate:)];
+    profile.identifier = @"switch";
+    profile.toolTip = ja ? @"プロファイルを切り替え" : @"Switch profile";
+    profile.accessibilityLabel = [NSString stringWithFormat:@"%@, %@", profile.toolTip, profile.title];
     self.popover.appearance = view.appearance;
     self.popover.contentViewController.view = view;
     self.popover.contentSize = view.frame.size;
@@ -228,54 +419,34 @@ void FLTray(NSDictionary *data) {
 }
 @end
 
-@interface FLTextScrollView : NSScrollView
-@property(nonatomic, strong) NSColor *tint;
-@end
-
-@implementation FLTextScrollView
-- (void)drawRect:(NSRect)dirtyRect {
-    [super drawRect:dirtyRect];
-    NSBezierPath *surface = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds, 0.5, 0.5)
-                                                          xRadius:8 yRadius:8];
-    [[self.tint colorWithAlphaComponent:0.06] setFill];
-    [surface fill];
-    [[self.tint colorWithAlphaComponent:0.14] setStroke];
-    [surface stroke];
-}
-@end
-
 static NSTextView *FLText(FLContent *view, NSRect frame, NSString *name, NSString *text, BOOL editable) {
-    FLTextScrollView *scroll = [[FLTextScrollView alloc] initWithFrame:frame];
-    scroll.tint = view.ink;
-    scroll.hasVerticalScroller = YES;
-    scroll.autohidesScrollers = YES;
-    scroll.drawsBackground = NO;
-    NSSize size = scroll.contentSize;
-    NSTextView *body = [[(editable ? FLQuestionView.class : NSTextView.class) alloc]
-                        initWithFrame:NSMakeRect(0, 0, size.width, size.height)];
-    body.minSize = size;
-    body.maxSize = NSMakeSize(CGFLOAT_MAX, CGFLOAT_MAX);
-    body.verticallyResizable = YES;
-    body.horizontallyResizable = NO;
-    body.autoresizingMask = NSViewWidthSizable;
-    body.textContainer.containerSize = NSMakeSize(size.width, CGFLOAT_MAX);
+    NSTextView *body = [[(editable ? FLQuestionView.class : NSTextView.class) alloc] initWithFrame:frame];
+    body.textContainer.lineFragmentPadding = 0;
     body.textContainer.widthTracksTextView = YES;
-    body.textContainerInset = NSMakeSize(6, 9);
+    body.horizontallyResizable = NO;
+    body.verticallyResizable = editable;
+    body.maxSize = NSMakeSize(CGFLOAT_MAX, CGFLOAT_MAX);
+    body.textContainer.containerSize = NSMakeSize(NSWidth(frame), CGFLOAT_MAX);
     body.richText = NO;
     body.editable = editable;
     body.selectable = YES;
     body.allowsUndo = editable;
     body.drawsBackground = NO;
-    body.font = [NSFont systemFontOfSize:editable ? 15 : 13];
+    body.font = FLFont(15, NSFontWeightRegular);
     body.textColor = view.ink;
     body.insertionPointColor = view.primary;
     body.selectedTextAttributes = @{NSBackgroundColorAttributeName:view.accent,
                                     NSForegroundColorAttributeName:view.ink};
     body.accessibilityLabel = name;
     body.string = text ?: @"";
-    scroll.documentView = body;
-    [view addSubview:scroll];
     return body;
+}
+
+static CGFloat FLFitText(NSTextView *body) {
+    [body.layoutManager ensureLayoutForTextContainer:body.textContainer];
+    CGFloat height = ceil(NSHeight([body.layoutManager usedRectForTextContainer:body.textContainer])) + 3;
+    [body setFrameSize:NSMakeSize(NSWidth(body.frame), height)];
+    return height;
 }
 
 // Apply only text styles. Keep provider-supplied links and attachments inert.
@@ -305,6 +476,120 @@ static void FLMarkdown(NSTextView *body, NSString *answer) {
     [body.textStorage setAttributedString:text];
 }
 
+// One scroll area for the transcript keeps the editor and footer reachable with long prompts.
+@interface FLTranscript : FLContent
+@property(nonatomic, weak) NSView *editor;
+@end
+
+@implementation FLTranscript
+- (NSImage *)arrowExpanded:(BOOL)expanded {
+    NSImage *arrow = [NSImage imageWithSystemSymbolName:expanded ? @"arrowtriangle.down.fill" : @"arrowtriangle.right.fill"
+                              accessibilityDescription:nil];
+    return [arrow imageWithSymbolConfiguration:
+        [NSImageSymbolConfiguration configurationWithPointSize:9 weight:NSFontWeightMedium]];
+}
+
++ (instancetype)inView:(FLContent *)view data:(NSDictionary *)data height:(CGFloat)height {
+    NSRect frame = NSMakeRect(16, 48, NSWidth(view.bounds) - 32, height);
+    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:frame];
+    scroll.drawsBackground = NO;
+    scroll.hasVerticalScroller = YES;
+    FLTranscript *transcript = [[self alloc] initWithData:data width:scroll.contentSize.width height:0];
+    scroll.documentView = transcript;
+    [view addSubview:scroll];
+    return transcript;
+}
+
+- (void)arrange {
+    CGFloat y = 0;
+    for (NSView *row in self.subviews) {
+        if (y) y += 8;
+        [row setFrameOrigin:NSMakePoint(NSMinX(row.frame), y)];
+        y += NSHeight(row.frame);
+    }
+    [self setFrameSize:NSMakeSize(NSWidth(self.bounds), y)];
+    if (self.editor) {
+        NSScrollView *scroll = self.enclosingScrollView;
+        CGFloat height = MIN(y, 172);
+        [scroll setFrameSize:NSMakeSize(NSWidth(scroll.frame), height)];
+        CGFloat top = NSMaxY(scroll.frame) + (height ? 8 : 0);
+        self.editor.frame = NSMakeRect(16, top, NSWidth(scroll.frame), 340 - top);
+    }
+}
+
+- (void)toggle:(NSButton *)sender {
+    NSView *row = sender.superview;
+    NSTextView *text = row.subviews.lastObject;
+    BOOL expand = text.hidden;
+    text.hidden = !expand;
+    sender.image = [self arrowExpanded:expand];
+    sender.accessibilityExpanded = expand;
+    [row setFrameSize:NSMakeSize(NSWidth(row.frame), expand ? 48 + FLFitText(text) : 36)];
+    [self arrange];
+    [sender scrollRectToVisible:sender.bounds];
+}
+
+- (void)fold:(NSString *)name text:(NSString *)text {
+    if (!text.length) return;
+    CGFloat width = NSWidth(self.bounds);
+    FLContent *row = [[FLContent alloc] initWithFrame:NSMakeRect(0, 0, width, 36)];
+    row.wantsLayer = YES;
+    row.layer.cornerRadius = 8;
+    row.layer.backgroundColor = self.card.CGColor;
+    FLPopupButton *button = [self button:[name stringByAppendingString:@" …"] symbol:nil
+        frame:NSMakeRect(11, 0, width - 22, 36) target:self action:@selector(toggle:)];
+    button.alignment = NSTextAlignmentLeft;
+    button.image = [self arrowExpanded:NO];
+    button.imagePosition = NSImageLeading;
+    button.accessibilityExpanded = NO;
+    button.accessibilityLabel = name;
+    [button paintHovered:NO];
+    [row addSubview:button];
+    NSTextView *body = FLText(self, NSMakeRect(12, 36, width - 24, 1), name, text, NO);
+    body.font = [NSFont monospacedSystemFontOfSize:12 weight:NSFontWeightRegular];
+    body.hidden = YES;
+    [row addSubview:body];
+    [self addSubview:row];
+}
+
+- (void)question:(NSString *)question name:(NSString *)name {
+    CGFloat width = NSWidth(self.bounds);
+    NSFont *font = FLFont(15, NSFontWeightRegular);
+    CGFloat bubbleWidth = MIN(floor(0.8 * width), MAX(100, 26 + ceil([question sizeWithAttributes:@{NSFontAttributeName:font}].width)));
+    FLContent *bubble = [[FLContent alloc] initWithFrame:NSMakeRect(width - bubbleWidth, 0, bubbleWidth, 68)];
+    bubble.wantsLayer = YES;
+    bubble.layer.cornerRadius = 12;
+    bubble.layer.backgroundColor = self.fill.CGColor;
+    bubble.muted = self.muted;
+    [bubble caption:name frame:NSMakeRect(12, 12, bubbleWidth - 24, 16)];
+    NSTextView *text = FLText(self, NSMakeRect(12, 32, bubbleWidth - 24, 24), name, question, NO);
+    [bubble setFrameSize:NSMakeSize(bubbleWidth, 44 + MAX(24, FLFitText(text)))];
+    [bubble addSubview:text];
+    [self addSubview:bubble];
+}
+
+- (void)answer:(NSString *)answer name:(NSString *)name ask:(BOOL)ask data:(NSDictionary *)data {
+    CGFloat width = NSWidth(self.bounds);
+    if (ask) [self caption:name frame:NSMakeRect(0, 0, width, 16)];
+    NSTextView *body = FLText(self, NSMakeRect(0, 0, width, 24), name, answer, NO);
+    if (ask && ![data[@"markdown"] isEqual:@"0"]) FLMarkdown(body, answer);
+    FLFitText(body);
+    [self addSubview:body];
+    [self arrange];
+}
+@end
+
+static CGFloat FLLinearChannel(CGFloat value) {
+    return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4);
+}
+
+static NSColor *FLContrastInk(NSColor *background) {
+    NSColor *rgb = [background colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+    CGFloat luminance = 0.2126 * FLLinearChannel(rgb.redComponent) + 0.7152 * FLLinearChannel(rgb.greenComponent)
+                      + 0.0722 * FLLinearChannel(rgb.blueComponent);
+    return luminance > 0.179 ? NSColor.blackColor : NSColor.whiteColor;
+}
+
 @interface FLPanel : NSPanel
 @property(nonatomic, copy) NSString *answer;
 @end
@@ -320,7 +605,9 @@ static void FLMarkdown(NSTextView *body, NSString *answer) {
 @property(nonatomic, strong) FLPanel *ask;
 @property(nonatomic, strong) FLQuestionView *question;
 @property(nonatomic, strong) NSButton *send;
-@property(nonatomic, strong) NSScrollView *details;
+@property(nonatomic, weak) NSTextField *hints;
+@property(nonatomic, copy) NSString *defaultHints;
+@property(nonatomic, copy) NSString *suggestionHints;
 @property(nonatomic, strong) NSTimer *debounce;
 @property(nonatomic) BOOL autocomplete;
 @property(nonatomic, strong) NSMutableArray<FLPanel *> *results;
@@ -330,8 +617,16 @@ static void FLMarkdown(NSTextView *body, NSString *answer) {
 @implementation FLPopupController
 - (FLPanel *)panelWithView:(FLContent *)view title:(NSString *)title {
     FLPanel *panel = [[FLPanel alloc] initWithContentRect:view.bounds
-        styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
+        styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskFullSizeContentView
         backing:NSBackingStoreBuffered defer:NO];
+    panel.titlebarAppearsTransparent = YES;
+    panel.titleVisibility = NSWindowTitleHidden;
+    panel.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
+    panel.movableByWindowBackground = YES;
+    panel.backgroundColor = view.background;
+    NSTextField *header = [view label:title frame:NSMakeRect(96, 12, NSWidth(view.bounds) - 192, 18)];
+    header.alignment = NSTextAlignmentCenter;
+    header.toolTip = title;
     panel.releasedWhenClosed = NO;
     panel.hidesOnDeactivate = NO;
     panel.level = NSFloatingWindowLevel;
@@ -360,7 +655,7 @@ static void FLMarkdown(NSTextView *body, NSString *answer) {
     self.question.delegate = nil;
     self.question = nil;
     self.send = nil;
-    self.details = nil;
+    self.hints = nil;
     self.ask = nil;
     self.autocomplete = NO;
 }
@@ -378,61 +673,63 @@ static void FLMarkdown(NSTextView *body, NSString *answer) {
     FLAction(@"submit", question);
 }
 
-- (void)toggleDetails:(NSButton *)sender {
-    BOOL expand = self.details.hidden;
-    CGFloat offset = NSHeight(self.details.frame) + 10;
-    if (!expand) offset = -offset;
-    NSRect frame = self.ask.frame;
-    frame.size.height += offset;
-    frame.origin.y -= offset;
-    [self.ask setFrame:[self.ask constrainFrameRect:frame toScreen:self.ask.screen] display:NO];
-    for (NSView *view in @[self.question.enclosingScrollView, self.send]) {
-        [view setFrameOrigin:NSMakePoint(NSMinX(view.frame), NSMinY(view.frame) + offset)];
-    }
-    sender.image = [NSImage imageWithSystemSymbolName:expand ? @"chevron.down" : @"chevron.right"
-                            accessibilityDescription:nil];
-    sender.accessibilityExpanded = expand;
-    self.details.hidden = !expand;
-    [self.ask display];
-}
-
 - (void)showAsk:(NSDictionary *)data {
     // A replacement request already owns its context. Don't dismiss it with the old panel.
     [self closeAskSilently];
     BOOL ja = [data[@"language"] isEqual:@"ja"];
-    NSString *title = ja ? @"AIに質問" : @"Ask AI";
-    BOOL hasText = [data[@"text"] length] > 0;
-    CGFloat y = hasText ? 123 : 12;
-    FLContent *view = [[FLContent alloc] initWithData:data width:520 height:y + 180];
-    if (hasText) {
-        NSString *name = [data[@"source"] isEqual:@"clipboard"]
-            ? (ja ? @"クリップボードから" : @"From clipboard") : (ja ? @"選択したテキスト" : @"Selected text");
-        [view label:name frame:NSMakeRect(16, 13, 488, 18)];
-        FLText(view, NSMakeRect(16, 35, 488, 78), name, data[@"text"], NO);
-    }
-    NSString *disclosure = ja ? @"送信される内容" : @"Request details";
-    NSButton *toggle = [view button:disclosure symbol:@"chevron.right" frame:NSMakeRect(12, y, 190, 26)
-                              target:self action:@selector(toggleDetails:)];
-    toggle.bordered = NO;
-    toggle.alignment = NSTextAlignmentLeft;
-    toggle.accessibilityExpanded = NO;
-    NSString *details = [NSString stringWithFormat:@"%@\n%@\n\n%@\n%@",
-        ja ? @"システムプロンプト" : @"System prompt", data[@"system"] ?: @"",
-        ja ? @"リクエストのコンテキスト" : @"Request context", data[@"metadata"] ?: @""];
-    y += 33;
-    self.details = FLText(view, NSMakeRect(16, y, 488, 180), disclosure, details, NO).enclosingScrollView;
-    self.details.hidden = YES;
-    self.question = (FLQuestionView *)FLText(view, NSMakeRect(16, y, 488, 85),
-                                            ja ? @"質問" : @"Question", data[@"question"], YES);
+    NSString *title = [data[@"title"] length] ? data[@"title"] : (ja ? @"AIに質問" : @"Ask AI");
+    FLContent *view = [[FLContent alloc] initWithData:data width:620 height:380];
+    FLTranscript *transcript = [FLTranscript inView:view data:data height:172];
+    BOOL clipboard = [data[@"source"] isEqual:@"clipboard"];
+    [transcript fold:clipboard ? (ja ? @"クリップボードから" : @"From clipboard")
+                               : (ja ? @"選択したテキスト" : @"Selected text") text:data[@"text"]];
+    [transcript fold:ja ? @"システムプロンプト" : @"System prompt" text:data[@"system"]];
+    [transcript fold:ja ? @"リクエストのコンテキスト" : @"Context directives" text:data[@"metadata"]];
+
+    FLContent *editor = [[FLContent alloc] initWithData:data width:588 height:112];
+    editor.layer.cornerRadius = 12;
+    editor.layer.backgroundColor = view.fill.CGColor;
+    editor.layer.borderColor = view.primary.CGColor;
+    editor.layer.borderWidth = 2;
+    [view addSubview:editor];
+    transcript.editor = editor;
+    [transcript arrange];
+    NSString *name = ja ? @"質問内容" : @"Question";
+    [editor label:name frame:NSMakeRect(12, 12, 450, 18)];
+    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(12, 40, 564, NSHeight(editor.bounds) - 52)];
+    scroll.hasVerticalScroller = YES;
+    scroll.autohidesScrollers = YES;
+    scroll.drawsBackground = NO;
+    scroll.autoresizingMask = NSViewHeightSizable;
+    [editor addSubview:scroll];
+    NSSize size = scroll.contentSize;
+    self.question = (FLQuestionView *)FLText(view, NSMakeRect(0, 0, size.width, size.height), name, data[@"question"], YES);
+    self.question.autoresizingMask = NSViewWidthSizable;
     self.question.placeholder = ja ? @"何でも聞いてください…" : @"Ask anything…";
     self.question.delegate = self;
+    scroll.documentView = self.question;
     self.question.selectedRange = NSMakeRange(self.question.string.length, 0);
     self.autocomplete = [data[@"autocomplete"] isEqual:@"1"];
-    self.send = [view button:ja ? @"送信" : @"Send" symbol:@"arrow.up.circle.fill"
-                       frame:NSMakeRect(402, y + 97, 105, 32) target:self action:@selector(submit:)];
-    self.send.bezelColor = view.primary;
+    self.send = [editor button:@"" symbol:@"arrow.up.circle.fill" frame:NSMakeRect(548, 5, 32, 32)
+                         target:self action:@selector(submit:)];
+    self.send.toolTip = ja ? @"送信" : @"Send";
+    self.send.accessibilityLabel = self.send.toolTip;
     self.send.enabled = [self.question.string stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length > 0;
-    self.ask = [self panelWithView:view title:[data[@"title"] length] ? data[@"title"] : title];
+
+    self.hints = [view caption:ja ? @"Enterで送信、Shift+Enterで改行    Escで閉じる"
+                                  : @"Enter to send, Shift+Enter for a new line    Esc to close"
+                        frame:NSMakeRect(16, 352, 390, 17)];
+    self.defaultHints = self.hints.stringValue;
+    self.suggestionHints = ja ? @"Enterで送信    Tabで確定    Escで候補を閉じる"
+                              : @"Enter to send    Tab to accept    Esc to dismiss suggestion";
+    NSUInteger count = [data[@"text"] length];
+    if (count) {
+        NSString *number = [NSNumberFormatter localizedStringFromNumber:@(count) numberStyle:NSNumberFormatterDecimalStyle];
+        NSString *summary = ja ? [NSString stringWithFormat:@"コンテキストを添付 · %@ 文字", number]
+                               : [NSString stringWithFormat:@"Context attached · %@ %@", number, count == 1 ? @"char" : @"chars"];
+        [view caption:summary frame:NSMakeRect(407, 352, 197, 17)].alignment = NSTextAlignmentRight;
+    }
+    self.ask = [self panelWithView:view title:title];
     self.ask.initialFirstResponder = self.question;
     if (self.offscreen) return;
     [NSApp activate];
@@ -441,6 +738,7 @@ static void FLMarkdown(NSTextView *body, NSString *answer) {
 }
 
 - (void)setSuggestion:(NSString *)value {
+    self.hints.stringValue = value.length ? self.suggestionHints : self.defaultHints;
     self.question.ghost = value;
     self.question.needsDisplay = YES;
 }
@@ -478,12 +776,14 @@ static void FLMarkdown(NSTextView *body, NSString *answer) {
     return YES;
 }
 
-- (void)copyAnswer:(NSButton *)sender {
+- (void)copyAnswer:(FLPopupButton *)sender {
     FLPanel *panel = (FLPanel *)sender.window;
     NSPasteboard *pasteboard = NSPasteboard.generalPasteboard;
     [pasteboard clearContents];
     if ([pasteboard setString:panel.answer forType:NSPasteboardTypeString]) {
         sender.image = [NSImage imageWithSystemSymbolName:@"checkmark" accessibilityDescription:nil];
+        sender.imagePosition = NSImageOnly;
+        sender.accessibilityLabel = [sender.title isEqual:@"コピー"] ? @"コピーしました" : @"Copied";
     }
 }
 
@@ -491,30 +791,44 @@ static void FLMarkdown(NSTextView *body, NSString *answer) {
     if (!self.results) self.results = [NSMutableArray array];
     if (self.results.count == 5) [self.results.firstObject close];
     BOOL ja = [data[@"language"] isEqual:@"ja"];
+    BOOL ask = [data[@"question"] length] > 0;
     NSString *answer = [data[@"answer"] length] ? data[@"answer"] : data[@"text"] ?: @"";
     NSString *title = [data[@"title"] length] ? data[@"title"] : @"FixLang";
-    FLContent *view = [[FLContent alloc] initWithData:data width:520 height:405];
-    CGFloat y = 16;
-    BOOL ask = [data[@"question"] length] > 0;
-    if (ask && [data[@"text"] length]) {
-        BOOL clipboard = [data[@"source"] isEqual:@"clipboard"];
-        NSString *label = clipboard ? (ja ? @"クリップボードから" : @"From clipboard")
-                                    : (ja ? @"選択したテキスト" : @"Selected text");
-        [view label:label frame:NSMakeRect(16,y,488,18)];
-        FLText(view, NSMakeRect(16, y + 22, 488, 55), label, data[@"text"], NO);
-        y += 87;
-    }
+    // Paste failures carry their own title, without a transform payload.
+    if (!ask && data[@"kind"] && data[@"source"])
+        title = [title stringByAppendingString:ja ? @"の結果" : @" result"];
+    CGFloat height = ask ? 420 : 400;
+    FLContent *view = [[FLContent alloc] initWithData:data width:560 height:height];
+    FLTranscript *transcript = [FLTranscript inView:view data:data height:height - 113];
     if (ask) {
-        FLText(view, NSMakeRect(16, y, 488, 63), ja ? @"質問" : @"Question", data[@"question"], NO);
-        y += 74;
+        BOOL clipboard = [data[@"source"] isEqual:@"clipboard"];
+        [transcript fold:clipboard ? (ja ? @"クリップボードから" : @"From clipboard") : (ja ? @"入力" : @"Input")
+                    text:data[@"text"]];
+        [transcript question:data[@"question"] name:ja ? @"質問内容" : @"Question"];
     }
-    NSTextView *result = FLText(view, NSMakeRect(16, y, 488, 345 - y), ja ? @"回答" : @"Answer", answer, NO);
-    if (ask) FLMarkdown(result, answer);
+    [transcript answer:answer name:ja ? @"回答" : @"Answer" ask:ask data:data];
+
     FLPanel *panel = [self panelWithView:view title:title];
-    [view button:ja ? @"閉じる" : @"Close" symbol:@"xmark"
-           frame:NSMakeRect(294, 357, 103, 32) target:panel action:@selector(performClose:)];
-    [view button:ja ? @"コピー" : @"Copy" symbol:@"doc.on.doc"
-           frame:NSMakeRect(402, 357, 105, 32) target:self action:@selector(copyAnswer:)];
+    [view surface:NSMakeRect(0, height - 57, 560, 1) color:view.border radius:0];
+    if (!ask) {
+        [view caption:ja ? @"元のテキストは変更されていません。" : @"Result only — the source text was not changed."
+                frame:NSMakeRect(16, height - 36, 372, 17)];
+    }
+    CGFloat copyWidth = ja ? 68 : 57;
+    FLPopupButton *close = [view button:ja ? @"閉じる" : @"Close" symbol:nil
+        frame:NSMakeRect(476 - copyWidth, height - 44, 60, 32) target:panel action:@selector(performClose:)];
+    close.layer.borderColor = view.border.CGColor;
+    close.layer.borderWidth = 1;
+    close.fill = view.card;
+    [close paintHovered:NO];
+    FLPopupButton *copy = [view button:ja ? @"コピー" : @"Copy" symbol:nil
+        frame:NSMakeRect(544 - copyWidth, height - 44, copyWidth, 32) target:self action:@selector(copyAnswer:)];
+    copy.fill = view.primary;
+    copy.ink = FLContrastInk(view.primary);
+    copy.hoverInk = copy.ink;
+    copy.hover = [view.primary blendedColorWithFraction:0.12 ofColor:
+                  [copy.ink isEqual:NSColor.whiteColor] ? NSColor.blackColor : NSColor.whiteColor];
+    [copy paintHovered:NO];
     panel.answer = answer;
     NSRect frame = panel.frame;
     for (NSUInteger i = 0; i < 5; i++) {

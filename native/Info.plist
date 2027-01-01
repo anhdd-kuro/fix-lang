@@ -2,12 +2,13 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleExecutable</key><string>FixLangBlood</string>
-    <key>CFBundleIdentifier</key><string>com.fixlang.blood</string>
-    <key>CFBundleName</key><string>FixLang Blood</string>
+    <key>CFBundleExecutable</key><string>FixLang</string>
+    <key>CFBundleIdentifier</key><string>com.fixlang.app</string>
+    <key>CFBundleName</key><string>FixLang</string>
+    <key>ATSApplicationFontsPath</key><string>Fonts</string>
     <key>CFBundleIconFile</key><string>icon.icns</string>
-    <key>CFBundleVersion</key><string>1</string>
-    <key>CFBundleShortVersionString</key><string>0.39.0</string>
+    <key>CFBundleVersion</key><string>0.40.0</string>
+    <key>CFBundleShortVersionString</key><string>0.40.0</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>LSMinimumSystemVersion</key><string>15.0</string>
     <key>NSHighResolutionCapable</key><true/>

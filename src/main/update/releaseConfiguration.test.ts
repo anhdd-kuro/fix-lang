@@ -36,7 +36,7 @@ const workflowStepSecrets = (workflow: string, stepName: string): string[] =>
   );
 
 describe("ad-hoc signed GitHub Releases distribution", () => {
-  it("builds an ad-hoc signed, un-notarized arm64 DMG without an updater runtime", () => {
+  it("keeps the legacy Electron development build separate from native releases", () => {
     const packageJson = readPackageJson();
     const build = buildConfiguration(packageJson);
 
@@ -68,6 +68,69 @@ describe("ad-hoc signed GitHub Releases distribution", () => {
     const viteConfig = readProjectFile("electron.vite.config.ts");
     expect(viteConfig).toContain('external: ["electron"]');
     expect(viteConfig).not.toContain("electron-updater");
+  });
+
+  it("keeps the native bundle and release versions in sync", () => {
+    const { version: rawVersion, scripts } = readPackageJson();
+    const version = String(rawVersion);
+    const info = readProjectFile("native/Info.plist");
+    expect(readProjectFile("native/package.blood")).toContain(
+      `version: "${version}"`,
+    );
+    for (const key of ["CFBundleShortVersionString", "CFBundleVersion"]) {
+      expect(info).toContain(`<key>${key}</key><string>${version}</string>`);
+    }
+    expect(info).toContain(
+      "<key>CFBundleIdentifier</key><string>com.fixlang.app</string>",
+    );
+    expect(scripts).toMatchObject({
+      "pack:mac:prod": expect.stringContaining("cd native"),
+      "release:mac": expect.stringContaining("./package-dmg.sh"),
+      "install:applications": expect.stringContaining(
+        "native/dist/FixLang.app",
+      ),
+    });
+  });
+
+  it("runs the same pinned native build and migration checks before and after merge", () => {
+    const action = readProjectFile(".github/actions/native-release/action.yml");
+    for (const workflow of ["ci", "release"]) {
+      expect(
+        workflowStep(
+          readProjectFile(`.github/workflows/${workflow}.yml`),
+          "Validate ad-hoc signed arm64 artifacts",
+        ),
+      ).toContain("uses: ./.github/actions/native-release");
+    }
+    expect(action).toMatch(/BLOOD_SHA256: [a-f0-9]{64}\n/);
+    expect(action).toContain("shasum -a 256 -c -");
+    expect(action.indexOf("shasum -a 256 -c -")).toBeLessThan(
+      action.indexOf("tar -xzf"),
+    );
+    for (const command of [
+      "blood pkg fetch",
+      "git diff --exit-code HEAD -- package.lock",
+      "blood --frozen check",
+      "blood --frozen lint",
+      "blood --frozen test --engine native",
+      "./verify-migration.sh",
+      "./build.sh",
+      "python3 smoke.py",
+      "./package-dmg.sh",
+      "shasum -a 256 -c SHA256SUMS.txt",
+    ]) {
+      expect(action).toContain(command);
+    }
+    expect(action).not.toContain("electron-builder");
+    const script = readProjectFile("native/package-dmg.sh");
+    expect(script).toContain('artifact="FixLang-$version-arm64.dmg"');
+    expect(script).toContain('hdiutil verify "$work/$artifact"');
+    expect(script).toContain("CFBundleShortVersionString");
+    expect(script).toContain('lipo -archs "$binary"');
+    expect(script).toContain('codesign --verify --deep --strict "$bundle"');
+    expect(script).toContain("Identifier=com.fixlang.app");
+    expect(script).toContain("Signature=adhoc");
+    expect(script).toContain("Unexpected Electron files");
   });
 
   it("publishes only a validated ad-hoc signed DMG and checksum after monotonic version resolution", () => {
@@ -114,11 +177,7 @@ describe("ad-hoc signed GitHub Releases distribution", () => {
     expect(workflow).toContain("bun install --frozen-lockfile");
     expect(workflow).toContain("bun run lint");
     expect(workflow).toContain("bun run test");
-    expect(workflow).toContain('CSC_IDENTITY_AUTO_DISCOVERY: "false"');
-    expect(workflow).toContain(
-      "electron-builder --mac --arm64 --publish never",
-    );
-    expect(workflow).toContain("hdiutil verify");
+    expect(workflow).not.toContain("electron-builder");
     expect(workflow).toContain("SHA256SUMS.txt");
     expect(workflow).toContain("shasum -a 256");
     expect(workflow).toContain("gh release upload");
@@ -129,23 +188,7 @@ describe("ad-hoc signed GitHub Releases distribution", () => {
     expect(workflow).not.toContain("spctl");
     expect(workflow).not.toContain("xcrun stapler");
 
-    const validateStep = workflowStep(
-      workflow,
-      "Validate ad-hoc signed arm64 artifacts",
-    );
     const draftStep = workflowStep(workflow, "Create or resume draft release");
-    expect(validateStep).toContain(
-      'test -s "release/FixLang-${package_version}-arm64.dmg"',
-    );
-    expect(validateStep).toContain(
-      'hdiutil verify "release/FixLang-${package_version}-arm64.dmg"',
-    );
-    expect(validateStep).toContain("CFBundleShortVersionString");
-    expect(validateStep).toContain(
-      'codesign --verify --deep --strict "${app_path}"',
-    );
-    expect(validateStep).toContain("grep -qx 'Identifier=com.fixlang.app'");
-    expect(validateStep).toContain("grep -qx 'Signature=adhoc'");
     expect(draftStep).toContain("refusing to replace its assets");
     expect(
       workflow.indexOf("Validate ad-hoc signed arm64 artifacts"),
@@ -167,7 +210,7 @@ describe("ad-hoc signed GitHub Releases distribution", () => {
       ),
     );
     expect(workflowStep(workflow, "Upload validated release assets")).toContain(
-      '"release/FixLang-${package_version}-arm64.dmg"',
+      '"native/dist/FixLang-${package_version}-arm64.dmg"',
     );
     expect(workflowStep(workflow, "Verify uploaded release assets")).toContain(
       "SHA256SUMS.txt",
