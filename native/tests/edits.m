@@ -161,6 +161,29 @@ static void checkWorkerReplies(void) {
     assert(!activeWorker && !events.count);
 }
 
+static void checkDashboardDock(void) {
+    delegate = [FLApp new];
+    window.delegate = delegate;
+    window.releasedWhenClosed = NO;
+    window.styleMask |= NSWindowStyleMaskClosable;
+    window.alphaValue = 0;
+    command(@"show", @"", @"");
+    assert(window.visible && NSApp.activationPolicy == NSApplicationActivationPolicyRegular);
+
+    [window performClose:nil];
+    assert(!window.visible && NSApp.activationPolicy == NSApplicationActivationPolicyAccessory);
+    assert(!events.count);
+    command(@"show", @"", @"");
+    assert(window.visible && NSApp.activationPolicy == NSApplicationActivationPolicyRegular);
+
+    [window close];
+    [delegate applicationShouldHandleReopen:NSApp hasVisibleWindows:NO];
+    assert(window.visible && NSApp.activationPolicy == NSApplicationActivationPolicyRegular);
+    [window close];
+    [delegate quit:nil];
+    assert(events.count == 1 && [events.firstObject[@"id"] isEqual:@"quit"]);
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc == 2 && !strcmp(argv[1], "--worker")) return runFixtureWorker();
@@ -176,6 +199,7 @@ int main(int argc, const char *argv[]) {
         checkEdit(@"password", @"connect/secret", @"page");
         checkEdit(@"field", @"connect/host", @"connect/provider");
         checkWorkerReplies();
+        checkDashboardDock();
     }
     return 0;
 }
