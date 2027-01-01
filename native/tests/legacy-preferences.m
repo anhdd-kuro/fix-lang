@@ -22,6 +22,10 @@ static void verifyImport(NSString *directory) {
 
     writeStore(directory, @"theme.json", @{@"themeId":@"vitesse-dark"});
     assert([FLConvertPreferences(directory, NULL)[@"theme"] isEqual:@"Blood"]);
+    writeStore(directory, @"theme.json", @{@"themeId":@"unknown"});
+    assert([FLConvertPreferences(directory, NULL)[@"theme"] isEqual:@"Blood"]);
+    writeStore(directory, @"theme.json", @{@"themeId":@"vitesse-light"});
+    assert([FLConvertPreferences(directory, NULL)[@"theme"] isEqual:@"Vitesse · Light"]);
     writeStore(directory, @"locale.json", @{@"locale":@"ja"});
     writeStore(directory, @"theme.json", @{@"themeId":@"github-light"});
     writeStore(directory, @"appearance.json", @{@"fontSize":@"custom", @"customFontSize":@"14"});

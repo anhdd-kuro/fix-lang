@@ -59,6 +59,6 @@ crops="$(mktemp -d)"
 open "$crops"
 ```
 
-After editing the shared prompt sources or the generated theme manifest, run `python3 embed-prompts.py` or `python3 themes.py` respectively and rebuild. The generated Blood modules are checked in so Python is unnecessary at runtime.
+Run `python3 embed-prompts.py` after editing shared prompts. When the theme registry or manifest changes, run `python3 themes.py` and rebuild. Commit both generated files, `themes.blood` and `legacy-themes.h`. The migration checks verify that both match the registry. The app runs without Python.
 
 The bundled [Lexend font](https://github.com/google/fonts/tree/main/ofl/lexend) is distributed under the [SIL Open Font License](resources/Lexend-OFL.txt).
