@@ -71,6 +71,69 @@ static void checkControls(void) {
     assert([select.selectedValue isEqual:@"lmstudio::fixture"]);
 }
 
+@interface FLWheelSink : NSView
+@property NSInteger count;
+@end
+
+@implementation FLWheelSink
+- (void)scrollWheel:(NSEvent *)event { self.count++; }
+@end
+
+static void checkHistoryScroll(void) {
+    NSColor *ink = NSColor.whiteColor;
+    FLWheelSink *preview = [FLWheelSink new];
+    NSView *row = FLWidget(@{@"kind":@"history-body", @"text":@"Original", @"value":@"Draft"},
+                           320, ink, ink, ink, NSColor.blackColor, ink, NO);
+    [preview addSubview:row];
+    NSTextView *text = [(NSScrollView *)row.subviews.firstObject documentView];
+    assert(text.selectable && !text.editable);
+    for (NSNumber *delta in @[@(-20), @20]) {
+        CGEventRef wheel = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 1, delta.intValue);
+        [text scrollWheel:[NSEvent eventWithCGEvent:wheel]];
+        CFRelease(wheel);
+    }
+    assert(preview.count == 2);
+}
+
+static void checkPicker(void) {
+    NSDictionary *spec = @{@"kind":@"select", @"id":@"model", @"text":@"Model",
+        @"options":@[@"ollama::alpha", @"openai::beta", @"openai::gamma"], @"value":@"ollama::alpha"};
+    NSView *row = FLWidget(spec, 400, NSColor.whiteColor, FLBloodOnSurface(), color(@"#DC1F3A"),
+                           FLBloodSurface(), FLBloodContainer(), NO);
+    window.contentView = row;
+    [window setFrameOrigin:NSMakePoint(-20000, 500)];
+    [window orderFront:nil];
+    FLSelect *picker = row.subviews.lastObject;
+    assert([picker accessibilityPerformShowMenu]);
+    NSWindow *panel = window.childWindows.firstObject;
+    assert([FLSelect isPickerPanel:panel]);
+    assert(NSWidth(panel.frame) == NSWidth(picker.frame));
+    NSTextView *editor = (NSTextView *)panel.firstResponder;
+    assert([editor isKindOfClass:NSTextView.class]);
+    assert([editor.string isEqual:@"Ollama · alpha"]);
+    [editor insertText:@"missing" replacementRange:editor.selectedRange];
+    assert([editor.string isEqual:@"missing"]);
+    [editor doCommandBySelector:@selector(insertNewline:)];
+    assert(picker.isAccessibilityExpanded && !events.count);
+    [editor doCommandBySelector:@selector(cancelOperation:)];
+    assert(!picker.isAccessibilityExpanded && [picker.selectedValue isEqual:@"ollama::alpha"]);
+
+    [picker accessibilityPerformShowMenu];
+    editor = (NSTextView *)window.childWindows.firstObject.firstResponder;
+    [editor selectAll:nil];
+    [editor insertText:@"Ollama · alpha-plus" replacementRange:editor.selectedRange];
+    assert([editor.string isEqual:@"Ollama · alpha-plus"]);
+    [editor selectAll:nil];
+    [editor insertText:@"openai" replacementRange:editor.selectedRange];
+    [editor doCommandBySelector:@selector(moveDown:)];
+    assert([picker.selectedValue isEqual:@"ollama::alpha"]);
+    [editor doCommandBySelector:@selector(insertNewline:)];
+    assert(!picker.isAccessibilityExpanded && [picker.selectedValue isEqual:@"openai::gamma"]);
+    assert(events.count == 1 && [events.firstObject[@"value"] isEqual:@"openai::gamma"]);
+    [events removeAllObjects];
+    [window orderOut:nil];
+}
+
 static int runFixtureWorker(void) {
     NSData *input = [NSFileHandle.fileHandleWithStandardInput readDataToEndOfFile];
     NSFileHandle *output = NSFileHandle.fileHandleWithStandardOutput;
@@ -106,6 +169,8 @@ int main(int argc, const char *argv[]) {
         window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,420,300)
             styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
         checkControls();
+        checkPicker();
+        checkHistoryScroll();
         checkEdit(@"editor", @"preset/set/preset/correction/prompt", @"key/correction");
         checkEdit(@"password", @"connect/api", @"switch");
         checkEdit(@"password", @"connect/secret", @"page");

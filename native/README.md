@@ -22,6 +22,8 @@ The build signs the app locally and verifies its signature. It does not install 
 3. Select text in another app and press **Control+Shift+F** for Correction or **Control+Shift+A** for Ask AI. Use **Control+Esc** to stop a running combo. A request already sent to a provider may still be billed.
 4. Choose **Settings → Appearance** to switch from the default wine-red [Blood](https://uiuxskills.com/library/blood) palette to any of the 92 imported themes.
 
+Type in an open dropdown to filter its options. Use the arrow keys to move, Return to select or Escape to keep the previous value. In History, scrolling over short text or past the edge of a long entry scrolls the Preview pane.
+
 Switches, range filters, dropdown selections, primary actions and charts use the current theme’s primary color. The Overview activity calendar always shows the past year. The range filter applies to totals, preset share and time series. Existing native installs keep the saved theme. Choose **Settings → Appearance → Use Blood** to switch.
 
 ## Data and compatibility

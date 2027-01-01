@@ -255,9 +255,25 @@ static CGFloat FLRow(FLWidgetView *root, NSString *text, NSString *value, NSStri
     return height;
 }
 
-static NSScrollView *FLEditor(FLWidgetView *root, NSString *name, NSString *value,
+@interface FLHistoryTextView : NSTextView
+@end
+
+@implementation FLHistoryTextView
+- (void)scrollWheel:(NSEvent *)event {
+    NSScrollView *box = self.enclosingScrollView;
+    NSRect visible = box.documentVisibleRect;
+    CGFloat delta = event.scrollingDeltaY;
+    if ((delta > 0 && NSMinY(visible) <= NSMinY(self.bounds)) ||
+        (delta < 0 && NSMaxY(visible) >= NSMaxY(self.bounds))) {
+        [box.nextResponder scrollWheel:event];
+        return;
+    }
+    [super scrollWheel:event];
+}
+@end
+
+static void FLConfigureEditor(NSScrollView *scroll, NSString *name, NSString *value,
                               NSRect frame, NSColor *ink, NSColor *primary, NSColor *card) {
-    NSScrollView *scroll = [NSTextView scrollableTextView];
     scroll.frame = frame;
     scroll.autoresizingMask = NSViewWidthSizable;
     scroll.borderType = NSNoBorder;
@@ -282,8 +298,6 @@ static NSScrollView *FLEditor(FLWidgetView *root, NSString *name, NSString *valu
     editor.insertionPointColor = primary;
     editor.string = value;
     editor.accessibilityLabel = name;
-    editor.delegate = root;
-    return scroll;
 }
 
 NSView *FLWidget(NSDictionary *w, CGFloat width, NSColor *ink, NSColor *muted,
@@ -353,11 +367,10 @@ NSView *FLWidget(NSDictionary *w, CGFloat width, NSColor *ink, NSColor *muted,
         height = FLRow(root, text, value, extra, options, ink, muted, card, primary, accent);
     } else if ([kind isEqual:@"history-body"]) {
         height = 140;
-        NSScrollView *box = FLEditor(root, text, value, NSMakeRect(0, 0, width, height), ink, primary,
-                                    blood ? FLBloodSurface() : [card blendedColorWithFraction:0.03 ofColor:ink]);
-        NSTextView *body = box.documentView;
-        body.editable = NO;
-        body.delegate = nil;
+        NSScrollView *box = [FLHistoryTextView scrollableTextView];
+        FLConfigureEditor(box, text, value, NSMakeRect(0, 0, width, height), ink, primary,
+                          blood ? FLBloodSurface() : [card blendedColorWithFraction:0.03 ofColor:ink]);
+        [(NSTextView *)box.documentView setEditable:NO];
         [root addSubview:box];
     } else if ([kind isEqual:@"title"] || [kind isEqual:@"section"] ||
                [kind isEqual:@"note"] || [kind isEqual:@"text"]) {
@@ -399,9 +412,12 @@ NSView *FLWidget(NSDictionary *w, CGFloat width, NSColor *ink, NSColor *muted,
         if (editor) {
             CGFloat size = extra.doubleValue;
             if (!(size > 0 && isfinite(size))) size = 130;
-            NSScrollView *box = FLEditor(root, text, value, NSMakeRect(0, height, width, size),
-                                       ink, primary, blood ? FLBloodSurface() : [card blendedColorWithFraction:0.04 ofColor:ink]);
-            [(NSTextView *)box.documentView setEditable:!locked];
+            NSScrollView *box = [NSTextView scrollableTextView];
+            FLConfigureEditor(box, text, value, NSMakeRect(0, height, width, size),
+                              ink, primary, blood ? FLBloodSurface() : [card blendedColorWithFraction:0.04 ofColor:ink]);
+            NSTextView *body = box.documentView;
+            body.delegate = root;
+            body.editable = !locked;
             [root addSubview:box];
             height += size;
         } else if (button) {
