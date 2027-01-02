@@ -8,6 +8,8 @@ static BOOL secure, fixtureWritable = YES, switched, selectDuringRead;
 static pid_t fixturePID;
 static NSString *field = @"first", *document;
 static NSInteger reads, writes;
+static NSUInteger offset;
+static BOOL fallback;
 static AXError writeResult;
 static NSMutableDictionary *attributes;
 static CGRect caret, glyph;
@@ -34,11 +36,16 @@ static id rangeValue(CFIndex location, CFIndex length) {
     return CFBridgingRelease(AXValueCreate(kAXValueCFRangeType, &range));
 }
 
+static void moveCaret(NSUInteger location) {
+    offset = location;
+    attributes[NSAccessibilitySelectedTextRangeAttribute] = rangeValue(offset, 0);
+    attributes[NSAccessibilitySelectedTextRangesAttribute] = @[rangeValue(offset, 0)];
+}
+
 static void edit(NSString *text) {
     document = text;
     attributes[NSAccessibilityNumberOfCharactersAttribute] = @(text.length);
-    attributes[NSAccessibilitySelectedTextRangeAttribute] = rangeValue(text.length, 0);
-    attributes[NSAccessibilitySelectedTextRangesAttribute] = @[rangeValue(text.length, 0)];
+    moveCaret(text.length);
 }
 
 static AXError copyAttributes(CFArrayRef names, CFArrayRef *output) {
@@ -54,17 +61,22 @@ static AXError copyAttributes(CFArrayRef names, CFArrayRef *output) {
 static AXError rangeAttribute(CFStringRef name, AXValueRef parameter, CFTypeRef *output) {
     CFRange range;
     assert(AXValueGetValue(parameter, kAXValueCFRangeType, &range));
-    assert((NSUInteger)(range.location + range.length) == document.length);
+    NSUInteger end = range.location + range.length;
+    assert(end <= document.length);
     if (CFEqual(name, kAXBoundsForRangeParameterizedAttribute)) {
-        if (range.length) {
-            NSRange last = [document rangeOfComposedCharacterSequenceAtIndex:document.length - 1];
-            assert((NSUInteger)range.length == last.length);
-        }
-        *output = AXValueCreate(kAXValueCGRectType, range.length ? &glyph : &caret);
+        if (!range.length && fallback) return kAXErrorNoValue;
+        CGRect rect = range.length ? glyph : caret;
+        if (end < offset) rect.origin.x -= rect.size.width;
+        *output = AXValueCreate(kAXValueCGRectType, &rect);
     } else {
-        assert(CFEqual(name, kAXStringForRangeParameterizedAttribute) && range.length <= 512);
+        if (fallback && CFEqual(name, kAXStringForRangeParameterizedAttribute)) return kAXErrorAttributeUnsupported;
+        assert(CFEqual(name, fallback ? kAXAttributedStringForRangeParameterizedAttribute : kAXStringForRangeParameterizedAttribute));
+        if ((NSUInteger)range.location == offset) assert(range.length <= 160);
+        else assert(end == offset && range.length <= 512);
         reads++;
-        *output = CFBridgingRetain([document substringFromIndex:range.location]);
+        NSString *text = [document substringWithRange:NSMakeRange(range.location, range.length)];
+        if (fallback) *output = CFBridgingRetain([[NSAttributedString alloc] initWithString:text]);
+        else *output = CFBridgingRetain(text);
         if (selectDuringRead) attributes[NSAccessibilitySelectedTextRangeAttribute] = rangeValue(1, 4);
     }
     return kAXErrorSuccess;
@@ -73,7 +85,10 @@ static AXError rangeAttribute(CFStringRef name, AXValueRef parameter, CFTypeRef 
 static AXError setText(AXUIElementRef element, CFStringRef name, CFTypeRef text) {
     assert(CFEqual(element, (__bridge CFTypeRef)field) && CFEqual(name, kAXSelectedTextAttribute));
     writes++;
-    edit([document stringByAppendingString:(__bridge NSString *)text]);
+    NSString *part = (__bridge NSString *)text;
+    NSUInteger next = offset + part.length;
+    edit([document stringByReplacingCharactersInRange:NSMakeRange(offset, 0) withString:part]);
+    moveCaret(next);
     return writeResult;
 }
 
@@ -117,13 +132,95 @@ static void checkTextFields(void) {
     attributes[NSAccessibilityContainsProtectedContentAttribute] = axError(kAXErrorCannotComplete);
     assert(![target insertText:@"bad"]);
     attributes[NSAccessibilityContainsProtectedContentAttribute] = @NO;
-    for (NSString *identifier in @[@"loginPassword", @"address-bar", @"searchBox"]) {
-        attributes[@"AXDOMIdentifier"] = identifier;
-        assert(![target insertText:@"bad"]);
+    for (NSString *key in @[@"AXTitle", @"AXDescription", @"AXPlaceholderValue", @"AXDOMIdentifier", @"AXIdentifier"]) {
+        for (id label in @[@"loginPassword", @"pass-code", @"address-bar", @"searchBox", @"cc-number", @"Enter CVV",
+                           @"payment_cvc", @"OTPField", @"loginPin", @"PIN", @"One time code",
+                           @"URLField", @"web URL", @"clientSecret", @"secret-key", @"Search",
+                           @"searchbox", @"SearchField", @"APIKey", @"creditCardNumber", @"security code",
+                           @"ここで検索する", @"カード番号", @"暗証番号", axError(kAXErrorCannotComplete)]) {
+            attributes[key] = label;
+            NSRange tail;
+            assert(![FLInlineTarget readTailRange:&tail field:(AXUIElementRef)CFSTR("first") forApp:app]);
+            assert(![target insertText:@"bad"]);
+        }
+        for (NSString *label in @[@"shipping instructions", @"Message #user-research", @"Write your letter",
+                                  @"your last message", @"secretary", @"curl", @"API public key", @"my address barn"]) {
+            attributes[key] = label;
+            NSRange tail;
+            assert([FLInlineTarget readTailRange:&tail field:(AXUIElementRef)CFSTR("first") forApp:app]);
+        }
     }
     assert(reads == previousReads && !writes);
     attributes[@"AXDOMIdentifier"] = @"chat-input";
     assert([target insertText:@" bạn"] == FLInsertSuccess && [document isEqual:@"Xin chào bạn"]);
+}
+
+static FLInlineTarget *midline(void) {
+    return [FLInlineTarget captureForApp:app field:(AXUIElementRef)CFSTR("first") midline:YES];
+}
+
+static void checkMidline(void) {
+    writeResult = kAXErrorSuccess;
+    writes = reads = 0;
+    edit(@"Hello world");
+    moveCaret(5);
+    NSRange tail;
+    assert([FLInlineTarget readTailRange:&tail field:(AXUIElementRef)CFSTR("first") forApp:app]);
+    assert(tail.location == 5 && NSMaxRange(tail) == document.length);
+    moveCaret(0);
+    assert([FLInlineTarget readTailRange:&tail field:(AXUIElementRef)CFSTR("first") forApp:app]);
+    assert(!tail.location && tail.length == document.length && !midline());
+    moveCaret(5);
+    assert(!capture() && !reads);
+    FLInlineTarget *target = midline();
+    assert([target.prefix isEqual:@"Hello"] && [target.suffix isEqual:@" world"]);
+    edit(@"Hello there");
+    moveCaret(5);
+    assert(![target matchesCurrentFocus] && ![target insertText:@"bad"] && !writes);
+    edit(@"Hello world");
+    moveCaret(5);
+    selectDuringRead = YES;
+    assert(![target insertText:@"bad"] && !writes);
+    selectDuringRead = NO;
+    moveCaret(5);
+    assert([target insertText:@" 👋"] == FLInsertSuccess);
+    assert(writes == 1 && [document isEqual:@"Hello 👋 world"] && offset == @"Hello 👋".length);
+    assert([[[target afterInserting:@" 👋"] suffix] isEqual:@" world"]);
+    edit(@"Hello 👋 there");
+    moveCaret(@"Hello 👋".length);
+    assert(![target afterInserting:@" 👋"]);
+    edit([@"Hello" stringByPaddingToLength:220 withString:@"x" startingAtIndex:0]);
+    moveCaret(5);
+    target = midline();
+    assert(target.suffix.length == 160);
+    edit([document stringByAppendingString:@"!"]);
+    moveCaret(5);
+    assert(![target matchesCurrentFocus]);
+}
+
+static void checkWebEditor(void) {
+    edit(@"Example");
+    reads = 0;
+    attributes[NSAccessibilityRoleAttribute] = NSAccessibilityGroupRole;
+    attributes[NSAccessibilitySubroleAttribute] = @"AXContentEditable";
+    assert(!capture() && !reads);
+    attributes[@"AXEditable"] = @YES;
+    attributes[NSAccessibilitySelectedTextRangeAttribute] = axError(kAXErrorAttributeUnsupported);
+    fallback = YES;
+    assert([FLInlineTarget isEditableField:(AXUIElementRef)CFSTR("first") forApp:app]);
+    FLInlineTarget *target = capture();
+    assert([target.prefix isEqual:document] && NSEqualRects(target.caret, NSMakeRect(-250, 652, 0, 18)));
+    reads = 0;
+    for (NSString *key in @[@"AXMarkedTextRange", @"AXEnabled", @"AXEditable"]) {
+        attributes[key] = @NO;
+        assert(!capture() && !reads);
+        attributes[key] = [key isEqual:@"AXEditable"] ? @YES : nil;
+    }
+    attributes[NSAccessibilitySelectedTextRangeAttribute] = axError(kAXErrorCannotComplete);
+    assert(!capture() && !reads);
+    attributes[NSAccessibilitySelectedTextRangeAttribute] = nil;
+    attributes[NSAccessibilitySelectedTextRangesAttribute] = @[rangeValue(1, 0), rangeValue(2, 0)];
+    assert(!capture() && !reads);
 }
 
 int main(void) {
@@ -206,6 +303,8 @@ int main(void) {
         checkTextFields();
         writeResult = kAXErrorCannotComplete;
         assert([capture() insertText:@"!"] == FLInsertUncertain && writes == 2 && [document isEqual:@"Xin chào bạn!"]);
+        checkMidline();
+        checkWebEditor();
     }
     return 0;
 }

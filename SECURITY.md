@@ -100,6 +100,18 @@ so you can decide whether to install FixLang.
   and ordinary identifiers can suppress suggestions. FixLang keeps these
   drafts out of its history and logs. Avoid enabling suggestions in apps used
   for sensitive data.
+- **Extra context is opt-in for each profile.** Only Apple Intelligence,
+  Ollama and LM Studio can receive text after the caret, the app name, window
+  title, nearby text, recognized text, plain-text clipboard contents or style
+  instructions. These sources can include sensitive information from outside
+  the draft. Clipboard access is read-only for suggestions. Screen Recording
+  permission is separate. FixLang captures the verified focused window in
+  memory and recognizes text only near the field. The model receives text,
+  never an image. OpenRouter receives none of these extras.
+- **Writing instructions persist in profile settings.** Keep secrets out of
+  them. Style learning keeps only per-app counts of length and punctuation
+  in memory, without recording drafts or accepted text. Turning learning off
+  or quitting clears the counts.
 - **Transform and PromptGen history is not encrypted at rest.** It is stored in a
   SQLite database under `~/Library/Application Support`, readable by anything
   running as your user. If you transform sensitive text, that text is on disk in
@@ -107,14 +119,11 @@ so you can decide whether to install FixLang.
 - **Your text is sent to the providers you connect.** Cloud providers (OpenAI,
   OpenRouter, Amazon Bedrock) receive the selected text plus the frontmost
   application's name. Choose per preset accordingly.
-- **"Local" providers go wherever you point them, over plaintext HTTP.** Ollama
-  and LM Studio requests go to the host and port configured for that provider.
-  With the default loopback host the text never leaves the machine — but the host
-  field accepts any name or address (`192.168.1.10`, `my-host.local`), and the
-  request URL is always `http://<host>:<port>`, never HTTPS. Point either provider
-  at a non-loopback host and your selected text crosses the network unencrypted.
-  FixLang does not restrict these providers to loopback, because a remote Ollama
-  server is a legitimate setup; the trade-off is yours to make knowingly.
+- **Ollama and LM Studio use plaintext HTTP.** Suggestions in other apps
+  require `127.0.0.1` or `localhost`. Other actions can use a remote host,
+  which sends text over the network unencrypted. Even a loopback server
+  can forward requests elsewhere. Verify that inference runs offline before
+  enabling extra context.
 - **API keys are stored in the macOS Keychain.** The native app reads legacy
   FixLang safeStorage items during migration. If a key is unavailable, you can
   reconnect that provider later. The original Electron files remain on disk,

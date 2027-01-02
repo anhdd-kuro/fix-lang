@@ -250,3 +250,121 @@ test "tray setup follows effective apps, permission and the inline daily limit" 
     assert inline_label(s) == "openrouter::small"
     assert get(s, "model", "") == "ollama::general"
 }
+
+test "inline context needs a local selection and explicit consent per profile" {
+    let s = State { on_device: true }
+    let flags = ["window", "ocr", "clipboard", "personalize", "midline"]
+    for flag in flags {
+        inline_context_event(mut s, ["preset", "inline", flag.clone(), "default"], "1", "1")
+        assert get(s, "inlineContext/$flag", "0") == "0"
+    }
+    inline_setting_event(mut s, "model", "Apple Intelligence")
+    let rows: Vec<Widget> = []
+    inline_settings(s, mut rows, true)
+    for flag in flags {
+        let id = "preset/inline/$flag/default"
+        assert rows.any { row => row.id == id && row.value == "0" && row.extra.is_empty() }
+        if flag == "ocr" || flag == "clipboard" {
+            s.notice = ""
+            inline_context_event(mut s, id.split("/"), "1", "")
+            assert get(s, "inlineContext/$flag", "0") == "0"
+            if flag == "clipboard" { assert s.notice.contains("Always Allow") }
+            assert !s.notice.is_empty()
+        }
+        inline_context_event(mut s, id.split("/"), "1", "1")
+        assert get(s, "inlineContext/$flag", "0") == "1"
+    }
+    s.prefs.active = "work"
+    inline_setting_event(mut s, "model", "Apple Intelligence")
+    inline_context_event(mut s, "preset/inline/window/default".split("/"), "1", "1")
+    for flag in flags { assert get(s, "inlineContext/$flag", "0") == "0" }
+    s.prefs.active = "default"
+    inline_context_event(mut s, "preset/inline/personalize/default".split("/"), "0", "")
+    assert get(s, "inlineContext/personalize", "1") == "0"
+    let list: Vec<providers.Model> = [providers.Model { id: "small", name: "Cloud", provider: "openrouter", prompt_price: "0.001", completion_price: "0.002" }]
+    put(mut s, "models/openrouter", std.json.encode(list))
+    put(mut s, "stored/openrouter/api", "1")
+    inline_setting_event(mut s, "cloud", "1")
+    inline_setting_event(mut s, "model", "openrouter::unknown")
+    assert get(s, "inlineContext/clipboard", "") == "1"
+    assert get(s, "inlineContext/ocr", "") == "1"
+    inline_setting_event(mut s, "model", "openrouter::small")
+    assert inline_model(s) == "openrouter::small"
+    rows.clear()
+    inline_settings(s, mut rows, true)
+    for flag in flags {
+        let id = "preset/inline/$flag/default"
+        assert rows.any { row => row.id == id && row.value == "0" && row.extra == "disabled" }
+    }
+    inline_context_event(mut s, "preset/inline/instruction/default".split("/"), "draft", "")
+    assert get(s, "inlineInstruction", "").is_empty()
+    inline_setting_event(mut s, "model", "Apple Intelligence")
+    assert get(s, "inlineContext/clipboard", "") == "0"
+    assert get(s, "inlineContext/ocr", "") == "0"
+}
+
+test "inline clipboard setup needs readable text and explicit permission" {
+    let s = State { on_device: true }
+    inline_setting_event(mut s, "model", "Apple Intelligence")
+    let target = "preset/inline/clipboard/default".split("/")
+    for ja in [false, true] {
+        s.ja = ja
+        inline_context_event(mut s, target, "1", "empty")
+        assert s.notice.contains(if ja { "コピー" } else { "Copy" })
+        assert get(s, "inlineContext/clipboard", "").is_empty()
+    }
+    inline_context_event(mut s, target, "1", "1")
+    assert get(s, "inlineContext/clipboard", "") == "1"
+}
+
+test "inline writing instructions reject stale edits and clear when the app is removed" {
+    let s = State { on_device: true }
+    inline_setting_event(mut s, "model", "Apple Intelligence")
+    let base = "preset/inline/instruction/default"
+    let app = "$base/com.apple.Notes".split("/")
+    inline_context_event(mut s, base.split("/"), "  Be brief  ", "")
+    inline_context_event(mut s, app, "disabled", "")
+    assert get(s, "inlineInstruction/com.apple.Notes", "").is_empty()
+    inline_setting_event(mut s, "com.apple.Notes", "1")
+    inline_context_event(mut s, app, "丁寧に", "")
+    assert get(s, "inlineInstruction/com.apple.Notes", "") == "丁寧に"
+    for target in [base.split("/"), app.clone()] {
+        s.notice = ""
+        inline_context_event(mut s, target, "sk-abcdefghijklmnopqrstuvw", "")
+        assert s.notice.contains("not saved")
+    }
+    assert get(s, "inlineInstruction", "") == "Be brief"
+    assert get(s, "inlineInstruction/com.apple.Notes", "") == "丁寧に"
+    inline_context_event(mut s, app, "  ", "")
+    assert get(s, "inlineInstruction/com.apple.Notes", "").is_empty()
+    inline_context_event(mut s, app, "丁寧に", "")
+    let long = ""
+    for _ in 0..513 { long.push("あ") }
+    inline_context_event(mut s, base.split("/"), long, "")
+    assert get(s, "inlineInstruction", "") == "Be brief"
+    s.prefs.active = "work"
+    inline_setting_event(mut s, "model", "Apple Intelligence")
+    inline_setting_event(mut s, "com.apple.Notes", "1")
+    inline_context_event(mut s, app, "stale", "")
+    assert get(s, "inlineInstruction/com.apple.Notes", "").is_empty()
+    s.prefs.active = "default"
+    inline_setting_event(mut s, "com.apple.Notes", "0")
+    inline_context_event(mut s, app, "stale", "")
+    assert get(s, "inlineInstruction/com.apple.Notes", "").is_empty()
+}
+
+test "inline settings explain Apple model preparation without replacing the saved model" {
+    let s = State { apple_status: "modelNotReady" }
+    put(mut s, "inlineModel", "system::on-device")
+    for ja in [false, true] {
+        s.ja = ja
+        let rows: Vec<Widget> = []
+        inline_settings(s, mut rows, true)
+        let reason = if ja { "macOS と Siri の言語" } else { "macOS and Siri use the same language" }
+        assert rows.any { row => row.text.contains("Apple Intelligence") && row.text.contains(reason) }
+        assert inline_model(s).is_empty()
+        assert get(s, "inlineModel", "") == "system::on-device"
+    }
+    s.on_device = true
+    assert inline_label(s) == "Apple Intelligence"
+}

@@ -10,11 +10,16 @@ typedef NS_ENUM(NSInteger, FLInsertResult) {
 
 @interface FLInlineTarget : NSObject
 @property(nonatomic, readonly, copy) NSString *prefix;
+@property(nonatomic, readonly, copy) NSString *suffix;
 @property(nonatomic, readonly) NSRect caret;
 @property(nonatomic, readonly) NSRect bounds;
 
+// The range from the caret to the end, without reading any document text.
++ (BOOL)readTailRange:(NSRange *)range field:(AXUIElementRef)source forApp:(NSRunningApplication *)app;
++ (BOOL)isEditableField:(AXUIElementRef)source forApp:(NSRunningApplication *)app;
 + (BOOL)isFocusedField:(AXUIElementRef)source forApp:(NSRunningApplication *)app;
 + (nullable instancetype)captureForApp:(NSRunningApplication *)app field:(AXUIElementRef)source;
++ (nullable instancetype)captureForApp:(NSRunningApplication *)app field:(AXUIElementRef)source midline:(BOOL)midline;
 - (BOOL)isField:(AXUIElementRef)field;
 - (BOOL)matchesCurrentFocus;
 - (FLInsertResult)insertText:(NSString *)text;

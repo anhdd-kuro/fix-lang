@@ -30,15 +30,37 @@ Switches, range filters, dropdown selections, primary actions and charts use the
 
 ## Suggestions in other apps
 
-**Settings → Autocomplete** has separate controls for Ask AI and other apps. Use the menu-bar switch and model picker for suggestions in other apps. If you turn it on without a model, an allowed app or Accessibility permission, FixLang opens **Settings → Autocomplete**. The menu shows the next setup step or a reached daily limit. Turning the switch off retains your model and apps. Use the button beside the model picker to select TextEdit, Notes, Messages or Mail, or use **Add apps…** to enable other installed apps. Unchecking a custom app removes it from the list. The Security block list takes precedence. The feature requires Accessibility permission. Build with the macOS 26 SDK or later to include the optional Apple Intelligence adapter. The app still runs on macOS 15.
+In **Settings → Autocomplete → Suggestions in other apps**, choose a model, grant **Accessibility** access and turn on **Suggest as you type**. Manually enable each app. Select TextEdit, Notes, Messages or Mail, or choose **Add apps…** for other installed apps. Unchecking a custom app removes it. Security blocks take precedence. The menu-bar switch retains the profile’s model and app choices when turned off. Ask AI has separate settings.
 
-After a short typing pause, FixLang reads up to 512 UTF-16 code units immediately before the caret. Only writable, focused Accessibility text fields and text areas with an empty selection at the end of the document qualify. Some message composers and rich editors do not expose the required attributes. Secure input, detected marked text and detected secrets suppress suggestions. Input methods may not expose their composition state. Test with disposable text before using an unfamiliar editor or input method.
+After a typing pause, FixLang reads up to 512 UTF-16 code units before the caret. By default the caret must be at the end of the document with no selection. Secure input, detected marked text and suspected secrets suppress suggestions. Some input methods hide composition state.
+
+FixLang is native and bundles no Electron runtime. For an allowed Electron app, FixLang requests Accessibility support from the app. Each editor must expose readable text ranges, a writable selected-text attribute and enough geometry to locate the caret through macOS Accessibility (AX). Support can vary between fields in the same app.
 
 Press **Tab** for the next word, **Control+Tab** for the visible suggestion or **Esc** to dismiss. Ordinary typing, scrolling, changing focus or switching profiles invalidates an old suggestion. The overlay uses a temporary keyboard event tap while visible. If macOS cannot install the tap, no suggestion is shown. Acceptance writes only the selected-text attribute at the verified insertion point. There is no clipboard fallback.
 
-- **Apple Intelligence** appears when the on-device model is ready at startup on macOS 26 or later. Relaunch after model setup. The operating system manages model downloads.
+- **Apple Intelligence** requires macOS 26 or later and a build with the macOS 26 SDK or later. Reopen the menu or Settings to refresh availability after macOS prepares the model.
 - **Ollama and LM Studio** must use `127.0.0.1` or `localhost`. Use an offline model. The server can forward requests, for example through LM Link. FixLang cannot verify where a separate server runs inference.
 - **OpenRouter** requires separate consent and a model with known token prices. The per-profile estimate defaults to USD 1 per local day. Set 0 to disable cloud suggestions. Each attempt reserves the request body byte count plus 128 input tokens and 96 output tokens at catalog prices. Cancelled attempts count. This conservative estimate can stop suggestions early and cannot guarantee the final bill. Ask AI has its own limit.
+
+### Extra context
+
+Extra context starts off per profile. It applies to Apple Intelligence, Ollama and LM Studio only. OpenRouter keeps the original before-caret context and receives no writing instructions or style hints.
+
+- **Window** adds the app name, window title and nearby visible static text exposed by AX. Qwen3 1.7B uses the app name and window title only when nearby text is unavailable.
+- **OCR** requires separate Screen Recording permission. Enable the switch to request access. If macOS denies access, allow FixLang in System Settings and retry. FixLang captures the verified focused window and runs on-device text recognition on a crop near the field. It skips OCR if it cannot identify the window.
+- **Clipboard** accepts a single plain-text item up to 512 UTF-16 code units. If the clipboard is empty or unsupported, copy a short, harmless plain-text phrase and enable the switch again. On macOS 15.4 or later, choose **Always Allow** for FixLang in Pasteboard settings. Selecting a cloud model turns off both Clipboard and OCR until you enable them again. FixLang never pastes suggestions.
+- **Text after the cursor** allows insertion mid-document and adds up to 160 UTF-16 code units after the caret.
+- **Learn my style** uses per-app session counts of accepted suggestions, short suggestions and sentence endings. After three acceptances it can add a style hint. Turning learning off or quitting clears the counts.
+- **Writing instructions** are saved in the profile for all selected apps or individual apps. Each field allows up to 512 UTF-16 code units.
+
+#### Test Extra context locally
+
+Test in a disposable macOS account. Use either the installed release (0.42.0 or later) or the signed `native/dist/FixLang.app` from [Build and run](#build-and-run). Both builds use the same app identity and data location.
+
+1. Load `qwen3-1.7b` (Q4_K_M) in LM Studio and start its offline server. In **Settings → General**, connect to `127.0.0.1` on the server’s port and load models. FixLang uses the `/v1` API and requests `/v1/completions` for this model ID.
+2. In **Autocomplete**, select the LM Studio model and enable only TextEdit. Grant Accessibility access and turn on **Suggest as you type**. In a new plain-text document, type “The next meeting is” and pause.
+3. Enable **Use text after the cursor** under **Extra context**. Type “ on Friday.”, move the caret before that phrase and type “ scheduled”. If a suggestion appears, accept it and check that the existing ending remains intact.
+4. Try one other source at a time with disposable text. For the clipboard test, copy a short plain-text phrase and check that accepting a suggestion leaves the clipboard unchanged. A model may ignore context or return no suggestion.
 
 ## Data and compatibility
 
@@ -66,7 +88,7 @@ blood --frozen test --engine native
 python3 smoke.py
 ```
 
-The migration suite creates synthetic encrypted stores, a simulated Keychain and temporary SQLite files. The smoke test checks that pending edits commit before profile, provider and shortcut actions. It then runs the signed executable against a temporary loopback server. It checks discovery, masking, the combo sequence, cancellation state, autocomplete, Ask AI, SQLite persistence, preferences, inline key handling, synthetic Accessibility targets, loopback suggestions and 46 cropped dashboard, settings, tray and popup images in English and Japanese. It skips real credentials, global shortcut registration, cross-app paste and interaction with visible popups or the menu bar. Test those separately on a Mac before distribution.
+The migration suite creates synthetic encrypted stores, a simulated Keychain and temporary SQLite files. The smoke test checks that pending edits commit before profile, provider and shortcut actions. It then runs the signed executable against a temporary loopback server. It checks discovery, masking, the combo sequence, cancellation state, autocomplete, Ask AI, SQLite persistence, preferences, inline key handling, synthetic Accessibility targets and context sources, loopback suggestions and 46 cropped dashboard, settings, tray and popup images in English and Japanese. It skips real credentials, global shortcut registration, cross-app paste and interaction with visible popups or the menu bar. Test those separately on a Mac before distribution.
 
 To keep the UI crops, pass an empty directory to the executable.
 

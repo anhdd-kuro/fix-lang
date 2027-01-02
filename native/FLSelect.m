@@ -94,6 +94,7 @@ static NSString *normalized(NSString *text) {
     button.labels = labels;
     button.values = values;
     button.selection = [values indexOfObject:selected];
+    if (button.selection != NSNotFound) button.toolTip = button.accessibilityValue;
     button.enabled = labels.count > 0;
     button.font = FLFont(13, NSFontWeightRegular);
     button.ink = ink;
@@ -135,7 +136,7 @@ static NSString *normalized(NSString *text) {
 
     NSColor *muted = [self.ink colorWithAlphaComponent:self.enabled ? 0.75 : 0.42];
     NSMutableParagraphStyle *style = [NSMutableParagraphStyle new];
-    style.lineBreakMode = NSLineBreakByTruncatingTail;
+    style.lineBreakMode = NSLineBreakByTruncatingMiddle;
     NSDictionary *attributes = @{NSFontAttributeName:self.font, NSParagraphStyleAttributeName:style,
         NSForegroundColorAttributeName:self.enabled && self.selection != NSNotFound ? self.ink : muted};
     NSString *title = self.accessibilityValue;
@@ -171,15 +172,20 @@ static NSString *normalized(NSString *text) {
     [super viewWillMoveToWindow:window];
 }
 - (void)windowDidResignKey:(NSNotification *)note { [self dismiss]; }
-- (void)dismiss {
+- (void)dismiss { [self dismissRestoringFocus:NO]; }
+- (void)dismissRestoringFocus:(BOOL)restore {
     if (!self.popup) return;
     [NSNotificationCenter.defaultCenter removeObserver:self name:NSApplicationWillResignActiveNotification object:nil];
+    [NSNotificationCenter.defaultCenter removeObserver:self name:NSWindowWillStartLiveResizeNotification object:self.window];
     if (self.outsideClick) [NSEvent removeMonitor:self.outsideClick];
     self.outsideClick = nil;
+    NSWindow *parent = self.popup.parentWindow;
+    BOOL restoreFocus = restore && self.popup.keyWindow && parent.visible;
     self.popup.delegate = nil;
     [self.popup.parentWindow removeChildWindow:self.popup];
     [self.popup orderOut:nil];
     self.popup = nil;
+    if (restoreFocus) [parent makeKeyWindow];
     self.table = nil;
     self.matches = nil;
     self.empty = nil;
@@ -190,10 +196,11 @@ static NSString *normalized(NSString *text) {
     NSInteger row = self.table.selectedRow;
     if (row < 0 || row >= (NSInteger)self.matches.count) return;
     self.selection = self.matches[row].unsignedIntegerValue;
-    [self dismiss];
+    self.toolTip = self.accessibilityValue;
+    [self dismissRestoringFocus:YES];
     [self sendAction:self.change to:self.receiver];
 }
-- (void)cancelOperation:(id)sender { [self dismiss]; }
+- (void)cancelOperation:(id)sender { [self dismissRestoringFocus:![sender isKindOfClass:NSNotification.class] && sender != nil]; }
 
 - (NSInteger)numberOfRowsInTableView:(NSTableView *)table { return self.matches.count; }
 - (NSTableRowView *)tableView:(NSTableView *)table rowViewForRow:(NSInteger)row {
@@ -226,11 +233,14 @@ static NSString *normalized(NSString *text) {
     NSTextField *title = [NSTextField labelWithString:self.labels[index]];
     title.font = self.font;
     title.textColor = self.ink;
-    title.lineBreakMode = NSLineBreakByTruncatingTail;
+    title.maximumNumberOfLines = 1;
+    title.lineBreakMode = NSLineBreakByTruncatingMiddle;
     [title sizeToFit];
     title.frame = NSMakeRect(34, floor((height - NSHeight(title.frame))/2), MAX(0, width - 42), NSHeight(title.frame));
     cell.textField = title;
     cell.toolTip = self.labels[index];
+    title.toolTip = self.labels[index];
+    title.accessibilityLabel = self.labels[index];
     [cell addSubview:title];
     return cell;
 }
@@ -273,9 +283,9 @@ static NSString *normalized(NSString *text) {
     [self filter:query];
 }
 - (BOOL)control:(NSControl *)control textView:(NSTextView *)editor doCommandBySelector:(SEL)command {
-    if (command == @selector(cancelOperation:)) [self dismiss];
+    if (command == @selector(cancelOperation:)) [self dismissRestoringFocus:YES];
     else if (command == @selector(insertTab:) || command == @selector(insertBacktab:)) {
-        [self dismiss];
+        [self dismissRestoringFocus:YES];
         if (command == @selector(insertTab:)) [self.window selectNextKeyView:self];
         else [self.window selectPreviousKeyView:self];
     } else if (command == @selector(insertNewline:)) [self choose:control];
@@ -296,7 +306,18 @@ static NSString *normalized(NSString *text) {
     NSRect screen = self.window.screen.visibleFrame;
     // The editor covers the trigger in the same key panel as the list. This
     // keeps typing and arrow navigation together, including in the tray.
+    // The list can grow to the left near a screen edge. Keep the editor and
+    // chevron hit target in the trigger's coordinates inside the wider panel.
     CGFloat width = NSWidth(anchor);
+    NSDictionary *attributes = @{NSFontAttributeName:self.font};
+    for (NSString *label in self.labels) {
+        CGFloat needed = ceil([label sizeWithAttributes:attributes].width) + 2 * menuPadding + 48;
+        width = MAX(width, needed);
+        if (width >= NSWidth(screen)) break;
+    }
+    width = MIN(width, NSWidth(screen));
+    CGFloat left = MAX(NSMinX(screen), MIN(NSMinX(anchor), NSMaxX(screen) - width));
+    CGFloat inputX = NSMinX(anchor) - left;
     CGFloat height = MIN(7, self.labels.count) * (rowHeight + rowGap) + 2 * menuPadding - rowGap;
     CGFloat belowSpace = NSMinY(anchor) - NSMinY(screen) - menuGap;
     CGFloat aboveSpace = NSMaxY(screen) - NSMaxY(anchor) - menuGap;
@@ -305,7 +326,7 @@ static NSString *normalized(NSString *text) {
     CGFloat bottom = above ? NSMinY(anchor) : NSMinY(anchor) - menuGap - height;
     CGFloat inputY = above ? 0 : height + menuGap;
     CGFloat menuY = above ? NSHeight(anchor) + menuGap : 0;
-    NSRect frame = NSMakeRect(NSMinX(anchor), bottom, width, height + menuGap + NSHeight(anchor));
+    NSRect frame = NSMakeRect(left, bottom, width, height + menuGap + NSHeight(anchor));
     self.popup = [[FLSelectPanel alloc] initWithContentRect:frame
         styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
     self.popup.delegate = self;
@@ -361,6 +382,10 @@ static NSString *normalized(NSString *text) {
     search.drawsBackground = NO;
     search.focusRingType = NSFocusRingTypeNone;
     search.usesSingleLineMode = YES;
+    search.maximumNumberOfLines = 1;
+    search.lineBreakMode = NSLineBreakByClipping;
+    search.cell.wraps = NO;
+    search.cell.scrollable = YES;
     search.font = self.font;
     search.textColor = self.ink;
     search.placeholderString = self.japanese ? @"検索" : @"Search";
@@ -368,17 +393,22 @@ static NSString *normalized(NSString *text) {
     search.delegate = self;
     if (self.selection != NSNotFound) search.stringValue = self.accessibilityValue;
     CGFloat fieldHeight = ceil(search.intrinsicContentSize.height);
-    search.frame = NSMakeRect(11, inputY + floor((NSHeight(anchor)-fieldHeight)/2), MAX(0,width-45), fieldHeight);
+    search.frame = NSMakeRect(inputX + 11, inputY + floor((NSHeight(anchor)-fieldHeight)/2), MAX(0, NSWidth(anchor)-45), fieldHeight);
     [self.popup.contentView addSubview:search];
     [self filter:@""];
     [self.window addChildWindow:self.popup ordered:NSWindowAbove];
     [self.popup makeKeyAndOrderFront:nil];
     [self.popup makeFirstResponder:search];
     NSTextView *editor = (NSTextView *)search.currentEditor;
+    editor.horizontallyResizable = YES;
+    editor.textContainer.widthTracksTextView = NO;
+    editor.textContainer.containerSize = NSMakeSize(CGFLOAT_MAX, CGFLOAT_MAX);
     editor.insertionPointColor = self.ink;
     editor.selectedRange = NSMakeRange(search.stringValue.length, 0);
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(cancelOperation:)
         name:NSApplicationWillResignActiveNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(cancelOperation:)
+        name:NSWindowWillStartLiveResizeNotification object:self.window];
     // Dismiss on parent scroll or a second press of the trigger, before AppKit
     // transfers key status and would otherwise reopen the same panel.
     __weak FLSelect *weakSelf = self;
@@ -387,9 +417,9 @@ static NSString *normalized(NSString *text) {
         FLSelect *button = weakSelf;
         if (!button) return event;
         if (event.window == button.popup) {
-            if (event.type == NSEventTypeLeftMouseDown && event.locationInWindow.x >= width-32 &&
-                NSPointInRect(event.locationInWindow, NSMakeRect(0, inputY, width, NSHeight(anchor)))) {
-                [button dismiss];
+            if (event.type == NSEventTypeLeftMouseDown && NSPointInRect(event.locationInWindow,
+                    NSMakeRect(inputX + NSWidth(anchor) - 32, inputY, 32, NSHeight(anchor)))) {
+                [button dismissRestoringFocus:YES];
                 return nil;
             }
             return event;

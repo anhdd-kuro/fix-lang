@@ -157,7 +157,18 @@ test "OpenAI discovery excludes non-chat models without excluding local aliases"
     assert available.len() == 2
     assert available[0].id == "gpt-4o"
     assert available[1].id == "gpt-4.1-mini"
-    assert parse_models("lmstudio", data).models.len() == 8
+    assert parse_models("lmstudio", data).models.len() == 7
+}
+
+test "local discovery skips retrieval models and keeps chat aliases intact" {
+    let studio = parse_models("lmstudio", r#"{"object":"list","data":[{"id":"text-embedding-nomic-embed-text-v1.5","object":"model","owned_by":"organization_owner"},{"id":"qwen/qwen3-4b","object":"model","owned_by":"organization_owner"},{"id":"BAAI/bge-reranker-v2-m3"},{"id":"embedded-chat"}]}"#)
+    assert studio.models.len() == 2
+    assert studio.models[0].id == "qwen/qwen3-4b"
+    assert studio.models[1].id == "embedded-chat"
+    let ollama = parse_models("ollama", r#"{"models":[{"name":"nomic-embed-text:latest"},{"name":"Qwen3-Embedding:4b"},{"name":"embed/gemma3:4b"}]}"#)
+    assert ollama.models.len() == 1
+    assert ollama.models[0].id == "embed/gemma3:4b"
+    assert parse_models("openrouter", r#"{"data":[{"id":"vendor/embed-chat"}]}"#).models.len() == 1
 }
 
 test "adaptive thinking gets more output headroom without breaking older Claude models" {

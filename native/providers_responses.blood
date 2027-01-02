@@ -112,6 +112,21 @@ fn openai_text_model(id: str) -> bool {
     !id.ends_with("-pro") && !id.contains("-pro-")
 }
 
+// Local catalogs mix chat and retrieval models. Match whole tokens in the
+// model name so namespaces, tags and aliases like "embedded-chat" survive.
+pub fn local_retrieval_model(provider: str, id: str) -> bool {
+    if provider != "lmstudio" && provider != "ollama" { return false }
+    let parts = id.split("/")
+    let name = std.text.ascii_lower_str(parts[parts.len() - 1].split(":")[0])
+    for token in name.replace("_", "-").replace(".", "-").split("-") {
+        match token {
+            "embed" | "embedding" | "embeddings" | "rerank" | "reranker" => return true,
+            _ => (),
+        }
+    }
+    false
+}
+
 fn read_models(provider: str, body: str) -> Catalog fails { std.json.Bad } {
     let root = std.json.Cursor.new(body)
     let collection = match provider {
@@ -129,7 +144,8 @@ fn read_models(provider: str, body: str) -> Catalog fails { std.json.Bad } {
             _ => "id",
         }
         let id = item.str_or(field, "")?
-        if id.is_empty() || (provider == "openai" && !openai_text_model(id)) { continue }
+        if id.is_empty() || local_retrieval_model(provider, id) { continue }
+        if provider == "openai" && !openai_text_model(id) { continue }
         let name_field = match provider {
             "anthropic" => "display_name",
             "bedrock" => "modelName",

@@ -5,7 +5,8 @@ pub fn provider_ids() -> Vec<str> {
 }
 
 pub fn catalog(s: State, provider: str) -> Vec<providers.Model> {
-    std.json.decode<Vec<providers.Model>>(get(s, "models/$provider", "[]")) ?? []
+    let cached = std.json.decode<Vec<providers.Model>>(get(s, "models/$provider", "[]")) ?? []
+    cached.filter { model => !providers.local_retrieval_model(provider, model.id) }
 }
 
 pub fn models(s: State) -> Vec<str> {

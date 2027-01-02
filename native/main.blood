@@ -25,7 +25,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.json.Bad } {
             if args.len()==3 && !loopback(mut state,args[2]) { return 5 }
             return smoke(mut state)
         }
-        state.on_device = send("inline-available","","") == "1"
+        refresh_inline_apple(mut state)
         configure_inline(state)
         register_keys(mut state)
         state.notice=shortcut_notice(state)
