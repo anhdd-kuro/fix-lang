@@ -31,13 +31,53 @@ static OSStatus mockRead(CFDictionaryRef query, CFTypeRef *data) {
 #define SecItemUpdate(q, update) ((void)(update), errSecAuthFailed)
 #define SecItemAdd(q, result) ((void)(q), errSecAuthFailed)
 #define SecItemDelete(q) errSecSuccess
+#import <ApplicationServices/ApplicationServices.h>
+static int promptCount;
+static BOOL allowed;
+BOOL mockTrusted(void) { return allowed; }
+static Boolean mockPrompt(CFDictionaryRef options) {
+    assert(CFDictionaryGetValue(options, kAXTrustedCheckOptionPrompt) == kCFBooleanTrue);
+    promptCount++;
+    return false;
+}
+#define FLTrusted mockTrusted
+#define AXIsProcessTrustedWithOptions mockPrompt
 #import "../mac.m"
+#undef AXIsProcessTrustedWithOptions
+#undef FLTrusted
 #undef SecKeychainGetUserInteractionAllowed
 #undef SecKeychainSetUserInteractionAllowed
 #undef SecItemCopyMatching
 #undef SecItemUpdate
 #undef SecItemAdd
 #undef SecItemDelete
+
+static void checkAccessPrompt(void) {
+    testing = YES;
+    command(@"request-access", @"", @"");
+    testing = NO;
+    allowed = YES;
+    command(@"request-access", @"", @"");
+    assert(!promptCount);
+    allowed = NO;
+    command(@"request-access", @"", @"");
+    command(@"request-access", @"", @"");
+    assert(promptCount == 1);
+    assert(events.count == 1 && [events.firstObject[@"value"] isEqual:@"access-required"]);
+    [events removeAllObjects];
+    screen = @{};
+    FLApp *app = [FLApp new];
+    NSNotification *note = [NSNotification notificationWithName:NSApplicationDidBecomeActiveNotification object:NSApp];
+    [app applicationDidBecomeActive:note];
+    assert(!events.count);
+    allowed = YES;
+    [app applicationDidBecomeActive:note];
+    [app applicationDidBecomeActive:note];
+    assert(events.count == 1 && [events.firstObject[@"id"] isEqual:@"access-changed"]);
+    [events removeAllObjects];
+    screen = nil;
+    allowed = lastTrusted = requestedAccess = NO;
+}
 
 static void checkAutomaticKeychain(void) {
     NSString *op = @"automatic-secret";
@@ -533,6 +573,7 @@ int main(int argc, const char *argv[]) {
         events = [NSMutableArray array];
         window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,420,300)
             styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+        checkAccessPrompt();
         checkControls();
         checkPicker();
         checkLongTrayModel();

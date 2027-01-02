@@ -6,6 +6,16 @@
 
 extern void FLQueueEdit(NSString *identifier, NSString *value);
 
+// Suppress repeated events from the same field or repeated provider failures.
+void FLInlineLog(NSString *code) {
+    static NSMutableDictionary<NSString *, NSNumber *> *last;
+    if (!last) last = [NSMutableDictionary dictionary];
+    NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
+    if (last[code] && now - last[code].doubleValue < 60) return;
+    last[code] = @(now);
+    FLQueueEdit(@"inline-log", code);
+}
+
 // Include the leading space with its word. Foundation also segments scripts
 // without spaces and keeps composed characters together.
 static NSString *nextWord(NSString *text) {
@@ -65,6 +75,7 @@ static BOOL recentEdit(NSTimeInterval age, NSTimeInterval sinceFocus) {
 @property NSTimer *debounce;
 @property NSTimer *expiry;
 @property AXObserverRef observer;
+@property NSUInteger activation;
 @property CFMachPortRef tap;
 - (void)reset;
 - (void)changed:(AXUIElementRef)field notification:(CFStringRef)name;
@@ -117,7 +128,7 @@ static CGEventRef keyEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef e
     }];
 }
 
-- (void)activate {
+- (BOOL)attachObserver {
     [self reset];
     self.baselineField = nil;
     self.focusTime = NSProcessInfo.processInfo.systemUptime;
@@ -131,9 +142,12 @@ static CGEventRef keyEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef e
     NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
     if (!front.bundleIdentifier.length || !front.localizedName.length || front.terminated ||
         ![self.apps containsObject:front.bundleIdentifier] ||
-        [self.blockedNames containsObject:front.localizedName.lowercaseString] || !AXIsProcessTrusted()) return;
+        [self.blockedNames containsObject:front.localizedName.lowercaseString]) return YES;
+    if (!AXIsProcessTrusted()) { FLInlineLog(@"access-required"); return YES; }
     pid_t pid = front.processIdentifier;
-    if (pid <= 0 || AXObserverCreate(pid, notified, &_observer) != kAXErrorSuccess) return;
+    if (pid <= 0 || AXObserverCreate(pid, notified, &_observer) != kAXErrorSuccess) {
+        return NO;
+    }
     self.app = front;
     AXUIElementRef app = AXUIElementCreateApplication(pid);
     if (!app || AXUIElementSetMessagingTimeout(app, 0.06) != kAXErrorSuccess) {
@@ -141,7 +155,7 @@ static CGEventRef keyEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef e
         CFRelease(_observer);
         _observer = NULL;
         self.app = nil;
-        return;
+        return NO;
     }
     NSURL *frameworks = [front.bundleURL URLByAppendingPathComponent:@"Contents/Frameworks"];
     BOOL electron = [[frameworks URLByAppendingPathComponent:@"Electron Framework.framework"]
@@ -150,14 +164,28 @@ static CGEventRef keyEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef e
         @"com.microsoft.edgemac", @"com.brave.Browser", @"company.thebrowser.Browser"] containsObject:front.bundleIdentifier];
     if (electron && !IsSecureEventInputEnabled() && [front isEqual:NSWorkspace.sharedWorkspace.frontmostApplication])
         AXUIElementSetAttributeValue(app, CFSTR("AXManualAccessibility"), kCFBooleanTrue);
+    BOOL observing = NO;
     for (NSString *name in @[NSAccessibilityFocusedUIElementChangedNotification,
              NSAccessibilityFocusedWindowChangedNotification, NSAccessibilityValueChangedNotification,
              NSAccessibilitySelectedTextChangedNotification, NSAccessibilityWindowMovedNotification,
              NSAccessibilityWindowResizedNotification]) {
-        AXObserverAddNotification(_observer, app, (__bridge CFStringRef)name, (__bridge void *)self);
+        AXError result = AXObserverAddNotification(_observer, app, (__bridge CFStringRef)name, (__bridge void *)self);
+        if (result == kAXErrorSuccess && ([name isEqual:NSAccessibilityValueChangedNotification] ||
+            (self.chromium && [name isEqual:NSAccessibilitySelectedTextChangedNotification]))) observing = YES;
     }
+    if (observing) FLInlineLog(@"observer-ready");
     CFRelease(app);
     CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(_observer), kCFRunLoopCommonModes);
+    return observing;
+}
+
+- (void)activate {
+    NSUInteger generation = ++_activation;
+    if ([self attachObserver]) return;
+    // A newly launched editor may not serve AX notifications immediately.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        if (self.activation == generation && ![self attachObserver]) FLInlineLog(@"observer-failed");
+    });
 }
 
 - (void)configure:(NSArray *)apps {
@@ -192,6 +220,7 @@ static CGEventRef keyEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef e
         // Arrow/End also fire AXSelectedTextChanged. Compare only metadata
         // before allowing any document read or scheduling a request.
         if (![FLInlineTarget readTailRange:&tail field:field forApp:self.app]) {
+            FLInlineLog(@"field-unavailable");
             self.baselineField = nil;
             [self reset];
             return;
@@ -212,7 +241,7 @@ static CGEventRef keyEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef e
     if (selection && !self.chromium) { [self reset]; return; }
     NSTimeInterval age = CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateHIDSystemState, kCGEventKeyDown);
     if (!recentEdit(age, now - self.focusTime)) {
-        if (!self.debounce) [self reset];
+        if (!self.debounce) { FLInlineLog(@"edit-unconfirmed"); [self reset]; }
         return;
     }
     [self reset];
@@ -225,6 +254,7 @@ static CGEventRef keyEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef e
         if (self.chromium && (![FLInlineTarget readTailRange:&current field:focused forApp:self.app] ||
             !NSEqualRanges(current, tail))) return;
         FLInlineTarget *target = [FLInlineTarget captureForApp:self.app field:focused midline:[self.options[@"midline"] boolValue]];
+        if (!target) { FLInlineLog(@"field-unavailable"); return; }
         if (target.prefix.length < 3) return;
         self.target = target;
         self.token = NSUUID.UUID.UUIDString;
@@ -258,7 +288,7 @@ static CGEventRef keyEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef e
         CGEventMaskBit(kCGEventRightMouseDown) | CGEventMaskBit(kCGEventScrollWheel);
     _tap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault,
                              mask, keyEvent, (__bridge void *)self);
-    if (!_tap) return NO;
+    if (!_tap) { FLInlineLog(@"keyboard-unavailable"); return NO; }
     CFRunLoopSourceRef source = CFMachPortCreateRunLoopSource(NULL, _tap, 0);
     CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes);
     CFRelease(source);
@@ -324,6 +354,7 @@ static CGEventRef keyEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef e
                  display:NO];
     self.panel.contentView = label;
     [self.panel orderFrontRegardless];
+    FLInlineLog(@"suggestion-shown");
 }
 
 - (BOOL)handleKey:(FLInlineKey)key {
@@ -395,6 +426,7 @@ static CGEventRef keyEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef e
         return @"";
     }
     if (![self.token isEqual:token]) return @"";
+    if ([op isEqual:@"inline-diagnostic"]) { FLInlineLog(value); return @""; }
     if ([op isEqual:@"inline-prefix"]) return self.target.prefix ?: @"";
     if ([op isEqual:@"inline-context"]) return self.context ?: @"";
     if ([op isEqual:@"inline-body"]) return self.body ?: @"";
@@ -411,6 +443,7 @@ static CGEventRef keyEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef e
         self.body = result;
         FLQueueEdit(@"inline-result", token);
     }];
+    FLInlineLog(started ? @"request-started" : @"request-rejected");
     return started ? @"1" : @"";
 }
 @end

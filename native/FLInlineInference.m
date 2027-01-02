@@ -1,3 +1,4 @@
+#import "FLInline.h"
 #import "FLInlineInference.h"
 #import <dlfcn.h>
 
@@ -34,7 +35,9 @@ static NSMutableURLRequest *inlineRequest(NSDictionary *spec) {
     BOOL local = [url.scheme isEqual:@"http"] && [url.host isEqual:@"127.0.0.1"] &&
         url.port.integerValue > 0 && url.port.integerValue <= 65535 &&
         (ollama || raw || [url.path isEqual:@"/v1/chat/completions"]);
-    BOOL cloud = [url.absoluteString isEqual:@"https://openrouter.ai/api/v1/chat/completions"];
+    BOOL openAI = [url.absoluteString isEqual:@"https://api.openai.com/v1/chat/completions"];
+    BOOL cloud = openAI || [url.absoluteString isEqual:@"https://api.anthropic.com/v1/messages"] ||
+        [url.absoluteString isEqual:@"https://openrouter.ai/api/v1/chat/completions"];
     if ((!local && !cloud) || url.user || url.password || url.query || url.fragment) return nil;
     NSMutableDictionary *body = [readJSON(spec[@"body"]) mutableCopy];
     if (!body) return nil;
@@ -50,6 +53,9 @@ static NSMutableURLRequest *inlineRequest(NSDictionary *spec) {
         body[@"think"] = @NO;
         body[@"format"] = @{@"type":@"object", @"properties":@{@"suggestion":@{@"type":@"string"}},
                             @"required":@[@"suggestion"]};
+    } else if (openAI) {
+        [body removeObjectForKey:@"max_tokens"];
+        body[@"max_completion_tokens"] = @96;
     } else {
         body[@"max_tokens"] = @96;
         if (local) {
@@ -131,7 +137,15 @@ static NSMutableURLRequest *inlineRequest(NSDictionary *spec) {
     }
     _task = [_session dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         NSInteger code = [(NSHTTPURLResponse *)response statusCode];
-        if (error || code != 200 || data.length > 65536) { reply(@""); return; }
+        if (error || code != 200 || !data.length || data.length > 65536) {
+            if (error.code != NSURLErrorCancelled) {
+                if (error.code == NSURLErrorTimedOut) FLInlineLog(@"request-timeout");
+                else if (code == 401 || code == 403) FLInlineLog(@"provider-denied");
+                else if (code == 429) FLInlineLog(@"rate-limited");
+                else FLInlineLog(@"request-failed");
+            }
+            reply(@""); return;
+        }
         reply([[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] ?: @"");
     }];
     [_task resume];

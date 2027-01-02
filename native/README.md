@@ -32,7 +32,7 @@ Switches, range filters, dropdown selections, primary actions and charts use the
 
 In **Settings → Autocomplete → Suggestions in other apps**, choose a model, grant **Accessibility** access and turn on **Suggest as you type**. Manually enable each app. Select TextEdit, Notes, Messages or Mail, or choose **Add apps…** for other installed apps. Unchecking a custom app removes it. Security blocks take precedence. The menu-bar switch retains the profile’s model and app choices when turned off.
 
-After a typing pause, FixLang reads up to 512 UTF-16 code units before the caret. By default the caret must be at the end of the document with no selection. Secure input, detected marked text and suspected secrets suppress suggestions. Some input methods hide composition state.
+After at least three UTF-16 code units and a 350 ms typing pause, FixLang reads up to 512 UTF-16 code units before the caret. By default the caret must be at the end of the document with no selection. Secure input, detected marked text and suspected secrets suppress suggestions. Some input methods hide composition state.
 
 FixLang is native and bundles no Electron runtime. For an allowed Electron app, FixLang requests Accessibility support from the app. Each editor must expose readable text ranges, a writable selected-text attribute and enough geometry to locate the caret through macOS Accessibility (AX). Support can vary between fields in the same app.
 
@@ -40,11 +40,19 @@ Press **Tab** for the next word, **Control+Tab** for the visible suggestion or *
 
 - **Apple Intelligence** requires macOS 26 or later and a build with the macOS 26 SDK or later. Reopen the menu or Settings to refresh availability after macOS prepares the model.
 - **Ollama and LM Studio** must use `127.0.0.1` or `localhost`. Use an offline model. The server can forward requests, for example through LM Link. FixLang cannot verify where a separate server runs inference.
-- **OpenRouter** requires separate consent and a model with known token prices. The per-profile estimate defaults to USD 1 per local day. Set 0 to disable cloud suggestions. Each attempt reserves the request body byte count plus 128 input tokens and 96 output tokens at catalog prices. Cancelled attempts count. This conservative estimate can stop suggestions early and cannot guarantee the final bill.
+- **OpenAI, Anthropic (Claude) and OpenRouter** require a connection in **General**. Refresh models, turn on **Allow cloud models** in **Autocomplete**, then select a model explicitly. The rewrite model does not carry over. Only connected models with known prices appear. OpenRouter uses catalog prices. Direct API estimates use built-in standard rates for [GPT-5.4 nano](https://developers.openai.com/api/docs/models/gpt-5.4-nano), [GPT-5.4 mini](https://developers.openai.com/api/docs/models/gpt-5.4-mini), [GPT-4.1 mini](https://developers.openai.com/api/docs/models/gpt-4.1-mini) and [Claude Haiku 4.5 / 5.5 and Sonnet 4.6 / 5.6](https://platform.claude.com/docs/en/about-claude/pricing).
+
+Cloud providers share one daily estimate. The per-profile estimate defaults to USD 1 per local day. Set 0 to disable cloud suggestions. Each attempt reserves the request body byte count plus 128 input tokens and 96 output tokens at the selected model’s rates. Cancelled attempts count. This conservative estimate can stop suggestions early and cannot guarantee the final bill.
+
+### Troubleshooting suggestions
+
+If Accessibility is missing, FixLang asks macOS for access once per launch when suggestions are enabled. If macOS still rejects an updated build, remove FixLang from **System Settings → Privacy & Security → Accessibility** and add the exact app you are running again.
+
+In **Logs**, search for `autocomplete` after typing in an enabled app. The log distinguishes edit monitoring, unavailable fields, Keychain access, budget checks, provider errors and displayed suggestions. Repeated events of the same kind are limited to one per minute. These entries contain fixed codes and timestamps, with no app names, drafts, API keys or response bodies. For Keychain errors, refresh the selected provider’s models in **General** to allow interactive access.
 
 ### Extra context
 
-Extra context starts off per profile. It applies to Apple Intelligence, Ollama and LM Studio only. OpenRouter keeps the original before-caret context and receives no writing instructions or style hints.
+Extra context starts off per profile. It applies to Apple Intelligence, Ollama and LM Studio only. The selected cloud provider receives only the text before the caret as context and receives no writing instructions or style hints.
 
 - **Window** adds the app name, window title and nearby visible static text exposed by AX. Qwen3 1.7B uses the app name and window title only when nearby text is unavailable.
 - **OCR** requires separate Screen Recording permission. Enable the switch to request access. If macOS denies access, allow FixLang in System Settings and retry. FixLang captures the verified focused window and runs on-device text recognition on a crop near the field. It skips OCR if it cannot identify the window.

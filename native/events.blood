@@ -139,10 +139,21 @@ fn handle(mut s: State,event: Event) needs { Mac, history.SQLite, std.sys.Fs, st
         if was_available != s.on_device && get(s, "inlineModel", "") == "system::on-device" { configure_inline(s) }
         if event.id == "tray-open" { tray(s); return }
     }
+    if event.id == "inline-log" {
+        let _ = history.record(s.dir, event.value)
+        return
+    }
+    if event.id == "access-changed" {
+        configure_inline(s)
+        tray(s)
+        draw(s)
+        return
+    }
     if event.id == "inline-type" || event.id == "inline-result" {
         inline_event(mut s, event)
         return
     }
+    let was_enabled = inline_enabled(s)
     let old=s.prefs.clone()
     update(mut s,event.id,event.value)
     let data=std.json.encode(s.prefs)
@@ -163,7 +174,10 @@ fn handle(mut s: State,event: Event) needs { Mac, history.SQLite, std.sys.Fs, st
             s.notice=shortcut_notice(s)
         }
     }
-    if changed { configure_inline(s) }
+    if changed {
+        configure_inline(s)
+        if !was_enabled && inline_enabled(s) { let _ = send("request-access", "", "") }
+    }
     if event.id=="tray-inline-enable" {
         if refresh_tray(s) { update(mut s,"inline-settings","") }
     } else if changed || event.id.starts_with("preset/inline/") || event.id=="done/usage" || event.id=="connect/provider" { tray(s) }

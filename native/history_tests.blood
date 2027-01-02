@@ -26,6 +26,11 @@ test "structured events never log free text" {
         defer std.r#test.TempDir.close_quiet(move t)
         let dir = t.path()
         assert !record(dir, "clipboard or credential")
+        assert !record(dir, "request-failed: credential")
+        assert record(dir, "key-unavailable")
+        assert record(dir, "observer-ready")
+        assert logs(dir, "autocomplete", "error")[0].message == "key-unavailable"
+        assert logs(dir, "autocomplete", "info")[0].message == "observer-ready"
         assert record(dir, "blocked")
         assert record(dir, "declined")
         assert record(dir, "cancelled")

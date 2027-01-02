@@ -244,6 +244,28 @@ priv fn dash_levels(ja: bool) -> Vec<str> {
     if ja { ["すべて", "デバッグ", "情報", "警告", "エラー"] } else { ["All", "Debug", "Info", "Warn", "Error"] }
 }
 
+priv fn autocomplete_log(ja: bool, code: str) -> str {
+    match code {
+        "access-required" => dash_text(ja, "Allow Accessibility access for FixLang.", "FixLang のアクセシビリティを許可してください。")
+        "edit-unconfirmed" => dash_text(ja, "Edit ignored. No recent keystroke in this field.", "この欄で直前のキー入力を確認できず、変更を無視しました。")
+        "observer-ready" => dash_text(ja, "Listening for edits in an enabled app.", "許可したアプリで入力を待機中です。")
+        "observer-failed" => dash_text(ja, "Could not monitor edits in this app.", "このアプリで入力を検出できません。")
+        "field-unavailable" => dash_text(ja, "No usable caret. Try the end of a plain text document.", "カーソルを確認できません。標準テキストの文末でお試しください。")
+        "keyboard-unavailable" => dash_text(ja, "Could not enable suggestion shortcuts. Check Accessibility.", "候補のキー操作が無効です。アクセシビリティを確認してください。")
+        "key-unavailable" => dash_text(ja, "Keychain unavailable. Refresh models in General to allow access.", "キーチェーンにアクセスできません。「一般」でモデルを更新してください。")
+        "budget-unavailable" => dash_text(ja, "Could not reserve the estimated cost. Check the daily limit.", "見積額を確保できません。1 日の上限を確認してください。")
+        "request-started" => dash_text(ja, "Requested a suggestion.", "候補をリクエストしました。")
+        "request-rejected" => dash_text(ja, "Could not start the request. Check the model and connection.", "リクエストを開始できません。モデルと接続を確認してください。")
+        "request-failed" => dash_text(ja, "Suggestion request failed.", "候補のリクエストに失敗しました。")
+        "request-timeout" => dash_text(ja, "Suggestion request timed out.", "候補のリクエストがタイムアウトしました。")
+        "provider-denied" => dash_text(ja, "Provider denied access. Check the API key and model.", "アクセスが拒否されました。API キーとモデルを確認してください。")
+        "rate-limited" => dash_text(ja, "Provider rate limit reached.", "プロバイダーのリクエスト上限に達しました。")
+        "no-suggestion" => dash_text(ja, "No usable suggestion in the response.", "応答に使用できる候補がありません。")
+        "suggestion-shown" => dash_text(ja, "Suggestion displayed.", "候補を表示しました。")
+        _ => code.clone()
+    }
+}
+
 priv fn dash_logs(s: State, mut rows: Vec<Widget>) needs { std.sys.Fs } {
     let ja = s.ja
     dash_search(s, mut rows, dash_text(ja, "Search logs", "ログを検索"))
@@ -265,7 +287,8 @@ priv fn dash_logs(s: State, mut rows: Vec<Widget>) needs { std.sys.Fs } {
         for j in 1..names.len() {
             if names[j] == log.level { level = levels[j].clone() }
         }
-        rows.push(Widget { kind: "row", text: log.message.clone(), value: "${log.scope} · ${log.timestamp}", extra: move level })
+        let message = if log.scope == "autocomplete" { autocomplete_log(ja, log.message) } else { log.message.clone() }
+        rows.push(Widget { kind: "row", text: move message, value: "${log.scope} · ${log.timestamp}", extra: move level })
     }
     dash_pager(s, mut rows, items.len() > s.offset + 25)
     dash_button(mut rows, "copy-logs", dash_text(ja, "Copy all logs", "すべてのログをコピー"), false)

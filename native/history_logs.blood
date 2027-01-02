@@ -56,6 +56,10 @@ priv fn append_event(dir: str, event: str, matches: u64, placeholders: u64) -> b
         "confirmed" | "cancelled" | "masked" => "secretGuard.gate"
         "restore-failed" => "secretGuard.mask"
         "completed" | "failed" => "transform"
+        "edit-unconfirmed" | "access-required" | "observer-failed" | "observer-ready" | "field-unavailable" |
+        "keyboard-unavailable" | "suggestion-shown" | "request-started" | "request-rejected" |
+        "request-timeout" | "provider-denied" | "rate-limited" | "request-failed" |
+        "key-unavailable" | "budget-unavailable" | "no-suggestion" => "autocomplete"
         _ => return false
     }
     let context = match event {
@@ -67,7 +71,9 @@ priv fn append_event(dir: str, event: str, matches: u64, placeholders: u64) -> b
         _ => "{}"
     }
     let level = match event {
-        "failed" | "restore-failed" => "error"
+        "failed" | "restore-failed" | "observer-failed" | "keyboard-unavailable" |
+        "request-rejected" | "request-timeout" | "provider-denied" | "request-failed" | "key-unavailable" => "error"
+        "access-required" | "field-unavailable" | "rate-limited" | "budget-unavailable" => "warn"
         "declined" | "cancelled" | "blocked" => "warn"
         _ => "info"
     }

@@ -68,7 +68,8 @@ fn inline_setup(s: State, trusted: bool, day: str) -> str {
     if model.is_empty() { return tr(s, "Choose a model", "モデルを選択") }
     if inline_apps(s).is_empty() { return tr(s, "Choose an app", "アプリを選択") }
     if !trusted { return tr(s, "Allow Accessibility access", "アクセシビリティを許可") }
-    if model.starts_with("openrouter::") && inline_limit_reached(s, model.split("::")[1], day) {
+    let parts = model.split("::")
+    if inline_cloud(parts[0]) && inline_limit_reached(s, parts[0], parts[1], day) {
         return tr(s, "Daily limit reached", "本日の上限に達しました")
     }
     ""
