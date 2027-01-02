@@ -177,20 +177,34 @@ static void checkControls(void) {
     NSView *toggle = FLWidget(@{@"kind":@"toggle", @"text":longName, @"extra":@"disabled"},
                               200, ink, muted, red, card, wine, NO);
     NSButton *check = toggle.subviews.lastObject;
-    assert(check.cell.wraps && NSHeight(check.frame) > 30 && !check.enabled);
+    assert(check.cell.wraps);
+    assert(check.cell.lineBreakMode == NSLineBreakByWordWrapping);
+    assert(NSWidth(check.frame) == 200);
+    assert(NSHeight(check.frame) > 30);
+    assert(NSHeight(toggle.frame) >= NSMaxY(check.frame));
+    assert(!check.enabled);
     assert([check.accessibilityLabel isEqual:longName]);
+    NSView *shortToggle = FLWidget(@{@"kind":@"toggle", @"text":@"Enabled"},
+                                   200, ink, muted, red, card, wine, NO);
+    assert(NSHeight(shortToggle.frame) == 30);
     NSView *output = FLWidget(@{@"kind":@"segment", @"id":@"preset/output/test", @"text":@"Output",
         @"value":@"Default", @"options":@[@"Default", @"Direct paste", @"Show popup"]},
         600, ink, muted, red, card, wine, NO);
     assert(fabs(NSMidY(output.subviews.firstObject.frame) - NSMidY(output.subviews.lastObject.frame)) <= 0.5);
-    NSView *entry = FLWidget(@{@"kind":@"row", @"id":@"dash/entry/1", @"text":@"Correction",
-        @"value":@"Sample", @"extra":@"2026-12-30T12:00:00Z", @"options":@[@"model", @"USD 0.001234", @"Delete", @"1"]},
-        236, ink, muted, red, card, wine, NO);
-    for (NSView *child in entry.subviews.firstObject.subviews) {
-        if (![child isKindOfClass:NSTextField.class]) continue;
-        NSTextField *label = (NSTextField *)child;
-        assert(NSHeight(label.frame) >= label.intrinsicContentSize.height);
-        if ([label.stringValue isEqual:@"Correction"]) assert(!label.toolTip);
+    for (NSString *name in @[@"Correction", longName]) {
+        NSView *entry = FLWidget(@{@"kind":@"row", @"id":@"dash/entry/1", @"text":name,
+            @"value":@"Sample", @"extra":@"2026-12-30T12:00:00Z", @"options":@[@"model", @"USD 0.001234", @"Delete", @"1"]},
+            236, ink, muted, red, card, wine, NO);
+        NSTextField *preset = nil;
+        for (NSView *child in entry.subviews.firstObject.subviews) {
+            if (![child isKindOfClass:NSTextField.class]) continue;
+            NSTextField *label = (NSTextField *)child;
+            assert(NSHeight(label.frame) >= label.intrinsicContentSize.height);
+            if ([label.stringValue isEqual:name]) preset = label;
+        }
+        assert(preset);
+        if ([name isEqual:longName]) assert([preset.toolTip isEqual:name]);
+        else assert(!preset.toolTip);
     }
     bodySize = savedSize;
 }

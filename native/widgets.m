@@ -606,9 +606,21 @@ NSView *FLWidget(NSDictionary *w, CGFloat width, NSColor *ink, NSColor *muted,
             CGFloat length = width - fieldX;
             if (button || toggle) {
                 length = MIN(width, ceil(NSWidth(control.frame)) + (button ? 24 : 0));
-                if (toggle && NSWidth(control.frame) > width) {
-                    control.cell.wraps = YES;
-                    size = MAX(size, ceil([control.cell cellSizeForBounds:NSMakeRect(0, 0, width, CGFLOAT_MAX)].height));
+                if (toggle) {
+                    // On macOS 15 a checkbox cell can report a single line even when wrapping.
+                    NSDictionary *attributes = @{NSFontAttributeName:control.font};
+                    CGFloat titleWidth = ceil([text sizeWithAttributes:attributes].width);
+                    CGFloat inset = MAX(28, ceil(NSWidth(control.frame)) - titleWidth);
+                    length = MIN(width, titleWidth + inset);
+                    if (titleWidth + inset > width) {
+                        control.cell.usesSingleLineMode = NO;
+                        control.cell.wraps = YES;
+                        control.cell.lineBreakMode = NSLineBreakByWordWrapping;
+                        NSRect bounds = [text boundingRectWithSize:NSMakeSize(MAX(1, width - inset), CGFLOAT_MAX)
+                            options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading
+                            attributes:attributes];
+                        size = MAX(size, ceil(NSHeight(bounds)) + 4);
+                    }
                 }
                 if (button) {
                     width = length;
