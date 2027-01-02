@@ -84,6 +84,13 @@ fn update(mut s: State,id: str,value: str) needs { Mac, history.SQLite, std.sys.
         return
     }
     if id.starts_with("appearance/") { typography_event(mut s,id,value); return }
+    if id=="switch" && s.prefs.names.len()==1 {
+        navigate(mut s,"settings")
+        s.tab="profiles"
+        s.editing=""
+        let _=send("show","","")
+        return
+    }
     if id=="key/switch" || id=="switch" { let _=profile_event(mut s,"switch",""); return }
     if id.starts_with("key/") { shortcut(mut s,id[4..].clone(),value); return }
     if id=="ask" { shortcut(mut s,"ask",""); return }
@@ -130,7 +137,13 @@ fn shortcut_notice(s: State) -> str {
 }
 
 fn handle(mut s: State,event: Event) needs { Mac, history.SQLite, std.sys.Fs, std.sys.Clock } {
-    if event.id == "tray-open" { tray(s); return }
+    if event.id == "tray-open" || event.id == "inline-settings" || event.id == "tray-inline-enable" ||
+        (event.id == "page" && event.value == "settings") || (event.id == "tabs" && s.page == "settings") {
+        let was_available = s.on_device
+        refresh_inline_apple(mut s)
+        if was_available != s.on_device && get(s, "inlineModel", "") == "system::on-device" { configure_inline(s) }
+        if event.id == "tray-open" { tray(s); return }
+    }
     if event.id == "inline-type" || event.id == "inline-result" {
         inline_event(mut s, event)
         return
@@ -205,8 +218,26 @@ fn smoke(mut s: State) -> u8 needs { Mac, history.SQLite, std.sys.Fs, std.sys.Cl
                 inline_setting_event(mut fixture, "com.apple.TextEdit", "1")
                 inline_setting_event(mut fixture, "cloud", "1")
                 draw(fixture)
-                if send("test-suggestions","","")!="1" { return 9 }
+                if send("test-suggestions","preset/inline/enabled","")!="1" { return 9 }
                 if send("snapshot","{{90,55},{920,590}}","inline-$locale.png")!="1" { return 9 }
+                fixture.prefs.theme="One Light · Light"
+                put(mut fixture,"appearance/fontSize","lg")
+                inline_add_app(mut fixture,"org.example.Editor","Example Collaborative Writing and Publishing Studio Professional")
+                let profile=fixture.prefs.active.clone()
+                put(mut fixture,"inlineContext/window","1")
+                put(mut fixture,"inlineInstruction",tr(s,"Keep it short.","簡潔に。"))
+                let instruction=tr(s,"Use formal language.","敬語を使う。")
+                put(mut fixture,"inlineInstruction/org.example.Editor",instruction)
+                draw(fixture)
+                if send("test-suggestions","preset/inline/window/$profile","1")!="1" { return 10 }
+                if send("snapshot","{{90,85},{920,365}}","context-light-$locale.png")!="1" { return 10 }
+                if send("test-suggestions","preset/inline/instruction/$profile/org.example.Editor",instruction)!="1" { return 11 }
+                if send("snapshot","{{90,440},{920,260}}","instructions-light-$locale.png")!="1" { return 11 }
+                fixture.on_device=false
+                fixture.apple_status="modelNotReady"
+                draw(fixture)
+                if send("test-suggestions","",tr(s,"The Apple Intelligence model isn’t ready.","Apple Intelligence のモデルはまだ使用できません。"))!="1" { return 12 }
+                if send("snapshot","{{90,60},{920,103}}","apple-light-$locale.png")!="1" { return 12 }
             }
             if tab=="general" {
                 let previous=s.prefs.theme.clone()

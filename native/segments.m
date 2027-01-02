@@ -143,9 +143,20 @@ NSColor *FLContrastInk(NSColor *fill) {
     return NSMakeSize(joined || y > 0 ? width : MAX(0, x - gap), y + height + inset);
 }
 
+// Dashboard widgets own their ID, while tray controls carry it directly.
+static NSString *focusIdentifier(NSView *view) {
+    for (; view; view = view.superview) {
+        if (view.identifier.length) return view.identifier;
+    }
+    return nil;
+}
+
 // Blood replaces the view tree after committing an event. Animate only a committed change.
-+ (void)restoreFrom:(NSView *)previous to:(NSView *)current focus:(NSResponder *)focus {
-    if (!previous || !current) return;
++ (BOOL)restoreFrom:(NSView *)previous to:(NSView *)current focus:(NSResponder *)focus {
+    if (!previous || !current) return NO;
+    BOOL restored = NO;
+    NSView *active = [focus isKindOfClass:NSControl.class] || [focus isKindOfClass:NSTextView.class] ? (NSView *)focus : nil;
+    NSString *identifier = [active isDescendantOf:previous] ? focusIdentifier(active) : nil;
     NSMutableDictionary *prior = [NSMutableDictionary dictionary];
     for (NSView *root in @[previous, current]) {
         NSMutableArray<NSView *> *stack = [NSMutableArray arrayWithObject:root];
@@ -153,6 +164,11 @@ NSColor *FLContrastInk(NSColor *fill) {
             NSView *view = stack.lastObject;
             [stack removeLastObject];
             if (![view isKindOfClass:self]) {
+                if (root == current && !restored && identifier && view.class == active.class && view.tag == active.tag &&
+                    [identifier isEqual:focusIdentifier(view)] && !view.hiddenOrHasHiddenAncestor && !NSIsEmptyRect(view.bounds)) {
+                    BOOL enabled = [view isKindOfClass:NSControl.class] ? ((NSControl *)view).enabled : ((NSTextView *)view).editable;
+                    if (enabled) restored = [view.window makeFirstResponder:view];
+                }
                 [stack addObjectsFromArray:view.subviews];
                 continue;
             }
@@ -161,8 +177,8 @@ NSColor *FLContrastInk(NSColor *fill) {
             if (root == previous) { prior[choice.identifier] = choice; continue; }
             FLChoice *old = prior[choice.identifier];
             if (!old || old.items.count != choice.items.count) continue;
-            if ([old.items containsObject:(id)focus] && choice.enabled)
-                [choice.window makeFirstResponder:choice.items[choice.selectedSegment]];
+            if ([old.items containsObject:(id)focus] && choice.enabled && !choice.hiddenOrHasHiddenAncestor)
+                restored = [choice.window makeFirstResponder:choice.items[choice.selectedSegment]];
             if (!choice.joined || old.selectedSegment == choice.selectedSegment ||
                 NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) continue;
             CABasicAnimation *slide = [CABasicAnimation animationWithKeyPath:@"position.x"];
@@ -173,5 +189,6 @@ NSColor *FLContrastInk(NSColor *fill) {
             [choice.thumb.layer addAnimation:slide forKey:@"selection"];
         }
     }
+    return restored;
 }
 @end

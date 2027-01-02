@@ -170,6 +170,29 @@ static void checkControls(void) {
     FLSelect *select = row.subviews.lastObject;
     assert([select.accessibilityValue isEqual:@"LM Studio · fixture"]);
     assert([select.selectedValue isEqual:@"lmstudio::fixture"]);
+
+    CGFloat savedSize = bodySize;
+    bodySize = 16;
+    NSString *longName = @"International documentation and publishing workspace 日本語";
+    NSView *toggle = FLWidget(@{@"kind":@"toggle", @"text":longName, @"extra":@"disabled"},
+                              200, ink, muted, red, card, wine, NO);
+    NSButton *check = toggle.subviews.lastObject;
+    assert(check.cell.wraps && NSHeight(check.frame) > 30 && !check.enabled);
+    assert([check.accessibilityLabel isEqual:longName]);
+    NSView *output = FLWidget(@{@"kind":@"segment", @"id":@"preset/output/test", @"text":@"Output",
+        @"value":@"Default", @"options":@[@"Default", @"Direct paste", @"Show popup"]},
+        600, ink, muted, red, card, wine, NO);
+    assert(fabs(NSMidY(output.subviews.firstObject.frame) - NSMidY(output.subviews.lastObject.frame)) <= 0.5);
+    NSView *entry = FLWidget(@{@"kind":@"row", @"id":@"dash/entry/1", @"text":@"Correction",
+        @"value":@"Sample", @"extra":@"2026-12-30T12:00:00Z", @"options":@[@"model", @"USD 0.001234", @"Delete", @"1"]},
+        236, ink, muted, red, card, wine, NO);
+    for (NSView *child in entry.subviews.firstObject.subviews) {
+        if (![child isKindOfClass:NSTextField.class]) continue;
+        NSTextField *label = (NSTextField *)child;
+        assert(NSHeight(label.frame) >= label.intrinsicContentSize.height);
+        if ([label.stringValue isEqual:@"Correction"]) assert(!label.toolTip);
+    }
+    bodySize = savedSize;
 }
 
 @interface FLWheelSink : NSView
@@ -198,15 +221,25 @@ static void checkHistoryScroll(void) {
 
 static void checkPicker(void) {
     NSDictionary *spec = @{@"kind":@"select", @"id":@"model", @"text":@"Model",
-        @"options":@[@"ollama::alpha", @"openai::beta", @"openai::gamma"], @"value":@"ollama::alpha"};
+        @"options":@[@"ollama::alpha", @"openai::beta", @"openai::gamma",
+                     @"lmstudio::text-embedding-nomic-embed-text-v1.5",
+                     @"lmstudio::text-embedding-nomic-embed-text-v1.6"], @"value":@"ollama::alpha"};
     NSView *row = FLWidget(spec, 400, NSColor.whiteColor, FLBloodOnSurface(), color(@"#DC1F3A"),
                            FLBloodSurface(), FLBloodContainer(), NO);
     window.contentView = row;
     FLSelect *picker = row.subviews.lastObject;
+    picker.frame = NSMakeRect(160, 0, 250, 32);
     assert([picker accessibilityPerformShowMenu]);
     NSWindow *panel = window.childWindows.firstObject;
     assert([FLSelect isPickerPanel:panel] && !panel.visible);
-    assert(NSWidth(panel.frame) == NSWidth(picker.frame));
+    NSRect anchor = [window convertRectToScreen:[picker convertRect:picker.bounds toView:nil]];
+    assert(NSWidth(panel.frame) > NSWidth(anchor));
+    NSTextField *field = panel.contentView.subviews.lastObject;
+    NSRect input = [panel convertRectToScreen:field.frame];
+    assert(fabs(NSMinX(input) - NSMinX(anchor) - 11) < 1);
+    assert(fabs(NSMidY(input) - NSMidY(anchor)) <= 1);
+    assert(NSWidth(input) == NSWidth(anchor) - 45);
+    assert([picker.toolTip isEqual:picker.accessibilityValue]);
     NSTextView *editor = (NSTextView *)panel.firstResponder;
     assert([editor isKindOfClass:NSTextView.class]);
     assert([editor.string isEqual:@"Ollama · alpha"]);
@@ -229,7 +262,55 @@ static void checkPicker(void) {
     [editor doCommandBySelector:@selector(insertNewline:)];
     assert(!picker.isAccessibilityExpanded && [picker.selectedValue isEqual:@"openai::gamma"]);
     assert(events.count == 1 && [events.firstObject[@"value"] isEqual:@"openai::gamma"]);
+    assert([picker.toolTip isEqual:@"OpenAI · gamma"]);
+    NSRect screen = window.screen.visibleFrame;
+    NSPoint origin = window.frame.origin;
+    [window setFrameOrigin:NSMakePoint(NSMaxX(screen) - NSWidth(window.frame), NSMidY(screen))];
+    assert([picker accessibilityPerformShowMenu]);
+    panel = window.childWindows.firstObject;
+    anchor = [window convertRectToScreen:[picker convertRect:picker.bounds toView:nil]];
+    input = [panel convertRectToScreen:panel.contentView.subviews.lastObject.frame];
+    assert(NSMaxX(panel.frame) <= NSMaxX(screen) && NSMinX(panel.frame) < NSMinX(anchor));
+    assert(fabs(NSMinX(input) - NSMinX(anchor) - 11) < 1);
+    [NSNotificationCenter.defaultCenter postNotificationName:NSWindowWillStartLiveResizeNotification object:window];
+    assert(!picker.isAccessibilityExpanded);
+    [window setFrameOrigin:origin];
     [events removeAllObjects];
+}
+
+static void checkLongTrayModel(void) {
+    NSString *model = @"lmstudio::text-embedding-nomic-embed-text-v1.5";
+    NSString *label = @"LM Studio · text-embedding-nomic-embed-text-v1.5";
+    for (NSString *language in @[@"en", @"ja"]) {
+        BOOL ja = [language isEqual:@"ja"];
+        FLTrayController *tray = [[FLTrayController alloc] initWithStatusItem:NO];
+        [tray update:@{@"language":language, @"dark":@(!ja), @"profile":@"Personal",
+                       @"models":@[model], @"model":model}];
+        NSButton *overview = nil, *profile = nil;
+        FLSelect *picker = nil;
+        for (NSView *item in tray.panel.contentView.subviews) {
+            if ([item.identifier isEqual:@"overview"]) overview = (NSButton *)item;
+            if ([item.identifier isEqual:@"switch"]) profile = (NSButton *)item;
+            if ([item.identifier isEqual:@"model"]) picker = (FLSelect *)item;
+        }
+        assert(overview.imageHugsTitle && [overview.title isEqual:(ja ? @"概要" : @"Overview")]);
+        assert(profile.imageHugsTitle && [profile.accessibilityLabel containsString:@"Personal"]);
+        assert(!tray.panel.visible && [picker.accessibilityValue isEqual:label]);
+        assert([picker accessibilityPerformShowMenu]);
+        NSWindow *child = tray.panel.childWindows.firstObject;
+        assert(!child.visible && [FLSelect isPickerPanel:child]);
+        NSTextView *editor = (NSTextView *)child.firstResponder;
+        assert([editor.string isEqual:label] && editor.horizontallyResizable);
+        assert(!editor.textContainer.widthTracksTextView);
+        [editor.layoutManager ensureLayoutForTextContainer:editor.textContainer];
+        NSRect used = [editor.layoutManager usedRectForTextContainer:editor.textContainer];
+        assert(NSWidth(used) > NSWidth(picker.frame) && NSHeight(used) < NSHeight(picker.frame));
+        [editor insertText:@"embedding" replacementRange:editor.selectedRange];
+        assert([editor.string isEqual:@"embedding"]);
+        [editor doCommandBySelector:@selector(cancelOperation:)];
+        assert(!picker.isAccessibilityExpanded && [picker.selectedValue isEqual:model]);
+        assert(!events.count && !tray.panel.visible);
+    }
 }
 
 static void checkTraySuggestions(void) {
@@ -237,8 +318,7 @@ static void checkTraySuggestions(void) {
     [tray update:@{@"language":@"en", @"models":@[@"openai::general"], @"model":@"openai::general",
                    @"inlineModels":@[@"Apple Intelligence", @"ollama::small"],
                    @"inlineModel":@"Apple Intelligence", @"inlineEnabled":@YES}];
-    NSView *view = tray.popover.contentViewController.view;
-    window.contentView = view;
+    NSView *view = tray.panel.contentView;
     NSSwitch *toggle = nil;
     FLSelect *picker = nil;
     for (NSView *item in view.subviews) {
@@ -252,12 +332,20 @@ static void checkTraySuggestions(void) {
     assert([events.firstObject[@"value"] isEqual:@"0"]);
     [events removeAllObjects];
     assert([picker.selectedValue isEqual:@"Apple Intelligence"] && [picker accessibilityPerformShowMenu]);
-    NSTextView *editor = (NSTextView *)window.childWindows.firstObject.firstResponder;
+    NSTextView *editor = (NSTextView *)tray.panel.childWindows.firstObject.firstResponder;
     [editor selectAll:nil];
     [editor insertText:@"small" replacementRange:editor.selectedRange];
     [editor doCommandBySelector:@selector(insertNewline:)];
     assert(events.count == 1 && [events.firstObject[@"id"] isEqual:@"preset/inline/model"]);
     assert([events.firstObject[@"value"] isEqual:@"ollama::small"]);
+    [tray fitContent:view toHeight:480];
+    assert(NSHeight(tray.panel.frame) == 480 && NSHeight(view.frame) == 588);
+    assert(view.enclosingScrollView && tray.trayContent == view);
+    [view scrollPoint:NSMakePoint(0, 108)];
+    assert(NSMaxY(view.visibleRect) == 588);
+    [tray fitContent:view toHeight:900];
+    assert(tray.panel.contentView == view && NSHeight(tray.panel.frame) == 588);
+    assert(!tray.panel.visible);
     [events removeAllObjects];
 }
 
@@ -342,6 +430,53 @@ static void checkDashboardDock(FLTestApplication *app) {
     assert(events.count == 1 && [events.firstObject[@"id"] isEqual:@"quit"]);
 }
 
+static void checkRedrawFocus(void) {
+    NSDictionary *field = @{@"kind":@"field", @"id":@"host", @"text":@"Host", @"value":@"example"};
+    NSMutableDictionary *page = [@{@"page":@"settings", @"route":@"settings/general", @"title":@"Settings",
+        @"background":@"#FFFFFF", @"primary":@"#2463EB", @"accent":@"#DBE4FF", @"rail":@[],
+        @"widgets":@[field, @{@"kind":@"toggle", @"id":@"enabled", @"text":@"Enabled", @"value":@"1"},
+            @{@"kind":@"select", @"id":@"model", @"text":@"Model", @"value":@"a", @"options":@[@"a",@"b"]},
+            @{@"kind":@"editor", @"id":@"prompt", @"text":@"Prompt", @"value":@"example"}]} mutableCopy];
+    NSView *(^control)(NSString *) = ^NSView *(NSString *key) {
+        for (NSView *row in scroll.documentView.subviews) {
+            if (![row.identifier isEqual:key]) continue;
+            NSView *view = row.subviews.lastObject;
+            return [view isKindOfClass:NSScrollView.class] ? [(NSScrollView *)view documentView] : view;
+        }
+        return nil;
+    };
+    render(page.copy);
+    for (NSString *key in @[@"host", @"enabled", @"model", @"prompt"]) {
+        NSView *before = control(key);
+        assert(before && [window makeFirstResponder:before]);
+        BOOL text = [window.firstResponder isKindOfClass:NSTextView.class];
+        if (text) [(NSTextView *)window.firstResponder setSelectedRange:NSMakeRange(2, 3)];
+        render(page.copy);
+        NSView *after = control(key);
+        assert(after && before != after);
+        NSResponder *expected = [after isKindOfClass:NSTextField.class] ? [(NSTextField *)after currentEditor] : after;
+        assert(expected && window.firstResponder == expected);
+        if (text) assert(NSEqualRanges([(NSTextView *)expected selectedRange], NSMakeRange(2, 3)));
+    }
+    assert([window makeFirstResponder:control(@"host")]);
+    [(NSTextView *)window.firstResponder setSelectedRange:NSMakeRange(2, 3)];
+    NSMutableDictionary *shorter = field.mutableCopy;
+    shorter[@"value"] = @"x";
+    page[@"widgets"] = @[shorter, page[@"widgets"][1], page[@"widgets"][3]];
+    render(page.copy);
+    NSTextView *editor = (NSTextView *)[(NSTextField *)control(@"host") currentEditor];
+    assert([editor.string isEqual:@"x"] && NSEqualRanges(editor.selectedRange, NSMakeRange(1, 0)));
+    assert([window makeFirstResponder:control(@"prompt")]);
+    page[@"route"] = @"settings/other";
+    render(page.copy);
+    assert(window.firstResponder != control(@"prompt"));
+    assert([window makeFirstResponder:control(@"enabled")]);
+    page[@"locked"] = @YES;
+    render(page.copy);
+    assert(window.firstResponder != control(@"enabled"));
+    assert(!window.visible && !events.count);
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc == 2 && !strcmp(argv[1], "--worker")) return runFixtureWorker();
@@ -359,8 +494,10 @@ int main(int argc, const char *argv[]) {
             styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
         checkControls();
         checkPicker();
+        checkLongTrayModel();
         checkTraySuggestions();
         checkHistoryScroll();
+        checkRedrawFocus();
         checkEdit(@"editor", @"preset/set/preset/correction/prompt", @"key/correction");
         checkEdit(@"password", @"connect/api", @"switch");
         checkEdit(@"password", @"connect/secret", @"page");

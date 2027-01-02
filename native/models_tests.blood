@@ -1,0 +1,23 @@
+namespace fixlang
+
+test "stale local catalogs hide retrieval models without replacing saved selections" {
+    let s = State {}
+    let id = "text-embedding-nomic-embed-text-v1.5"
+    let stale = "lmstudio::$id"
+    let local: Vec<providers.Model> = [
+        providers.Model { provider: "lmstudio", id: id.clone(), name: "Nomic" },
+        providers.Model { provider: "lmstudio", id: "qwen/qwen3-4b", name: "Qwen" },
+    ]
+    put(mut s, "models/lmstudio", std.json.encode(local))
+    let ollama: Vec<providers.Model> = [providers.Model { provider: "ollama", id: "bge-reranker:latest", name: "BGE" }]
+    put(mut s, "models/ollama", std.json.encode(ollama))
+    put(mut s, "model", stale)
+    put(mut s, "inlineModel", stale)
+    assert models(s).len() == 1
+    assert models(s)[0] == "lmstudio::qwen/qwen3-4b"
+    assert inline_options(s) == models(s)
+    assert connected_model(s, stale) is .None
+    assert inline_model(s).is_empty()
+    assert get(s, "model", "") == stale
+    assert get(s, "inlineModel", "") == stale
+}

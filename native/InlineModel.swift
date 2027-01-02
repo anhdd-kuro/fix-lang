@@ -12,8 +12,15 @@ final class FLAppleCompletion: NSObject {
         ]), dependencies: []
     )
 
-    @objc static func available() -> Bool {
-        schema != nil && SystemLanguageModel.default.isAvailable
+    @objc static func availabilityStatus() -> String {
+        guard schema != nil else { return "adapterUnavailable" }
+        switch SystemLanguageModel.default.availability {
+        case .available: return "available"
+        case .unavailable(.modelNotReady): return "modelNotReady"
+        case .unavailable(.appleIntelligenceNotEnabled): return "appleIntelligenceNotEnabled"
+        case .unavailable(.deviceNotEligible): return "deviceNotEligible"
+        default: return "unavailable"
+        }
     }
 
     @objc static func cancel() {
@@ -24,7 +31,7 @@ final class FLAppleCompletion: NSObject {
     @objc(complete:input:reply:)
     static func complete(_ instructions: String, input: String, reply: @escaping (String) -> Void) {
         cancel()
-        guard let schema, available() else {
+        guard let schema, availabilityStatus() == "available" else {
             reply("")
             return
         }

@@ -8,7 +8,7 @@ NSColor *FLContrastInk(NSColor *fill);
 @property(nonatomic, readonly) NSInteger selectedSegment;
 - (NSSize)arrangeForWidth:(CGFloat)width joined:(BOOL)joined compact:(BOOL)compact
                       ink:(NSColor *)ink muted:(NSColor *)muted primary:(NSColor *)primary surface:(NSColor *)surface;
-+ (void)restoreFrom:(NSView *)previous to:(NSView *)current focus:(NSResponder *)focus;
++ (BOOL)restoreFrom:(NSView *)previous to:(NSView *)current focus:(NSResponder *)focus;
 @property(nonatomic, copy) NSArray<NSString *> *values;
 + (instancetype)choiceWithLabels:(NSArray<NSString *> *)labels
                           values:(NSArray<NSString *> *)values

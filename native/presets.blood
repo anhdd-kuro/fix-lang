@@ -384,6 +384,14 @@ fn preset_event(mut s: State, id: str, value: str) -> bool needs { Mac } {
         "delete" => remove_preset(mut s, target),
         "limit" | "mode" | "entropy" | "deny" => security_event(mut s, action, value),
         "inline" => {
+            if parts.len() > 3 {
+                let request = parts.len() == 4 && (target == "ocr" || target == "clipboard") && value == "1" &&
+                    parts[3] == s.prefs.active && local_inline_selected(s)
+                let operation = if target == "ocr" { "inline-screen" } else { "inline-clipboard" }
+                let permission = if request { send(operation, "request", "") } else { "" }
+                inline_context_event(mut s, parts, value, permission)
+                return true
+            }
             if parts.len() != 3 { return false }
             if target == "add" {
                 let apps = std.json.decode<Vec<Focus>>(send("choose-apps", "", "")) ?? []

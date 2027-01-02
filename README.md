@@ -4,7 +4,7 @@ FixLang is a native macOS menu-bar app for rewriting selected text. It uses Bloo
 
 ## Install or upgrade
 
-**Apple Silicon and macOS 15 or later are required for 0.41.0.** On older macOS versions, stay on [0.38.0](https://github.com/anhdd-kuro/fix-lang/releases/tag/v0.38.0).
+**Apple Silicon and macOS 15 or later are required for 0.42.0.** On older macOS versions, stay on [0.38.0](https://github.com/anhdd-kuro/fix-lang/releases/tag/v0.38.0).
 
 For a new installation run `brew install --cask anhdd-kuro/tap/fixlang` or download the [latest DMG](https://github.com/anhdd-kuro/fix-lang/releases/latest). Releases are ad-hoc signed. macOS may ask you to approve the app.
 
@@ -44,6 +44,8 @@ Ask AI accepts a question with optional selection or clipboard context. With aut
 In the menu bar, choose a model under **Suggestions in other apps** and turn on the switch. Use the sliders button to manage apps in **Settings → Autocomplete**. Select **Add apps…** to choose one or more installed apps. Grant Accessibility access in macOS. Try typing at the end of a TextEdit document. When a suggestion appears, press **Tab** for the next word, **Control+Tab** for everything visible or **Esc** to dismiss. Continue typing to replace the prediction.
 
 This feature starts off in every profile. Apple Intelligence runs on-device when available. Ollama and LM Studio require a server on this Mac. To send drafts to OpenRouter, turn on **Allow OpenRouter models** and choose a priced model. Read the [privacy and compatibility notes](native/README.md#suggestions-in-other-apps) before enabling it.
+
+In **Settings → Autocomplete**, [Extra context](native/README.md#extra-context) is off by default in each profile. You can enable nearby text, window text recognition, plain-text clipboard input, text after the cursor and style preferences. These options apply only to Apple Intelligence, Ollama and LM Studio. OpenRouter still receives only the draft before the cursor as writing context.
 
 ## Dashboard and privacy
 

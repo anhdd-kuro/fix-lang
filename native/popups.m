@@ -24,6 +24,23 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
 @end
 
 @implementation FLPopupButton
+- (void)drawRect:(NSRect)dirtyRect {
+    if (!self.imageHugsTitle || !self.title.length || !self.image) {
+        [super drawRect:dirtyRect];
+        return;
+    }
+    NSImage *icon = [self.image imageWithSymbolConfiguration:
+        [NSImageSymbolConfiguration configurationWithPaletteColors:@[self.contentTintColor]]];
+    NSAttributedString *title = self.attributedTitle;
+    CGFloat gap = 7;
+    CGFloat width = MIN(ceil(title.size.width), NSWidth(self.bounds) - 24 - icon.size.width - gap);
+    CGFloat x = floor((NSWidth(self.bounds) - width - icon.size.width - gap) / 2);
+    [icon drawInRect:NSMakeRect(x, floor(NSMidY(self.bounds) - icon.size.height / 2), icon.size.width, icon.size.height)
+            fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
+    CGFloat height = ceil(title.size.height);
+    [title drawInRect:NSMakeRect(x + icon.size.width + gap, floor(NSMidY(self.bounds) - height / 2), width, height)];
+}
+
 - (void)updateTrackingAreas {
     [super updateTrackingAreas];
     for (NSTrackingArea *area in self.trackingAreas)
@@ -102,7 +119,9 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
     label.font = FLFont(13, NSFontWeightSemibold);
     label.textColor = self.ink;
     label.lineBreakMode = NSLineBreakByTruncatingTail;
-    label.frame = frame;
+    CGFloat height = MAX(NSHeight(frame), ceil(label.intrinsicContentSize.height));
+    label.frame = NSMakeRect(NSMinX(frame), floor(NSMidY(frame) - height / 2), NSWidth(frame), height);
+    if (label.intrinsicContentSize.width > NSWidth(frame)) label.toolTip = text;
     [self addSubview:label];
     return label;
 }
@@ -161,20 +180,37 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
 - (void)drawTickMarks {}
 @end
 
-@interface FLTrayController : NSObject <NSPopoverDelegate>
+@interface FLTrayPanel : NSPanel
+@end
+
+@implementation FLTrayPanel
+- (BOOL)canBecomeKeyWindow { return YES; }
+- (void)cancelOperation:(id)sender { [self close]; }
+@end
+
+@interface FLTrayController : NSObject <NSWindowDelegate>
 @property(nonatomic, strong) NSStatusItem *item;
 @property(nonatomic) BOOL enablingSuggestions;
-@property(nonatomic, strong) NSPopover *popover;
+@property(nonatomic, strong) FLTrayPanel *panel;
+@property(nonatomic, strong) id outsideClick, globalClick;
 @end
 
 @implementation FLTrayController
 - (instancetype)initWithStatusItem:(BOOL)install {
     self = [super init];
     if (self) {
-        self.popover = [NSPopover new];
-        self.popover.behavior = NSPopoverBehaviorTransient;
-        self.popover.delegate = self;
-        self.popover.contentViewController = [NSViewController new];
+        self.panel = [[FLTrayPanel alloc] initWithContentRect:NSMakeRect(0, 0, 336, 588)
+            styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
+            backing:NSBackingStoreBuffered defer:NO];
+        self.panel.delegate = self;
+        self.panel.releasedWhenClosed = NO;
+        self.panel.hidesOnDeactivate = NO;
+        self.panel.level = NSPopUpMenuWindowLevel;
+        self.panel.opaque = NO;
+        self.panel.backgroundColor = NSColor.clearColor;
+        self.panel.hasShadow = YES;
+        self.panel.movable = NO;
+        self.panel.collectionBehavior = NSWindowCollectionBehaviorMoveToActiveSpace | NSWindowCollectionBehaviorFullScreenAuxiliary;
         if (!install) return self;
         self.item = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
         NSURL *url = [NSBundle.mainBundle URLForResource:@"tray" withExtension:@"png"];
@@ -189,21 +225,83 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
     return self;
 }
 
-- (void)popoverWillClose:(NSNotification *)notification {
-    for (NSView *item in self.popover.contentViewController.view.subviews)
+- (NSView *)trayContent {
+    NSView *content = self.panel.contentView;
+    return [content isKindOfClass:NSScrollView.class] ? [(NSScrollView *)content documentView] : content;
+}
+
+- (void)fitContent:(NSView *)view toHeight:(CGFloat)available {
+    CGFloat height = MIN(available, NSHeight(view.frame));
+    NSPoint offset = self.panel.visible ? self.trayContent.visibleRect.origin : NSZeroPoint;
+    NSSize size = NSMakeSize(NSWidth(view.frame), height);
+    if (height == NSHeight(view.frame)) {
+        [self.panel setContentSize:size];
+        self.panel.contentView = view;
+        return;
+    }
+    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, NSWidth(view.frame), height)];
+    scroll.drawsBackground = NO;
+    scroll.hasVerticalScroller = YES;
+    scroll.scrollerStyle = NSScrollerStyleOverlay;
+    scroll.wantsLayer = YES;
+    scroll.layer.cornerRadius = 16;
+    scroll.layer.masksToBounds = YES;
+    self.panel.contentView = scroll;
+    [self.panel setContentSize:size];
+    scroll.documentView = view;
+    [view scrollPoint:offset];
+}
+
+- (void)windowWillClose:(NSNotification *)notification {
+    [NSNotificationCenter.defaultCenter removeObserver:self name:NSWindowDidResignKeyNotification object:nil];
+    if (self.outsideClick) [NSEvent removeMonitor:self.outsideClick];
+    self.outsideClick = nil;
+    if (self.globalClick) [NSEvent removeMonitor:self.globalClick];
+    self.globalClick = nil;
+    for (NSView *item in self.trayContent.subviews)
         if ([item isKindOfClass:FLSelect.class]) [(FLSelect *)item cancelOperation:nil];
 }
 
+- (void)checkTrayFocus:(NSNotification *)notification {
+    // Let AppKit finish switching between the tray and its search panel.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!self.panel.visible || self.panel.keyWindow) return;
+        for (NSWindow *child in self.panel.childWindows)
+            if (child.keyWindow) return;
+        [self.panel close];
+    });
+}
+
 - (void)toggle:(NSButton *)sender {
-    if (self.popover.shown) [self.popover performClose:nil];
-    else {
-        FLAction(@"tray-open", @"");
-        [self.popover showRelativeToRect:sender.bounds ofView:sender preferredEdge:NSRectEdgeMinY];
-    }
+    if (self.panel.visible) { [self.panel close]; return; }
+    FLAction(@"tray-open", @"");
+    NSRect anchor = [sender.window convertRectToScreen:[sender convertRect:sender.bounds toView:nil]];
+    NSRect screen = NSInsetRect(sender.window.screen.visibleFrame, 4, 4);
+    [self fitContent:self.trayContent toHeight:NSHeight(screen)];
+    NSRect frame = self.panel.frame;
+    CGFloat x = round(NSMidX(anchor) - NSWidth(frame) / 2);
+    CGFloat y = MIN(NSMinY(anchor) - 4, NSMaxY(screen)) - NSHeight(frame);
+    [self.panel setFrameOrigin:NSMakePoint(MAX(NSMinX(screen), MIN(x, NSMaxX(screen) - NSWidth(frame))),
+                                          MAX(NSMinY(screen), y))];
+    [self.panel makeKeyAndOrderFront:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(checkTrayFocus:)
+        name:NSWindowDidResignKeyNotification object:nil];
+    __weak FLTrayController *weakSelf = self;
+    NSEventMask clicks = NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown | NSEventMaskOtherMouseDown;
+    self.globalClick = [NSEvent addGlobalMonitorForEventsMatchingMask:clicks handler:^(NSEvent *event) {
+        (void)event;
+        [weakSelf.panel close];
+    }];
+    self.outsideClick = [NSEvent addLocalMonitorForEventsMatchingMask:clicks handler:^NSEvent *(NSEvent *event) {
+        FLTrayController *tray = weakSelf;
+        if (event.window != tray.panel && event.window.parentWindow != tray.panel && event.window != tray.item.button.window)
+            [tray.panel close];
+        return event;
+    }];
 }
 
 - (void)navigate:(NSButton *)sender {
-    [self.popover performClose:nil];
+    [self.panel close];
     NSString *action = sender.identifier;
     if ([action isEqual:@"setup"]) {
         FLAction(@"setup", @"");
@@ -267,9 +365,12 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
     slider.accessibilityLabel = title;
     slider.accessibilityValueDescription = labels[index];
     [view addSubview:slider];
-    const CGFloat x[] = { 17, 86, 181, 262 };
+
     for (NSUInteger i = 0; i < labels.count; i++) {
-        FLPopupButton *label = [view button:labels[i] symbol:nil frame:NSMakeRect(x[i], 386, i == 2 ? 67 : 57, 24)
+        CGFloat center = NSMinX(slider.frame) + NSMidX([slider rectOfTickMarkAtIndex:i]);
+        CGFloat width = i == 2 ? 67 : 57;
+        CGFloat x = MAX(17, MIN(319 - width, round(center - width / 2)));
+        FLPopupButton *label = [view button:labels[i] symbol:nil frame:NSMakeRect(x, 386, width, 24)
                                      target:self action:@selector(changeEffort:)];
         label.tag = i;
         label.font = FLFont(12, i == index ? NSFontWeightSemibold : NSFontWeightRegular);
@@ -287,7 +388,7 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
     heading.toolTip = help;
     NSImageView *hint = [NSImageView imageViewWithImage:
         [NSImage imageWithSystemSymbolName:@"questionmark.circle" accessibilityDescription:help]];
-    hint.frame = NSMakeRect(29 + ceil(heading.intrinsicContentSize.width), y, 16, 16);
+    hint.frame = NSMakeRect(MIN(295, 29 + ceil(heading.intrinsicContentSize.width)), floor(NSMidY(heading.frame) - 8), 16, 16);
     hint.toolTip = help;
     hint.contentTintColor = view.muted;
     [view addSubview:hint];
@@ -307,7 +408,7 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
         picker.frame = frame;
         picker.placeholder = ja ? @"モデルを選択" : @"Choose a model";
         picker.accessibilityLabel = title;
-        picker.toolTip = model.length ? model : title;
+        if (!model.length) picker.toolTip = title;
         [view addSubview:picker];
     } else {
         NSView *field = [view surface:frame color:view.background radius:8];
@@ -333,9 +434,8 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
     [view surface:NSMakeRect(13, 436, 310, 89) color:view.card radius:12];
     NSString *title = ja ? @"ほかのアプリでの入力補完" : @"Suggestions in other apps";
     NSString *setup = data[@"inlineSetup"];
-    if (self.enablingSuggestions && setup.length) [self.popover performClose:nil];
+    if (self.enablingSuggestions && setup.length) [self.panel close];
     self.enablingSuggestions = NO;
-    [view label:setup.length ? setup : title frame:NSMakeRect(25, 450, 230, 20)];
     NSSwitch *toggle = [NSSwitch new];
     toggle.identifier = @"preset/inline/enabled";
     toggle.accessibilityLabel = title;
@@ -346,6 +446,19 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
     [toggle sizeToFit];
     [toggle setFrameOrigin:NSMakePoint(311 - NSWidth(toggle.frame), 459 - floor(NSHeight(toggle.frame)/2))];
     [view addSubview:toggle];
+    NSString *notice = setup.length ? setup : title;
+    NSTextField *status = [view label:notice frame:NSMakeRect(25, 449, NSMinX(toggle.frame) - 33, 20)];
+    status.accessibilityLabel = notice;
+    if (setup.length) status.toolTip = setup;
+    CGFloat pickerY = 479;
+    if (status.intrinsicContentSize.width > NSWidth(status.frame)) {
+        CGFloat lineHeight = ceil(status.intrinsicContentSize.height);
+        status.maximumNumberOfLines = 2;
+        status.lineBreakMode = NSLineBreakByWordWrapping;
+        status.cell.truncatesLastVisibleLine = YES;
+        status.frame = NSMakeRect(25, 461 - lineHeight, NSWidth(status.frame), 2 * lineHeight);
+        pickerY = 485;
+    }
 
     NSArray *options = data[@"inlineModels"] ?: @[];
     FLSelect *picker = [FLSelect selectWithLabels:FLModelLabels(options) values:options
@@ -355,9 +468,9 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
     picker.accessibilityLabel = ja ? @"入力補完モデル" : @"Suggestion model";
     picker.placeholder = options.count ? (ja ? @"モデルを選択" : @"Choose a model") :
         (ja ? @"利用可能なモデルなし" : @"No models available");
-    picker.frame = NSMakeRect(25, 479, 250, 32);
+    picker.frame = NSMakeRect(25, pickerY, 250, 32);
     [view addSubview:picker];
-    NSButton *settings = [view button:@"" symbol:setup.length ? @"exclamationmark.circle" : @"slider.horizontal.3" frame:NSMakeRect(279, 479, 32, 32)
+    NSButton *settings = [view button:@"" symbol:setup.length ? @"exclamationmark.circle" : @"slider.horizontal.3" frame:NSMakeRect(279, pickerY, 32, 32)
                                  target:self action:@selector(navigate:)];
     settings.identifier = @"inline-settings";
     settings.toolTip = setup.length ? setup : (ja ? @"アプリとモデルを設定" : @"Manage apps and models");
@@ -367,20 +480,24 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
 - (void)update:(NSDictionary *)data {
     BOOL ja = [data[@"language"] isEqual:@"ja"];
     FLContent *view = [[FLContent alloc] initWithData:data width:336 height:588];
-    [view button:ja ? @"  概要" : @"  Overview" symbol:@"square.grid.2x2" frame:NSMakeRect(9, 9, 104, 32)
-           target:self action:@selector(navigate:)].identifier = @"overview";
+    NSButton *overview = [view button:ja ? @"概要" : @"Overview" symbol:@"square.grid.2x2"
+                                 frame:NSMakeRect(13, 15, 104, 32)
+                                 target:self action:@selector(navigate:)];
+    overview.identifier = @"overview";
+    overview.imageHugsTitle = YES;
+    CGFloat width = ceil(overview.attributedTitle.size.width + overview.image.size.width) + 31;
+    [overview setFrameSize:NSMakeSize(MIN(width, 166), 32)];
     NSArray *actions = @[@"updates", @"settings", @"ask", @"quit"];
     NSArray *symbols = @[@"arrow.down.to.line", @"gearshape", @"sparkles", @"power"];
     NSArray *labels = ja ? @[@"アップデートを確認", @"設定を開く", @"AIに質問", @"FixLang を終了"]
                          : @[@"Check for updates", @"Open Settings", @"Ask AI", @"Quit FixLang"];
     for (NSInteger i = 0; i < 4; i++) {
-        NSButton *button = [view button:@"" symbol:symbols[i] frame:NSMakeRect(187 + i * 36, 9, 32, 32)
+        NSButton *button = [view button:@"" symbol:symbols[i] frame:NSMakeRect(183 + i * 36, 15, 32, 32)
                                  target:self action:@selector(navigate:)];
         button.identifier = actions[i];
         button.toolTip = labels[i];
         button.accessibilityLabel = labels[i];
     }
-    [view surface:NSMakeRect(0, 49, 336, 1) color:view.border radius:0];
 
     [view surface:NSMakeRect(13, 62, 310, 71) color:view.card radius:12];
     [view label:ja ? @"プロバイダー" : @"Providers" frame:NSMakeRect(25, 76, 286, 18)];
@@ -410,16 +527,22 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
     [self suggestions:data in:view japanese:ja];
     [view surface:NSMakeRect(13, 537, 310, 38) color:view.card radius:12];
     NSButton *profile = [view button:data[@"profile"] ?: @"" symbol:@"person.crop.circle"
-                               frame:NSMakeRect(16, 540, 304, 32) target:self action:@selector(navigate:)];
+                               frame:NSMakeRect(13, 537, 310, 38) target:self action:@selector(navigate:)];
+    profile.imageHugsTitle = YES;
+    profile.layer.cornerRadius = 12;
     profile.identifier = @"switch";
-    profile.toolTip = ja ? @"プロファイルを切り替え" : @"Switch profile";
-    profile.accessibilityLabel = [NSString stringWithFormat:@"%@, %@", profile.toolTip, profile.title];
-    self.popover.appearance = view.appearance;
-    NSView *previous = self.popover.shown ? self.popover.contentViewController.view : nil;
+    NSString *switchProfile = ja ? @"プロファイルを切り替え" : @"Switch profile";
+    profile.accessibilityLabel = [NSString stringWithFormat:@"%@, %@", switchProfile, profile.title];
+    profile.toolTip = profile.accessibilityLabel;
+    view.layer.cornerRadius = 16;
+    view.layer.masksToBounds = YES;
+    view.layer.borderWidth = 1;
+    view.layer.borderColor = view.border.CGColor;
+    self.panel.appearance = view.appearance;
+    NSView *previous = self.panel.visible ? self.trayContent : nil;
     NSResponder *focus = previous.window.firstResponder;
-    self.popover.contentViewController.view = view;
+    [self fitContent:view toHeight:previous ? NSHeight(self.panel.frame) : NSHeight(view.frame)];
     [FLChoice restoreFrom:previous to:view focus:focus];
-    self.popover.contentSize = view.frame.size;
 }
 @end
 
@@ -960,7 +1083,7 @@ NSView *FLPreview(NSDictionary *data, NSString *kind) {
     if ([kind isEqual:@"tray"]) {
         FLTrayController *tray = [[FLTrayController alloc] initWithStatusItem:NO];
         [tray update:data];
-        return tray.popover.contentViewController.view;
+        return tray.panel.contentView;
     }
     FLPopupController *popup = [FLPopupController new];
     popup.offscreen = YES;

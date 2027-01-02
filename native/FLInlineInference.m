@@ -2,7 +2,7 @@
 #import <dlfcn.h>
 
 @protocol FLOnDeviceModel
-+ (BOOL)available;
++ (NSString *)availabilityStatus;
 + (void)complete:(NSString *)instructions input:(NSString *)input reply:(void (^)(NSString *))reply;
 + (void)cancel;
 @end
@@ -30,20 +30,40 @@ static id readJSON(NSString *text) {
 static NSMutableURLRequest *inlineRequest(NSDictionary *spec) {
     NSURL *url = [NSURL URLWithString:spec[@"url"]];
     BOOL ollama = [url.path isEqual:@"/api/chat"];
+    BOOL raw = [url.path isEqual:@"/v1/completions"];
     BOOL local = [url.scheme isEqual:@"http"] && [url.host isEqual:@"127.0.0.1"] &&
         url.port.integerValue > 0 && url.port.integerValue <= 65535 &&
-        (ollama || [url.path isEqual:@"/v1/chat/completions"]);
+        (ollama || raw || [url.path isEqual:@"/v1/chat/completions"]);
     BOOL cloud = [url.absoluteString isEqual:@"https://openrouter.ai/api/v1/chat/completions"];
     if ((!local && !cloud) || url.user || url.password || url.query || url.fragment) return nil;
     NSMutableDictionary *body = [readJSON(spec[@"body"]) mutableCopy];
     if (!body) return nil;
-    if (ollama) {
+    if (raw) {
+        if (![body[@"model"] isKindOfClass:NSString.class] ||
+            ![[[[body[@"model"] componentsSeparatedByString:@"/"] lastObject] lowercaseString] isEqual:@"qwen3-1.7b"] ||
+            ![body[@"prompt"] isKindOfClass:NSString.class] || ![body[@"prompt"] length] || body[@"messages"]) return nil;
+        body[@"max_tokens"] = @16;
+        body[@"temperature"] = @0.1;
+        body[@"stop"] = @[@"\n", @".", @",", @"?", @"!", @"。", @"<|"];
+    } else if (ollama) {
         body[@"options"] = @{@"num_predict":@96, @"temperature":@0.1};
         body[@"think"] = @NO;
         body[@"format"] = @{@"type":@"object", @"properties":@{@"suggestion":@{@"type":@"string"}},
                             @"required":@[@"suggestion"]};
     } else {
         body[@"max_tokens"] = @96;
+        if (local) {
+            // Only LM Studio uses the loopback OpenAI-compatible endpoint.
+            body[@"chat_template_kwargs"] = @{@"enable_thinking":@NO};
+            body[@"response_format"] = @{
+                @"type":@"json_schema", @"json_schema":@{
+                    @"name":@"completion", @"strict":@YES, @"schema":@{
+                        @"type":@"object", @"properties":@{@"suggestion":@{@"type":@"string"}},
+                        @"required":@[@"suggestion"], @"additionalProperties":@NO
+                    }
+                }
+            };
+        }
     }
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
     request.timeoutInterval = local ? 20 : 6;
@@ -67,7 +87,14 @@ static NSMutableURLRequest *inlineRequest(NSDictionary *spec) {
     BOOL _apple;
 }
 
-+ (BOOL)onDeviceAvailable { return [appleModel() available]; }
++ (NSString *)onDeviceStatus {
+    if (@available(macOS 26.0, *)) {
+        return [appleModel() availabilityStatus] ?: @"adapterUnavailable";
+    }
+    return @"requiresMacOS26";
+}
+
++ (BOOL)onDeviceAvailable { return [[self onDeviceStatus] isEqual:@"available"]; }
 
 - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task
         willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLRequest *)request

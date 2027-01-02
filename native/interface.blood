@@ -63,6 +63,9 @@ fn base(s: State) -> View {
 fn inline_setup(s: State, trusted: bool, day: str) -> str {
     if !inline_enabled(s) { return "" }
     let model = inline_model(s)
+    if model.is_empty() && get(s, "inlineModel", "") == "system::on-device" {
+        return tr(s, "Apple Intelligence unavailable", "Apple Intelligence を利用できません")
+    }
     if model.is_empty() { return tr(s, "Choose a model", "モデルを選択") }
     if inline_apps(s).is_empty() { return tr(s, "Choose an app", "アプリを選択") }
     if !trusted { return tr(s, "Allow Accessibility access", "アクセシビリティを許可") }

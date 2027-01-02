@@ -44,7 +44,7 @@ def run_harness(directory, name, *sources, arguments=()):
     harness = str(Path(directory, name))
     subprocess.run(["/usr/bin/clang", "-fobjc-arc", "-Wall", "-Wextra", "-Werror",
                     f"tests/{name}.m", *sources, "-framework", "Cocoa", "-framework", "QuartzCore",
-                    "-framework", "UniformTypeIdentifiers", "-framework", "Security", "-framework", "LocalAuthentication", "-framework", "Carbon", "-lsqlite3", "-o", harness],
+                    "-framework", "UniformTypeIdentifiers", "-framework", "Security", "-framework", "LocalAuthentication", "-framework", "Carbon", "-framework", "ScreenCaptureKit", "-framework", "Vision", "-lsqlite3", "-o", harness],
                    cwd=Path(__file__).resolve().parent, check=True)
     subprocess.run([harness, *arguments], timeout=30, check=True)
 
@@ -52,7 +52,8 @@ def run_harness(directory, name, *sources, arguments=()):
 with TemporaryDirectory() as tmp:
     run_harness(tmp, "updater")
     run_harness(tmp, "inline-target")
-    run_harness(tmp, "edits", "FLInline.m", "FLInlineTarget.m", "FLInlineInference.m", "segments.m", "FLSelect.m", "charts.m", "shortcuts.m", "legacy-preferences.m",
+    run_harness(tmp, "inline-context", "FLInlineTarget.m")
+    run_harness(tmp, "edits", "FLInlineContext.m", "FLInline.m", "FLInlineTarget.m", "FLInlineInference.m", "segments.m", "FLSelect.m", "charts.m", "shortcuts.m", "legacy-preferences.m",
                 "migration.m", "legacy-secrets.m", "updater.m")
     print("Pending prompts, keys and endpoints commit before tray and shortcut actions.")
 
@@ -65,8 +66,11 @@ with TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Fixture) as serve
     assert "Text before the caret:" in requests[4]
     assert "What does it mean?" in requests[5] and "Selection" in requests[5]
     assert "Text before the caret:" in requests[6] and "Draft" in requests[6]
-    run_harness(tmp, "inline", "FLInlineTarget.m", arguments=[str(server.server_port)])
+    run_harness(tmp, "inline", "FLInlineContext.m", "FLInlineTarget.m", arguments=[str(server.server_port)])
     assert len(requests) == 8 and requests[-1].endswith("Synthetic draft")
     assert b"abcdefghijklmnopqrstuvw" not in Path(tmp, "history.sqlite").read_bytes()
-    assert len(list(Path(tmp).glob("*.png"))) == 46
-    print("Discovery, masking, combos, inline suggestions, Ask, SQLite, preferences and 46 UI crops passed.")
+    for locale in ("en", "ja"):
+        for section in ("context", "instructions", "apple"):
+            assert Path(tmp, f"{section}-light-{locale}.png").stat().st_size > 1024
+    assert len(list(Path(tmp).glob("*.png"))) == 52
+    print("Discovery, masking, combos, inline suggestions, Ask, SQLite, preferences and 52 UI crops passed.")

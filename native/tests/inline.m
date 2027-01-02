@@ -1,14 +1,63 @@
-#import "../FLInline.m"
-#import "../FLInlineInference.m"
+#import "../FLInlineContext.h"
 #include <assert.h>
 
+static void (^pending)(NSDictionary *);
+static NSString *recorded, *queued;
+static NSInteger clears;
+
+@interface SyntheticContext : FLInlineContext
+@end
+@implementation SyntheticContext
++ (void)collectForApp:(NSRunningApplication *)app field:(AXUIElementRef)field options:(NSDictionary *)options
+           completion:(void (^)(NSDictionary<NSString *, NSString *> *))completion {
+    assert(field && [options[@"apps"] containsObject:app.bundleIdentifier]);
+    pending = completion;
+}
++ (void)recordAccepted:(NSString *)text bundle:(NSString *)bundle {
+    assert([bundle isEqual:@"app.fixture"]);
+    recorded = text;
+}
++ (void)clear { clears++; recorded = nil; }
+@end
+
+#import "../FLInlineTarget.h"
+static NSRange fixtureTail;
+static NSInteger captures;
+@interface SyntheticTarget : FLInlineTarget
+- (instancetype)afterInserting:(NSString *)text;
+@end
+@implementation SyntheticTarget
+- (instancetype)afterInserting:(NSString *)text { (void)text; return nil; }
++ (BOOL)isFocusedField:(AXUIElementRef)field forApp:(NSRunningApplication *)app {
+    return field && app;
+}
++ (BOOL)readTailRange:(NSRange *)range field:(AXUIElementRef)field forApp:(NSRunningApplication *)app {
+    *range = fixtureTail;
+    return field && app && fixtureTail.location != NSNotFound;
+}
++ (instancetype)captureForApp:(NSRunningApplication *)app field:(AXUIElementRef)source midline:(BOOL)midline {
+    (void)app; (void)source; (void)midline;
+    captures++;
+    return nil;
+}
+@end
+
+#define CGEventSourceSecondsSinceLastEventType(state, type) 0.01
+#define FLInlineTarget SyntheticTarget
+#define FLInlineContext SyntheticContext
+#import "../FLInline.m"
+#undef FLInlineContext
+#undef FLInlineTarget
+#undef CGEventSourceSecondsSinceLastEventType
+#import "../FLInlineInference.m"
+
 void FLQueueEdit(NSString *identifier, NSString *value) {
-    (void)identifier; (void)value;
-    assert(false);
+    assert([identifier isEqual:@"inline-type"] && !queued);
+    queued = value;
 }
 
-@interface Draft : FLInlineTarget
-@property NSString *inserted;
+@interface Draft : SyntheticTarget
+@property NSString *inserted, *tail;
 @property BOOL stale;
 @property CGFloat width;
 @property BOOL timeout;
@@ -16,6 +65,7 @@ void FLQueueEdit(NSString *identifier, NSString *value) {
 @end
 
 @implementation Draft
+- (NSString *)suffix { return self.tail ?: @""; }
 - (NSRect)caret { return NSMakeRect(0, 0, 0, 16); }
 - (NSRect)bounds { return NSMakeRect(0, 0, _width + 4, 20); }
 - (BOOL)matchesCurrentFocus { return !_stale; }
@@ -25,7 +75,7 @@ void FLQueueEdit(NSString *identifier, NSString *value) {
     _inserted = text;
     return _timeout ? FLInsertUncertain : FLInsertSuccess;
 }
-- (FLInlineTarget *)afterInserting:(NSString *)text {
+- (instancetype)afterInserting:(NSString *)text {
     if (++_checks <= _delay) return nil;
     return [_inserted isEqual:text] ? self : nil;
 }
@@ -34,15 +84,18 @@ void FLQueueEdit(NSString *identifier, NSString *value) {
 @interface Preview : FLInline
 @end
 @implementation Preview
+- (void)configure:(NSArray *)apps { [self reset]; self.apps = apps; }
+- (NSString *)bundleIdentifier { return @"app.fixture"; }
 - (void)show:(NSString *)text { self.suggestion = text; }
 @end
 
 @interface PanelFixture : NSObject
 @property NSView *contentView;
+@property NSRect frame;
 @property BOOL isVisible, isOnActiveSpace;
 @end
 @implementation PanelFixture
-- (void)setFrame:(NSRect)frame display:(BOOL)display { (void)frame; (void)display; }
+- (void)setFrame:(NSRect)frame display:(BOOL)display { self.frame = frame; (void)display; }
 - (void)orderFrontRegardless {}
 - (void)orderOut:(id)sender { (void)sender; }
 @end
@@ -81,10 +134,136 @@ static void clipping(void) {
         [preview show:hidden];
         assert(!preview.suggestion);
     }
+    draft.width = 300;
+    draft.tail = @" world";
+    preview.target = draft;
+    [preview show:@" hello again"];
+    assert(NSMaxY(preview.panel.frame) < NSMinY(draft.caret));
+    assert([preview handleKey:Word] && [draft.inserted isEqual:@" hello"]);
+    [preview reset];
     draft.width = 20;
     preview.target = draft;
     [preview show:@" exceptionally"];
     assert(!preview.suggestion && ![preview handleKey:Word]);
+}
+
+static void contextCommands(void) {
+    Preview *preview = [Preview new];
+    preview.app = (NSRunningApplication *)preview;
+    NSString *config = @"{\"apps\":[\"app.fixture\"],\"midline\":true,\"personalize\":true,\"ocr\":\"true\"}";
+    [preview command:@"inline-config" token:@" Blocked " value:config];
+    assert([preview.blockedNames containsObject:@"blocked"] && clears == 1);
+    assert([preview.options[@"midline"] boolValue] && ![preview.options[@"ocr"] boolValue]);
+    Draft *draft = [Draft new];
+    draft.tail = @" world";
+    AXUIElementRef field = (AXUIElementRef)CFSTR("fixture");
+    preview.target = draft;
+    preview.token = @"old";
+    [preview collectContext:field];
+    [preview reset];
+    pending(@{});
+    assert(!queued && !preview.context && clears == 1);
+    preview.target = draft;
+    preview.token = @"stale";
+    [preview collectContext:field];
+    draft.stale = YES;
+    pending(@{});
+    assert(!queued && !preview.token);
+    draft.stale = NO;
+    preview.target = draft;
+    preview.token = @"current";
+    [preview collectContext:field];
+    pending(@{@"style":@"short", @"bundle":@"wrong", @"suffix":@"wrong"});
+    pending = nil;
+    assert([queued isEqual:@"current"]);
+    assert(![preview command:@"inline-context" token:@"old" value:@""].length);
+    NSString *json = [preview command:@"inline-context" token:queued value:@""];
+    NSDictionary *context = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+    NSDictionary *expected = @{@"bundle":@"app.fixture", @"suffix":@" world", @"style":@"short",
+        @"app":@"", @"title":@"", @"nearby":@"", @"ocr":@"", @"clipboard":@""};
+    assert([context isEqual:expected]);
+    queued = nil;
+    preview.suggestion = @" hello";
+    assert([preview handleKey:Whole] && !recorded);
+    [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+    assert([recorded isEqual:@" hello"] && !preview.target && !preview.token);
+    NSString *other = [config stringByReplacingOccurrencesOfString:@"midline" withString:@"clipboard"];
+    [preview command:@"inline-config" token:@" Blocked " value:other];
+    assert([recorded isEqual:@" hello"] && clears == 1);
+    draft.delay = 99;
+    preview.target = draft;
+    preview.suggestion = @" unverified";
+    assert([preview handleKey:Whole]);
+    [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+    assert([recorded isEqual:@" hello"] && !preview.token);
+    [preview command:@"inline-config" token:@"" value:@"[\"app.fixture\"]"];
+    assert(!recorded && clears == 2 && ![preview.options[@"midline"] boolValue]);
+    draft.tail = nil;
+    preview.target = draft;
+    preview.token = @"basic";
+    [preview collectContext:field];
+    assert([queued isEqual:@"basic"] && !pending && [preview.context containsString:@"app.fixture"]);
+    queued = nil;
+    preview.app = nil;
+}
+
+static void chromiumNotifications(void) {
+    Preview *preview = [Preview new];
+    preview.app = (NSRunningApplication *)preview;
+    preview.chromium = YES;
+    AXUIElementRef field = (AXUIElementRef)CFSTR("editor");
+    fixtureTail = NSMakeRange(3, 4);
+    [preview changed:field notification:kAXFocusedUIElementChangedNotification];
+    preview.focusTime = 0;
+    fixtureTail = NSMakeRange(4, 3);
+    [preview changed:field notification:kAXSelectedTextChangedNotification];
+    assert(!preview.debounce);
+    fixtureTail = NSMakeRange(7, 0);
+    [preview changed:field notification:kAXSelectedTextChangedNotification];
+    assert(!preview.debounce);
+    fixtureTail = NSMakeRange(8, 0);
+    [preview changed:field notification:kAXSelectedTextChangedNotification];
+    NSTimer *timer = preview.debounce;
+    assert(timer);
+    [preview changed:field notification:kAXSelectedTextChangedNotification];
+    assert(timer == preview.debounce);
+    fixtureTail = NSMakeRange(7, 1);
+    [preview changed:field notification:kAXSelectedTextChangedNotification];
+    assert(!preview.debounce && !timer.valid);
+    preview.focusTime = 0;
+    [preview changed:field notification:kAXValueChangedNotification];
+    timer = preview.debounce;
+    assert(timer);
+    [preview changed:field notification:kAXSelectedTextChangedNotification];
+    assert(preview.debounce == timer);
+    fixtureTail = NSMakeRange(8, 0);
+    [timer fire];
+    assert(!captures);
+    preview.focusTime = 0;
+    fixtureTail = NSMakeRange(9, 0);
+    [preview changed:(AXUIElementRef)CFSTR("another") notification:kAXSelectedTextChangedNotification];
+    assert(!preview.debounce);
+    [preview changed:NULL notification:kAXFocusedWindowChangedNotification];
+    assert(!preview.baselineField);
+    preview.focusTime = 0;
+    [preview changed:field notification:kAXSelectedTextChangedNotification];
+    assert(!preview.debounce);
+    preview.focusTime = 0;
+    fixtureTail = NSMakeRange(10, 0);
+    [preview changed:field notification:kAXSelectedTextChangedNotification];
+    assert(preview.debounce);
+    [preview.debounce fire];
+    assert(captures == 1);
+    NSInteger initial = clears;
+    [preview command:@"inline-config" token:@"" value:@"{\"apps\":[\"a\",\"b\"],\"profile\":\"one\"}"];
+    assert(!preview.baselineField && clears == initial + 1);
+    [preview command:@"inline-config" token:@"" value:@"{\"apps\":[\"b\",\"a\"],\"profile\":\"one\"}"];
+    assert(clears == initial + 1);
+    [preview command:@"inline-config" token:@"" value:@"{\"apps\":[\"a\",\"b\"],\"profile\":\"two\"}"];
+    assert(clears == initial + 2);
+    [preview command:@"inline-config" token:@"" value:@"{\"apps\":[],\"profile\":\"two\"}"];
+    assert(clears == initial + 3);
+    preview.app = nil;
 }
 
 static void notifications(void) {
@@ -181,6 +360,22 @@ static void transport(NSString *port) {
     NSURLRequest *cloud = inlineRequest(spec(@"https://openrouter.ai/api/v1/chat/completions"));
     body = [NSJSONSerialization JSONObjectWithData:cloud.HTTPBody options:0 error:nil];
     assert([body[@"max_tokens"] isEqual:@96]);
+    NSMutableDictionary *raw = [spec(@"http://127.0.0.1:4321/v1/completions") mutableCopy];
+    assert(!inlineRequest(raw));
+    raw[@"headers"] = @[@"Content-Type: application/json", @"Authorization: Bearer fixture"];
+    raw[@"body"] = @"{\"model\":\"Qwen/Qwen3-1.7B\",\"prompt\":\"Mình sẽ gửi \"}";
+    NSURLRequest *completion = inlineRequest(raw);
+    assert([completion.HTTPMethod isEqual:@"POST"] && [completion.URL.absoluteString isEqual:raw[@"url"]]);
+    assert([[completion valueForHTTPHeaderField:@"Authorization"] isEqual:@"Bearer fixture"]);
+    body = [NSJSONSerialization JSONObjectWithData:completion.HTTPBody options:0 error:nil];
+    assert([body[@"prompt"] isEqual:@"Mình sẽ gửi "] && [body[@"max_tokens"] isEqual:@16]);
+    assert([body[@"temperature"] isEqual:@0.1] && !body[@"messages"] && !body[@"response_format"]);
+    assert(([body[@"stop"] isEqual:@[@"\n", @".", @",", @"?", @"!", @"。", @"<|"]]));
+    for (NSString *endpoint in @[@"http://example.org:4321/v1/completions", @"https://openrouter.ai/api/v1/completions",
+            @"http://127.0.0.1:4321/v1/completions?x=1", @"http://user@127.0.0.1:4321/v1/completions"]) {
+        raw[@"url"] = endpoint;
+        assert(!inlineRequest(raw));
+    }
     FLInlineInference *inference = [FLInlineInference new];
     __block BOOL refused = NO;
     NSURLSession *session = NSURLSession.sharedSession;
@@ -206,7 +401,9 @@ static void transport(NSString *port) {
 int main(int argc, const char **argv) {
     @autoreleasepool {
         clipping();
+        contextCommands();
         notifications();
+        chromiumNotifications();
         keys();
         transport(argc > 1 ? [NSString stringWithUTF8String:argv[1]] : nil);
     }

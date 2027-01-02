@@ -9,6 +9,7 @@
 #import "BloodPalette.h"
 #import "FLSelect.h"
 #import "FLInline.h"
+#import "FLInlineContext.h"
 
 extern BOOL FLAllowUpdateLaunch(void);
 extern void FLCheckForUpdates(BOOL japanese);
@@ -158,7 +159,7 @@ static void addRail(FLRail *sidebar, NSDictionary *d, NSColor *foreground, NSCol
     BOOL dark = [d[@"dark"] boolValue];
     BOOL blood = FLIsBlood(color(d[@"primary"]));
     NSColor *ink = [background blendedColorWithFraction:dark ? 0.86 : 0.95 ofColor:foreground];
-    NSColor *muted = [background blendedColorWithFraction:dark ? 0.52 : 0.68 ofColor:foreground];
+    NSColor *muted = [background blendedColorWithFraction:dark ? 0.74 : 0.78 ofColor:foreground];
     NSColor *selected = [background blendedColorWithFraction:dark ? 0.04 : 0.09 ofColor:foreground];
     NSColor *hover = [background blendedColorWithFraction:dark ? 0.02 : 0.045 ofColor:foreground];
     if (blood) {
@@ -172,6 +173,7 @@ static void addRail(FLRail *sidebar, NSDictionary *d, NSColor *foreground, NSCol
         FLRailItem *button = [[FLRailItem alloc] initWithFrame:NSMakeRect(0, 0, width, 65)];
         button.title = @"";
         button.targetPage = item[@"id"];
+        button.identifier = [@"rail/" stringByAppendingString:button.targetPage];
         button.chosen = [button.targetPage isEqual:d[@"page"]];
         button.bordered = NO;
         button.target = button;
@@ -214,9 +216,20 @@ static void addRail(FLRail *sidebar, NSDictionary *d, NSColor *foreground, NSCol
 extern CGFloat FLLayoutWidgets(NSView *, NSArray *, NSColor *, NSColor *, NSColor *, NSColor *, NSColor *, BOOL);
 
 static void render(NSDictionary *d) {
-    CGFloat offset = [screen[@"route"] isEqual:d[@"route"]] ? scroll.contentView.bounds.origin.y : 0;
+    BOOL sameRoute = [screen[@"route"] isEqual:d[@"route"]];
+    CGFloat offset = sameRoute ? scroll.contentView.bounds.origin.y : 0;
     NSView *previous = [screen[@"page"] isEqual:d[@"page"]] ? window.contentView : nil;
     NSResponder *focus = window.firstResponder;
+    // AppKit detaches its shared field editor when we replace the content view.
+    NSRange selection = NSMakeRange(NSNotFound, 0);
+    if ([focus isKindOfClass:NSTextView.class]) {
+        NSTextView *editor = (NSTextView *)focus;
+        if (editor.isFieldEditor) focus = (NSResponder *)editor.delegate;
+        if (![focus isKindOfClass:NSSecureTextField.class]) selection = editor.selectedRange;
+    }
+    // A tab change replaces the route but keeps the segmented tab control.
+    if (!sameRoute && !([focus isKindOfClass:NSView.class] && [((NSView *)focus).superview isKindOfClass:FLChoice.class]))
+        focus = nil;
     screen = d;
     useTypography(d);
     BOOL dark = [d[@"dark"] boolValue];
@@ -280,7 +293,14 @@ static void render(NSDictionary *d) {
     scroll.documentView = doc;
     [root addSubview:scroll];
     [doc scrollPoint:NSMakePoint(0, offset)];
-    [FLChoice restoreFrom:previous to:root focus:focus];
+    BOOL restored = [FLChoice restoreFrom:previous to:root focus:focus];
+    if (restored && selection.location != NSNotFound && [window.firstResponder isKindOfClass:NSTextView.class]) {
+        NSTextView *editor = (NSTextView *)window.firstResponder;
+        NSUInteger length = editor.string.length;
+        selection.location = MIN(selection.location, length);
+        selection.length = MIN(selection.length, length - selection.location);
+        editor.selectedRange = selection;
+    }
     [window displayIfNeeded];
 }
 
@@ -508,6 +528,8 @@ static void worker(NSString *identifier, NSString *payload) {
 }
 
 static NSString *command(NSString *op, NSString *key, NSString *v) {
+    if ([op isEqual:@"inline-clipboard"]) return testing ? @"" : [FLInlineContext clipboardPermission:[key isEqual:@"request"]];
+    if ([op isEqual:@"inline-screen"]) return testing ? @"" : [FLInlineContext screenPermission:[key isEqual:@"request"]];
     if ([op hasPrefix:@"inline-"]) return testing ? @"" : FLInlineCommand(op, key, v);
     if([op isEqual:@"init"]) return start(v);
     if([op isEqual:@"next"]){
@@ -579,8 +601,15 @@ static NSString *command(NSString *op, NSString *key, NSString *v) {
     if ([op isEqual:@"test-suggestions"] && testing) {
         NSView *document = scroll.documentView;
         for (NSView *row in document.subviews) {
-            if (![row.identifier isEqual:@"preset/inline/enabled"]) continue;
-            [document scrollPoint:NSMakePoint(0, MAX(0, NSMinY(row.frame) - 54))];
+            NSControl *control = (NSControl *)row.subviews.lastObject;
+            if (!key.length) {
+                if (![control isKindOfClass:NSTextField.class] || ![control.stringValue hasPrefix:v]) continue;
+            } else {
+                if (![row.identifier isEqual:key]) continue;
+                if (v.length && (!control.enabled || ![control.stringValue isEqual:v])) return @"";
+            }
+            CGFloat inset = [control isKindOfClass:NSButton.class] && v.length ? 140 : 54;
+            [document scrollPoint:NSMakePoint(0, MAX(0, NSMinY(row.frame) - inset))];
             [window displayIfNeeded];
             return @"1";
         }

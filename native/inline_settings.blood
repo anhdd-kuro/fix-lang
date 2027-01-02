@@ -81,6 +81,106 @@ fn inline_add_app(mut s: State, bundle: str, name: str) {
     put(mut s, "inlineCustomApps", std.json.encode(custom))
 }
 
+fn refresh_inline_apple(mut s: State) needs { Mac } {
+    s.apple_status = send("inline-apple-status", "", "")
+    s.on_device = s.apple_status == "available"
+}
+
+priv fn apple_unavailable(s: State) -> str {
+    match s.apple_status {
+        "modelNotReady" => tr(s, "The Apple Intelligence model isn’t ready. Check that macOS and Siri use the same language, then reopen this tab to refresh.", "Apple Intelligence のモデルはまだ使用できません。macOS と Siri の言語が同じか確認し、このタブを開き直してください。"),
+        "appleIntelligenceNotEnabled" => tr(s, "Turn on Apple Intelligence in System Settings.", "システム設定で Apple Intelligence をオンにしてください。"),
+        "deviceNotEligible" => tr(s, "This Mac doesn’t support Apple Intelligence.", "この Mac は Apple Intelligence に対応していません。"),
+        "requiresMacOS26" => tr(s, "Apple Intelligence suggestions require macOS 26 or later.", "Apple Intelligence による入力補完には macOS 26 以降が必要です。"),
+        "adapterUnavailable" => tr(s, "FixLang couldn’t load Apple Intelligence support.", "Apple Intelligence の連携機能を読み込めませんでした。"),
+        _ => tr(s, "Apple Intelligence is unavailable.", "Apple Intelligence を利用できません。"),
+    }
+}
+
+fn local_inline_selected(s: State) -> bool {
+    let model = inline_model(s)
+    model == "system::on-device" || model.starts_with("ollama::") || model.starts_with("lmstudio::")
+}
+
+priv fn inline_app_selected(s: State, app: InlineApp) -> bool {
+    app.custom || get(s, "inlineApp/${app.bundle}", "0") == "1"
+}
+
+fn inline_context_event(mut s: State, parts: Vec<str>, value: str, permission: str) {
+    if parts.len() < 4 || parts[3] != s.prefs.active || !local_inline_selected(s) { return }
+    let action = parts[2].clone()
+    if action == "instruction" {
+        let key = "inlineInstruction"
+        if parts.len() == 5 {
+            let bundle = parts[4].clone()
+            if !supported_inline_apps(s).any({ app => app.bundle == bundle && inline_app_selected(s, app) && !inline_blocked(s, app) }) { return }
+            key.push("/$bundle")
+        } else if parts.len() != 4 { return }
+        let instruction = value.trim()
+        if transforms.oversized(instruction, 512) {
+            s.notice = tr(s, "Shorten the writing instruction to 512 UTF-16 units or fewer.", "文章の指示は 512 UTF-16 コード単位以内にしてください。")
+            return
+        }
+        if !instruction.is_empty() && !inline_safe(instruction) {
+            s.notice = tr(s, "Instruction not saved. Remove possible secrets and try again.", "指示を保存できませんでした。機密情報の可能性がある部分を削除してから、もう一度お試しください。")
+            return
+        }
+        put(mut s, key, instruction)
+        return
+    }
+    if parts.len() != 4 || (value != "0" && value != "1") { return }
+    if !inline_context_flags().contains(action) { return }
+    if action == "ocr" && value == "1" && permission != "1" {
+        s.notice = tr(s, "Allow screen recording for FixLang in System Settings, then try again.", "システム設定で FixLang の画面収録を許可してから、もう一度お試しください。")
+        return
+    }
+    if action == "clipboard" && value == "1" && permission != "1" {
+        if permission == "empty" {
+            s.notice = tr(s, "Copy a short, harmless phrase as plain text, then turn on clipboard access again.", "機密情報を含まない短い文を標準テキストでコピーし、クリップボードの使用をもう一度オンにしてください。")
+            return
+        }
+        s.notice = tr(s, "Choose “Always Allow” for FixLang in macOS Pasteboard settings, then try again.", "macOS のペーストボード設定で FixLang を「常に許可」にしてから、もう一度お試しください。")
+        return
+    }
+    put(mut s, "inlineContext/$action", value)
+}
+
+priv fn inline_context_flags() -> Vec<str> {
+    ["window", "ocr", "clipboard", "personalize", "midline"]
+}
+
+priv fn inline_context_rows(s: State, mut rows: Vec<Widget>) {
+    let local = local_inline_selected(s)
+    rows.push(Widget { kind: "section", text: tr(s, "Extra context", "追加のコンテキスト") })
+    rows.push(Widget { kind: "note", text: tr(s,
+        "Extra context and instructions are off for cloud models. Choose Apple Intelligence or an offline model. Make sure Ollama or LM Studio runs entirely offline.",
+        "クラウドモデルでは追加情報と指示は使われません。Apple Intelligence またはオフラインモデルを選び、Ollama や LM Studio が外部に通信しないことを確認してください。") })
+    for flag in inline_context_flags() {
+        let label = match flag {
+            "window" => tr(s, "Use the app name, window title and nearby text", "アプリ名、ウインドウ名、周辺のテキストを使用"),
+            "ocr" => tr(s, "Read visible text in the current window (OCR)", "現在のウインドウ内の文字を読み取る（OCR）"),
+            "clipboard" => tr(s, "Use plain text from the clipboard without pasting", "クリップボードのテキストを貼り付けずに参照"),
+            "personalize" => tr(s, "Adapt length and punctuation per app", "アプリごとに長さと句読点を調整"),
+            _ => tr(s, "Use text after the cursor", "カーソルの後のテキストを使用"),
+        }
+        rows.push(Widget { kind: "toggle", id: "preset/inline/$flag/${s.prefs.active}", text: label,
+            value: if local && get(s, "inlineContext/$flag", "0") == "1" { "1" } else { "0" },
+            extra: if local { "" } else { "disabled" } })
+    }
+    if !local { return }
+    rows.push(Widget { kind: "note", text: tr(s,
+        "FixLang keeps only length and punctuation counts from accepted suggestions in memory for this session. It never saves the text.",
+        "採用した候補の長さと句読点の集計だけをセッション中のメモリに保持します。文章は保存しません。") })
+    rows.push(Widget { kind: "section", text: tr(s, "Writing instructions (optional)", "文章の指示（任意）") })
+    rows.push(Widget { kind: "field", id: "preset/inline/instruction/${s.prefs.active}",
+        text: tr(s, "All selected apps", "選択したすべてのアプリ"), value: get(s, "inlineInstruction", "") })
+    for app in supported_inline_apps(s) {
+        if !inline_app_selected(s, app) || inline_blocked(s, app) { continue }
+        rows.push(Widget { kind: "field", id: "preset/inline/instruction/${s.prefs.active}/${app.bundle}",
+            text: tr(s, app.name, app.japanese), value: get(s, "inlineInstruction/${app.bundle}", "") })
+    }
+}
+
 fn inline_enabled(s: State) -> bool {
     get(s, "inlineEnabled", "0") == "1"
 }
@@ -137,7 +237,7 @@ fn inline_apps(s: State) -> Vec<str> {
     if !inline_enabled(s) || inline_model(s).is_empty() { return [] }
     let enabled: Vec<str> = []
     for app in supported_inline_apps(s) {
-        if (app.custom || get(s, "inlineApp/${app.bundle}", "0") == "1") && !inline_blocked(s, app) {
+        if inline_app_selected(s, app) && !inline_blocked(s, app) {
             enabled.push(app.bundle.clone())
         }
     }
@@ -164,11 +264,18 @@ fn inline_setting_event(mut s: State, target: str, value: str) {
     }
     if target == "model" {
         if value == "Apple Intelligence" && s.on_device { put(mut s, "inlineModel", "system::on-device") }
-        else if available_inline_model(s, value) { put(mut s, "inlineModel", value) }
+        else if available_inline_model(s, value) {
+            put(mut s, "inlineModel", value)
+            if value.starts_with("openrouter::") {
+                put(mut s, "inlineContext/clipboard", "0")
+                put(mut s, "inlineContext/ocr", "0")
+            }
+        }
         return
     }
     for app in supported_inline_apps(s) {
         if app.bundle != target { continue }
+        if value == "0" { let _ = s.prefs.settings.remove("${s.prefs.active}/inlineInstruction/$target") }
         if app.custom {
             if value == "0" {
                 let custom = custom_inline_apps(s)
@@ -225,12 +332,15 @@ fn inline_settings(s: State, mut rows: Vec<Widget>, trusted: bool) {
     let selected = inline_label(s)
     let no_models = options.is_empty()
     let has_cloud = options.any { option => option.starts_with("openrouter::") }
-    let unavailable = selected.is_empty() && !get(s, "inlineModel", "").is_empty()
+    let saved = get(s, "inlineModel", "")
+    let unavailable = selected.is_empty() && !saved.is_empty()
     rows.push(Widget {
         kind: "select", id: "preset/inline/model", text: tr(s, "Model", "モデル"),
         value: selected.clone(), options: move options,
-        extra: if unavailable { tr(s, "Model unavailable", "モデルを利用できません") } else { "" }
+        extra: if unavailable && saved == "system::on-device" { tr(s, "Apple Intelligence unavailable", "Apple Intelligence を利用できません") }
+            else if unavailable { tr(s, "Model unavailable", "モデルを利用できません") } else { "" }
     })
+    if !s.on_device { rows.push(Widget { kind: "note", text: apple_unavailable(s) }) }
     if inline_cloud_cap(s) > 0.0 && !has_cloud {
         rows.push(Widget { kind: "note", text: tr(s,
             "Only OpenRouter models with known prices appear. Connect or refresh models in General.",
@@ -250,7 +360,7 @@ fn inline_settings(s: State, mut rows: Vec<Widget>, trusted: bool) {
     for app in supported_inline_apps(s) {
         let name = tr(s, app.name, app.japanese)
         let blocked = inline_blocked(s, app)
-        let enabled = app.custom || get(s, "inlineApp/${app.bundle}", "0") == "1"
+        let enabled = inline_app_selected(s, app)
         rows.push(Widget {
             kind: "toggle", id: "preset/inline/${app.bundle}",
             text: if blocked { tr(s, "$name (blocked in Security)", "$name（保護設定でブロック中）") } else { name },
@@ -262,4 +372,5 @@ fn inline_settings(s: State, mut rows: Vec<Widget>, trusted: bool) {
     rows.push(Widget { kind: "note", text: tr(s,
         "Tab accepts one word. Control+Tab accepts the full suggestion. Esc dismisses it.",
         "Tab で 1 語、Control+Tab で候補全体を挿入します。Esc で候補を閉じます。") })
+    inline_context_rows(s, mut rows)
 }
