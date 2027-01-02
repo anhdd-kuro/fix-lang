@@ -191,9 +191,13 @@ fn inline_cloud_cap(s: State) -> f64 {
     if cap > 0.0 && cap <= 100.0 { cap } else { 0.0 }
 }
 
+fn inline_cloud(provider: str) -> bool {
+    provider == "openrouter" || provider == "openai" || provider == "anthropic"
+}
+
 priv fn inline_provider(s: State, provider: str) -> bool {
-    if provider == "openrouter" {
-        return inline_cloud_cap(s) > 0.0 && get(s, "stored/openrouter/api", "") == "1"
+    if inline_cloud(provider) {
+        return inline_cloud_cap(s) > 0.0 && get(s, "stored/$provider/api", "") == "1"
     }
     if provider != "ollama" && provider != "lmstudio" { return false }
     let host = connection_host(s, provider)
@@ -208,9 +212,9 @@ priv fn inline_candidate(model: providers.Model) -> bool {
     for ch in id.chars() {
         if ch <= 32 || ch == 127 { return false }
     }
-    if model.provider == "openrouter" {
+    if inline_cloud(model.provider) {
         let reply = providers.Reply { model: id.clone() }
-        return providers.estimate("openrouter", reply, [model.clone()]).status == "ok"
+        return inline_cost(model.provider, reply, [model.clone()]).status == "ok"
     }
     !std.text.ascii_lower_str(id).contains("cloud")
 }
@@ -257,7 +261,7 @@ fn inline_setting_event(mut s: State, target: str, value: str) {
             if cap >= 0.0 && cap <= 100.0 { put(mut s, "inlineCap", value.trim()) }
             else { s.notice = tr(s, "Enter an amount from 0 to 100 USD.", "0〜100 ドルの金額を入力してください。") }
         }
-        if inline_cloud_cap(s) == 0.0 && get(s, "inlineModel", "").starts_with("openrouter::") {
+        if inline_cloud_cap(s) == 0.0 && inline_cloud(get(s, "inlineModel", "").split("::")[0]) {
             put(mut s, "inlineModel", "")
         }
         return
@@ -266,7 +270,7 @@ fn inline_setting_event(mut s: State, target: str, value: str) {
         if value == "Apple Intelligence" && s.on_device { put(mut s, "inlineModel", "system::on-device") }
         else if available_inline_model(s, value) {
             put(mut s, "inlineModel", value)
-            if value.starts_with("openrouter::") {
+            if inline_cloud(value.split("::")[0]) {
                 put(mut s, "inlineContext/clipboard", "0")
                 put(mut s, "inlineContext/ocr", "0")
             }
@@ -293,7 +297,7 @@ fn inline_options(s: State) -> Vec<str> {
     let options: Vec<str> = []
     if s.on_device { options.push("Apple Intelligence") }
     let seen: Set<str> = Set.new()
-    for provider in ["ollama", "lmstudio", "openrouter"] {
+    for provider in ["ollama", "lmstudio", "openrouter", "openai", "anthropic"] {
         if !inline_provider(s, provider) { continue }
         for model in catalog(s, provider) {
             if model.provider != provider { continue }
@@ -313,13 +317,13 @@ fn inline_settings(s: State, mut rows: Vec<Widget>, trusted: bool) {
     })
     let cloud = get(s, "inlineCloud", "0") == "1"
     rows.push(Widget {
-        kind: "toggle", id: "preset/inline/cloud", text: tr(s, "Allow OpenRouter models", "OpenRouter モデルを許可"),
+        kind: "toggle", id: "preset/inline/cloud", text: tr(s, "Allow cloud models", "クラウドモデルを許可"),
         value: if cloud { "1" } else { "0" }
     })
     if cloud {
         rows.push(Widget { kind: "note", text: tr(s,
-            "With an OpenRouter model, text is sent to the cloud as you type. Secret checks can miss partial passwords and keys.",
-            "OpenRouter のモデルを選ぶと入力中の文章がクラウドに送信されます。入力途中のパスワードやキーは検出できない場合があります。") })
+            "As you type, text goes to the selected provider (OpenAI, Anthropic or OpenRouter). Secret checks can miss partial passwords and keys.",
+            "入力中の文章は選択したサービス（OpenAI、Anthropic、OpenRouter）に送信されます。入力途中のパスワードやキーは検出できない場合があります。") })
         rows.push(Widget {
             kind: "field", id: "preset/inline/cap", text: tr(s, "Daily estimate limit (USD)", "1 日の見積額の上限（USD）"),
             value: get(s, "inlineCap", "1")
@@ -331,7 +335,7 @@ fn inline_settings(s: State, mut rows: Vec<Widget>, trusted: bool) {
     let options = inline_options(s)
     let selected = inline_label(s)
     let no_models = options.is_empty()
-    let has_cloud = options.any { option => option.starts_with("openrouter::") }
+    let has_cloud = options.any { option => inline_cloud(option.split("::")[0]) }
     let saved = get(s, "inlineModel", "")
     let unavailable = selected.is_empty() && !saved.is_empty()
     rows.push(Widget {
@@ -343,19 +347,19 @@ fn inline_settings(s: State, mut rows: Vec<Widget>, trusted: bool) {
     if !s.on_device { rows.push(Widget { kind: "note", text: apple_unavailable(s) }) }
     if inline_cloud_cap(s) > 0.0 && !has_cloud {
         rows.push(Widget { kind: "note", text: tr(s,
-            "Only OpenRouter models with known prices appear. Connect or refresh models in General.",
-            "料金がわかる OpenRouter モデルのみ表示されます。「一般」で接続するか、モデルを更新してください。") })
+            "Connect OpenAI, Anthropic or OpenRouter in General and refresh models. Only models with known prices appear.",
+            "「一般」で OpenAI、Anthropic、OpenRouter のいずれかに接続し、モデルを更新してください。料金がわかるモデルのみ表示されます。") })
     } else if no_models {
         rows.push(Widget { kind: "note", text: tr(s,
-            "In General, connect to Ollama or LM Studio on this Mac.",
-            "「一般」でこの Mac の Ollama または LM Studio に接続してください。") })
+            "Allow cloud models or connect to Ollama or LM Studio in General.",
+            "クラウドモデルを許可するか、「一般」で Ollama または LM Studio に接続してください。") })
     }
     rows.push(Widget { kind: "note", text: tr(s,
         "The model receives up to 512 UTF-16 code units before the cursor in selected apps. Use only offline models with Ollama or LM Studio.",
         "選択したアプリでカーソル直前の最大 512 UTF-16 コード単位をモデルに送信します。Ollama と LM Studio ではオフラインモデルのみを使用してください。") })
     if !trusted {
         rows.push(Widget { kind: "row", id: "access", text: tr(s, "Allow Accessibility access", "アクセシビリティを許可"),
-            value: tr(s, "Read text and insert suggestions in selected apps", "選択したアプリでテキストを読み取り、候補を挿入します"), extra: "↗" })
+            value: tr(s, "If already enabled, remove FixLang and add it again.", "許可済みの場合は FixLang を削除して再追加してください。"), extra: "↗" })
     }
     for app in supported_inline_apps(s) {
         let name = tr(s, app.name, app.japanese)
@@ -370,7 +374,7 @@ fn inline_settings(s: State, mut rows: Vec<Widget>, trusted: bool) {
     }
     rows.push(Widget { kind: "button", id: "preset/inline/add", text: tr(s, "Add apps…", "アプリを追加…") })
     rows.push(Widget { kind: "note", text: tr(s,
-        "Tab accepts one word. Control+Tab accepts the full suggestion. Esc dismisses it.",
-        "Tab で 1 語、Control+Tab で候補全体を挿入します。Esc で候補を閉じます。") })
+        "Pause at the end of a document to see a suggestion. Tab accepts one word. Control+Tab accepts the full suggestion. Esc dismisses it.",
+        "文末で入力を止めると候補が表示されます。Tab で 1 語、Control+Tab で候補全体を挿入します。Esc で候補を閉じます。") })
     inline_context_rows(s, mut rows)
 }

@@ -133,30 +133,49 @@ priv fn inline_scan(prefix: str) -> bool {
     !transforms.guard(prefix, "", "confirm-entropy", "").confirm
 }
 
+// Standard USD per million tokens for short prompts. Direct APIs list IDs
+// without prices. Never infer a rate from a prefix or another provider.
+fn inline_cost(provider: str, reply: providers.Reply, models: Vec<providers.Model>) -> providers.Cost {
+    if provider == "openrouter" { return providers.estimate(provider, reply, models) }
+    let input = reply.input_tokens.to_f64()
+    let output = reply.output_tokens.to_f64()
+    let amount = match "$provider::${reply.model}" {
+        "openai::gpt-5.4-nano" | "openai::gpt-5.4-nano-2026-03-17" => input * 0.2 + output * 1.25,
+        "openai::gpt-5.4-mini" | "openai::gpt-5.4-mini-2026-03-17" => input * 0.75 + output * 4.5,
+        "openai::gpt-4.1-mini" | "openai::gpt-4.1-mini-2025-04-14" => input * 0.4 + output * 1.6,
+        "anthropic::claude-haiku-4-5" | "anthropic::claude-haiku-4-5-20251001" => input + output * 5.0,
+        "anthropic::claude-sonnet-4-6" => input * 3.0 + output * 15.0,
+        "anthropic::claude-haiku-5-5" => input * 0.1 + output * 0.5,
+        "anthropic::claude-sonnet-5-6" => input * 2.0 + output * 10.0,
+        _ => return providers.Cost {},
+    }
+    providers.Cost { status: "ok", usd: amount / 1000000.0 }
+}
+
 // Reserve before dispatch, even for requests cancelled by more typing.
 // Estimate with one token per UTF-8 byte, framing overhead and the output cap.
-priv fn inline_reservation(s: State, model: str, bytes: u64, used: f64) -> Option<f64> {
+priv fn inline_reservation(s: State, provider: str, model: str, bytes: u64, used: f64) -> Option<f64> {
     let cap = inline_cloud_cap(s)
     if cap <= 0.0 || !std.f64.is_finite(used) || used < 0.0 || used >= cap { return .None }
     let reply = providers.Reply { model: model.clone(), input_tokens: bytes + 128, output_tokens: 96 }
-    let cost = providers.estimate("openrouter", reply, catalog(s, "openrouter"))
+    let cost = inline_cost(provider, reply, catalog(s, provider))
     if cost.status != "ok" || used + cost.usd > cap { return .None }
     .Some(used + cost.usd)
 }
 
-fn inline_limit_reached(s: State, model: str, day: str) -> bool {
+fn inline_limit_reached(s: State, provider: str, model: str, day: str) -> bool {
     let used = std.num.parse_f64(get(s, "inline/$day", "0")) ?? -1.0
     // A single ASCII byte is the shortest valid prefix. Only serialize the body locally.
-    let config = providers.Config { provider: "openrouter", key: "estimate" }
+    let config = providers.Config { provider: provider.clone(), key: "estimate" }
     let input = transforms.user("autocomplete", "", "a", "")
     let request = providers.chat_request(config, model, transforms.prompt("autocomplete"), input, "none")
-    inline_reservation(s, model, request.body.len(), used).is_none()
+    inline_reservation(s, provider, model, request.body.len(), used).is_none()
 }
 
-priv fn reserve_inline(mut s: State, model: str, bytes: u64) -> bool needs { Mac, std.sys.Clock } {
+priv fn reserve_inline(mut s: State, provider: str, model: str, bytes: u64) -> bool needs { Mac, std.sys.Clock } {
     let key = "inline/${day_key()}"
     let used = std.num.parse_f64(get(s, key, "0")) ?? -1.0
-    let .Some(amount) = inline_reservation(s, model, bytes, used) else { return false }
+    let .Some(amount) = inline_reservation(s, provider, model, bytes, used) else { return false }
     let previous = s.prefs.clone()
     put(mut s, key, "$amount")
     if send("save", "", std.json.encode(s.prefs)) == "1" { return true }
@@ -226,9 +245,10 @@ priv fn dispatch_inline(mut s: State, token: str, prefix: str, parts: Vec<str>, 
         config.host = "127.0.0.1"
         config.port = std.num.parse_u64(connection_port(s, provider)) ?? 65536
     }
-    if provider == "openrouter" || (provider == "lmstudio" && get(s, "stored/lmstudio/api", "") == "1") {
+    if provider == "openai" { config.project = get(s, "project/openai", "") }
+    if inline_cloud(provider) || (provider == "lmstudio" && get(s, "stored/lmstudio/api", "") == "1") {
         config.key = send("automatic-secret", slot(s, provider, "api"), "")
-        if config.key.is_empty() { return false }
+        if config.key.is_empty() { let _ = send("inline-diagnostic", token, "key-unavailable"); return false }
     }
     let request = if inline_raw(provider, model) {
         inline_raw_request(config, model, prefix, context)
@@ -236,8 +256,11 @@ priv fn dispatch_inline(mut s: State, token: str, prefix: str, parts: Vec<str>, 
         let prompts = inline_prompts(parts, prefix, context)
         providers.chat_request(config, model, prompts[0], prompts[1], "none")
     }
-    if !request.error.is_empty() { return false }
-    if provider == "openrouter" && !reserve_inline(mut s, model, request.body.len()) { return false }
+    if !request.error.is_empty() { let _ = send("inline-diagnostic", token, "request-rejected"); return false }
+    if inline_cloud(provider) && !reserve_inline(mut s, provider, model, request.body.len()) {
+        let _ = send("inline-diagnostic", token, "budget-unavailable")
+        return false
+    }
     let payload = InlineRequest { url: request.url.clone(), headers: request.headers.clone(), body: request.body.clone() }
     send("inline-request", token, std.json.encode(payload)) == "1"
 }
@@ -262,6 +285,7 @@ fn inline_event(mut s: State, event: Event) needs { Mac, std.sys.Clock } {
         } else {
             let body = send("inline-body", token, "")
             suggestion = inline_gap(inline_reply(parts, prefix, body), context.suffix)
+            if suggestion.is_empty() { let _ = send("inline-diagnostic", token, "no-suggestion") }
         }
     }
     let _ = send("inline-show", token, suggestion)
@@ -344,12 +368,12 @@ test "a cloud reservation includes cancelled attempts and rejects unknown prices
     put(mut s, "models/openrouter", std.json.encode(list))
     put(mut s, "inlineCloud", "1")
     put(mut s, "inlineCap", "1")
-    assert inline_reservation(s, "model", 180, 0.0) == .Some(0.5)
-    assert inline_reservation(s, "missing", 180, 0.0) is .None
-    assert inline_reservation(s, "model", 180, 0.6) is .None
-    assert inline_reservation(s, "model", 180, -1.0) is .None
+    assert inline_reservation(s, "openrouter", "model", 180, 0.0) == .Some(0.5)
+    assert inline_reservation(s, "openrouter", "missing", 180, 0.0) is .None
+    assert inline_reservation(s, "openrouter", "model", 180, 0.6) is .None
+    assert inline_reservation(s, "openrouter", "model", 180, -1.0) is .None
     put(mut s, "inlineCap", "0")
-    assert inline_reservation(s, "model", 180, 0.0) is .None
+    assert inline_reservation(s, "openrouter", "model", 180, 0.0) is .None
 }
 
 test "inline context rechecks each source, bundle and profile instructions" {
@@ -513,4 +537,52 @@ test "inline raw replies allow distinct words with a shared beginning" {
     assert inline_reply(parts, "I want to", r#"{"choices":[{"text":" touch base","finish_reason":"stop"}]}"#) == " touch base"
     assert inline_reply(parts, "change the", r#"{"choices":[{"text":" theme","finish_reason":"stop"}]}"#) == " theme"
     assert inline_reply(parts, "Việc của mình là", r#"{"choices":[{"text":" làm báo cáo","finish_reason":"stop"}]}"#) == " làm báo cáo"
+}
+
+test "direct cloud suggestions require consent, a priced connected model and remaining budget" {
+    for reference in ["openai::gpt-5.4-nano", "anthropic::claude-haiku-4-5-20251001"] {
+        let s = State {}
+        let parts = reference.split("::")
+        let provider = parts[0].clone()
+        let id = parts[1].clone()
+        let models: Vec<providers.Model> = [
+            providers.Model { provider: provider.clone(), id: id.clone(), name: "Known" },
+            providers.Model { provider: provider.clone(), id: "$id-unknown", name: "Unknown" }
+        ]
+        put(mut s, "models/$provider", std.json.encode(models))
+        inline_setting_event(mut s, "cloud", "1")
+        assert inline_options(s).is_empty()
+        inline_setting_event(mut s, "cloud", "0")
+        put(mut s, "stored/$provider/api", "1")
+        assert inline_options(s).is_empty()
+        inline_setting_event(mut s, "cloud", "1")
+        assert inline_options(s) == [reference.clone()]
+        assert inline_model(s).is_empty()
+        put(mut s, "inlineContext/clipboard", "1")
+        put(mut s, "inlineContext/ocr", "1")
+        inline_setting_event(mut s, "model", reference)
+        assert inline_model(s) == reference
+        assert !local_inline_selected(s)
+        assert get(s, "inlineContext/clipboard", "") == "0"
+        assert get(s, "inlineContext/ocr", "") == "0"
+        let cost = if provider == "openai" { 0.00016 } else { 0.00068 }
+        assert inline_reservation(s, provider, id, 72, 0.0) == .Some(cost)
+        assert inline_reservation(s, provider, id, 72, 0.99999) is .None
+        assert !inline_limit_reached(s, provider, id, "today")
+        put(mut s, "inline/today", "1")
+        assert inline_limit_reached(s, provider, id, "today")
+        inline_setting_event(mut s, "cloud", "0")
+        assert get(s, "inlineModel", "") == ""
+    }
+}
+
+test "direct APIs parse suggestions and suppress truncated replies" {
+    let openai = "openai::gpt-5.4-mini".split("::")
+    let claude = "anthropic::claude-sonnet-4-6".split("::")
+    let chat = r#"{"choices":[{"finish_reason":"stop","message":{"content":"{\"suggestion\":\" tomorrow\"}"}}]}"#
+    let message = r#"{"stop_reason":"end_turn","content":[{"type":"text","text":"{\"suggestion\":\" tomorrow\"}"}]}"#
+    assert inline_reply(openai, "See you", chat) == " tomorrow"
+    assert inline_reply(claude, "See you", message) == " tomorrow"
+    assert inline_reply(openai, "See you", chat.replace("stop", "length")).is_empty()
+    assert inline_reply(claude, "See you", message.replace("end_turn", "max_tokens")).is_empty()
 }

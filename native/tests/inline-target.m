@@ -122,6 +122,19 @@ static void checkTextFields(void) {
     attributes[NSAccessibilityContainsProtectedContentAttribute] = unsupported;
     FLInlineTarget *target = capture();
     assert([target.prefix isEqual:document]);
+    attributes[@"AXIdentifier"] = axError(kAXErrorFailure);
+    attributes[@"AXDescription"] = axError(kAXErrorFailure);
+    assert(!capture());
+    attributes[NSAccessibilityRoleAttribute] = NSAccessibilityTextAreaRole;
+    assert(capture());
+    attributes[@"AXTitle"] = @"password";
+    assert(!capture());
+    [attributes removeObjectForKey:@"AXTitle"];
+    attributes[@"AXDescription"] = axError(kAXErrorCannotComplete);
+    assert(!capture());
+    [attributes removeObjectForKey:@"AXIdentifier"];
+    [attributes removeObjectForKey:@"AXDescription"];
+    attributes[NSAccessibilityRoleAttribute] = NSAccessibilityTextFieldRole;
     NSInteger previousReads = reads;
     for (id subrole in @[NSAccessibilitySecureTextFieldSubrole, NSAccessibilitySearchFieldSubrole,
                          @"AXURLField", @"AXUnknown", axError(kAXErrorCannotComplete)]) {

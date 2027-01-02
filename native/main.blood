@@ -27,6 +27,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.json.Bad } {
         }
         refresh_inline_apple(mut state)
         configure_inline(state)
+        if inline_enabled(state) { let _ = send("request-access", "", "") }
         register_keys(mut state)
         state.notice=shortcut_notice(state)
         tray(state)

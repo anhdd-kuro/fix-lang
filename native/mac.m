@@ -31,6 +31,8 @@ BOOL FLJapanese(void) { return [screen[@"language"] isEqual:@"ja"]; }
 static NSMutableArray *events;
 static NSString *directory;
 static BOOL testing;
+static BOOL lastTrusted;
+static BOOL requestedAccess;
 static NSData *reply;
 static NSString *fontFamily;
 static CGFloat bodySize;
@@ -327,6 +329,13 @@ static void showDashboard(void) {
 @interface FLApp : NSObject <NSApplicationDelegate, NSWindowDelegate>
 @end
 @implementation FLApp
+- (void)applicationDidBecomeActive:(NSNotification *)notification {
+    if (testing || !screen || !requestedAccess) return;
+    BOOL trusted = FLTrusted();
+    if (trusted == lastTrusted) return;
+    lastTrusted = trusted;
+    FLAction(@"access-changed", @"");
+}
 - (void)applicationDidResignActive:(NSNotification *)notification { FLFlushSettings(scroll.documentView); }
 - (void)windowDidResignKey:(NSNotification *)notification {
     for (NSWindow *child in window.childWindows)
@@ -561,7 +570,10 @@ static NSString *command(NSString *op, NSString *key, NSString *v) {
     if([op isEqual:@"bind"]) return testing?@"{}":json(FLBind(decode(v)));
     if([op isEqual:@"selection"]) return testing?@"{}":json(FLSelection());
     if([op isEqual:@"paste"]) return !testing && FLPaste(v)?@"1":@"";
-    if([op isEqual:@"trusted"]) return !testing && FLTrusted()?@"1":@"";
+    if([op isEqual:@"trusted"]) {
+        lastTrusted = !testing && FLTrusted();
+        return lastTrusted ? @"1" : @"";
+    }
     if([op isEqual:@"cancel"]){
         if(activeWorker.running) [activeWorker terminate];
         activeWorker=nil;
@@ -635,6 +647,16 @@ static NSString *command(NSString *op, NSString *key, NSString *v) {
         return [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[directory stringByAppendingPathComponent:v] atomically:YES]?@"1":@"";
     }
     if(testing) return @"";
+    if([op isEqual:@"request-access"]) {
+        // macOS prompts asynchronously. Recheck on return from System Settings.
+        if (!requestedAccess && !FLTrusted()) {
+            requestedAccess = YES;
+            FLInlineLog(@"access-required");
+            NSDictionary *options = @{(__bridge NSString *)kAXTrustedCheckOptionPrompt: @YES};
+            lastTrusted = AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
+        }
+        return @"";
+    }
     if([op isEqual:@"updates"]) {
         FLCheckForUpdates([screen[@"language"] isEqual:@"ja"]);
         return @"";

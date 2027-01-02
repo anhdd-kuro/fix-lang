@@ -3,7 +3,7 @@
 
 static void (^pending)(NSDictionary *);
 static NSString *recorded, *queued;
-static NSInteger clears;
+static NSInteger clears, diagnostics;
 
 @interface SyntheticContext : FLInlineContext
 @end
@@ -52,6 +52,7 @@ static NSInteger captures;
 #import "../FLInlineInference.m"
 
 void FLQueueEdit(NSString *identifier, NSString *value) {
+    if ([identifier isEqual:@"inline-log"]) { diagnostics++; return; }
     assert([identifier isEqual:@"inline-type"] && !queued);
     queued = value;
 }
@@ -348,7 +349,14 @@ static NSDictionary *spec(NSString *url) {
 }
 
 static void transport(NSString *port) {
+    NSInteger before = diagnostics;
+    FLInlineLog(@"rate-limited");
+    FLInlineLog(@"rate-limited");
+    assert(diagnostics == before + 1);
     for (NSString *url in @[@"http://example.org:1234/api/chat", @"https://openrouter.ai.example.com/api/v1/chat/completions",
+             @"https://api.openai.com.example.com/v1/chat/completions", @"http://api.openai.com/v1/chat/completions",
+             @"https://api.openai.com/v1/responses", @"https://api.anthropic.com/v1/messages?other=1",
+             @"https://api.anthropic.com.example.com/v1/messages", @"https://api.anthropic.com/v1/chat/completions",
              @"http://127.0.0.1:1234/other", @"http://127.0.0.1:1234/api/chat?url=remote"]) {
         assert(!inlineRequest(spec(url)));
     }
@@ -360,6 +368,21 @@ static void transport(NSString *port) {
     NSURLRequest *cloud = inlineRequest(spec(@"https://openrouter.ai/api/v1/chat/completions"));
     body = [NSJSONSerialization JSONObjectWithData:cloud.HTTPBody options:0 error:nil];
     assert([body[@"max_tokens"] isEqual:@96]);
+    NSMutableDictionary *direct = [spec(@"https://api.openai.com/v1/chat/completions") mutableCopy];
+    direct[@"headers"] = @[@"Content-Type: application/json", @"Authorization: Bearer fixture"];
+    direct[@"body"] = @"{\"model\":\"fixture\",\"max_tokens\":4096,\"max_completion_tokens\":4096}";
+    NSURLRequest *openAI = inlineRequest(direct);
+    assert([[openAI valueForHTTPHeaderField:@"Authorization"] isEqual:@"Bearer fixture"]);
+    body = [NSJSONSerialization JSONObjectWithData:openAI.HTTPBody options:0 error:nil];
+    assert([body[@"max_completion_tokens"] isEqual:@96] && !body[@"max_tokens"]);
+    direct[@"url"] = @"https://api.anthropic.com/v1/messages";
+    direct[@"headers"] = @[@"Content-Type: application/json", @"x-api-key: fixture", @"anthropic-version: 2023-06-01"];
+    direct[@"body"] = @"{\"model\":\"fixture\",\"max_tokens\":4096}";
+    NSURLRequest *anthropic = inlineRequest(direct);
+    assert([[anthropic valueForHTTPHeaderField:@"x-api-key"] isEqual:@"fixture"]);
+    assert([[anthropic valueForHTTPHeaderField:@"anthropic-version"] isEqual:@"2023-06-01"]);
+    body = [NSJSONSerialization JSONObjectWithData:anthropic.HTTPBody options:0 error:nil];
+    assert([body[@"max_tokens"] isEqual:@96] && !body[@"max_completion_tokens"]);
     NSMutableDictionary *raw = [spec(@"http://127.0.0.1:4321/v1/completions") mutableCopy];
     assert(!inlineRequest(raw));
     raw[@"headers"] = @[@"Content-Type: application/json", @"Authorization: Bearer fixture"];

@@ -88,8 +88,15 @@ static BOOL editableCaret(AXUIElementRef field, CFRange *selection, CGRect *fram
     id protected = attributes[NSAccessibilityContainsProtectedContentAttribute];
     if ((!absent(subrole) && !content) || !absent(attributes[@"AXMarkedTextRange"]) || (!absent(protected) && ![protected isEqual:@NO]) ||
         !absent(attributes[@"AXTextInputMarkedTextMarkerRange"])) return NO;
-    for (NSString *key in metadata)
+    for (NSString *key in metadata) {
+        // AppKit NSTextView returns kAXErrorFailure for an unset identifier
+        // or description. Keep every other metadata and secure-field check.
+        AXError error;
+        if ([role isEqual:NSAccessibilityTextAreaRole] && absent(subrole) &&
+            ([key isEqual:NSAccessibilityIdentifierAttribute] || [key isEqual:NSAccessibilityDescriptionAttribute]) &&
+            readValue(attributes[key], kAXValueAXErrorType, &error) && error == kAXErrorFailure) continue;
         if (excludedMetadata(attributes[key])) return NO;
+    }
     id ranges = attributes[NSAccessibilitySelectedTextRangesAttribute];
     id count = attributes[NSAccessibilityNumberOfCharactersAttribute];
     id range = attributes[NSAccessibilitySelectedTextRangeAttribute];
