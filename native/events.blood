@@ -241,6 +241,16 @@ fn smoke(mut s: State) -> u8 needs { Mac, history.SQLite, std.sys.Fs, std.sys.Cl
                 if send("snapshot","{{90,85},{920,365}}","context-light-$locale.png")!="1" { return 10 }
                 if send("test-suggestions","preset/inline/instruction/$profile/org.example.Editor",instruction)!="1" { return 11 }
                 if send("snapshot","{{90,440},{920,260}}","instructions-light-$locale.png")!="1" { return 11 }
+                let direct = fixture.clone()
+                let catalog: Vec<providers.Model> = [providers.Model { id: "gpt-6-luna", provider: "openai", name: "Luna" }]
+                put(mut direct, "models/openai", std.json.encode(catalog))
+                put(mut direct, "stored/openai/api", "1")
+                inline_setting_event(mut direct, "model", "openai::gpt-6-luna")
+                draw(direct)
+                if send("test-suggestions","preset/inline/window/$profile:openai","0")!="1" { return 13 }
+                inline_context_event(mut direct, "preset/inline/window/$profile:openai".split("/"), "1", "")
+                draw(direct)
+                if send("test-suggestions","preset/inline/window/$profile:openai","1")!="1" { return 14 }
                 fixture.on_device=false
                 fixture.apple_status="modelNotReady"
                 draw(fixture)

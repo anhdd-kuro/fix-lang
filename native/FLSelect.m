@@ -247,16 +247,23 @@ static NSString *normalized(NSString *text) {
 
 - (void)filter:(NSString *)query {
     NSMutableArray *matches = [NSMutableArray array];
+    NSMutableArray *secondary = [NSMutableArray array];
     NSString *needle = normalized(query);
     for (NSUInteger i = 0; i < self.labels.count; i++) {
-        if (!needle.length || [normalized(self.labels[i]) containsString:needle] ||
-            [normalized(self.values[i]) containsString:needle]) [matches addObject:@(i)];
+        NSString *label = normalized(self.labels[i]);
+        NSString *value = normalized(self.values[i]);
+        // A provider match should precede a reseller carrying the same model.
+        if (!needle.length || [label hasPrefix:needle] || [value hasPrefix:needle])
+            [matches addObject:@(i)];
+        else if ([label containsString:needle] || [value containsString:needle])
+            [secondary addObject:@(i)];
     }
+    [matches addObjectsFromArray:secondary];
     self.matches = matches;
     self.empty.hidden = matches.count > 0;
     [self.table reloadData];
     if (!matches.count) return;
-    NSUInteger row = [matches indexOfObject:@(self.selection)];
+    NSUInteger row = needle.length ? 0 : [matches indexOfObject:@(self.selection)];
     if (row == NSNotFound) row = 0;
     [self.table selectRowIndexes:[NSIndexSet indexSetWithIndex:row] byExtendingSelection:NO];
     [self.table scrollRowToVisible:row];

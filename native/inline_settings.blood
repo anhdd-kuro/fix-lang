@@ -53,6 +53,13 @@ priv fn custom_inline_apps(s: State) -> Map<str,str> {
 priv fn supported_inline_apps(s: State) -> Vec<InlineApp> {
     let list = builtin_inline_apps()
     let custom = custom_inline_apps(s)
+    // Keep previously added apps and their original opt-in until unchecked.
+    for app in [
+        InlineApp { bundle: "com.google.Chrome", name: "Google Chrome", japanese: "Google Chrome" },
+        InlineApp { bundle: "com.t3tools.t3code", name: "T3 Code", japanese: "T3 Code" }
+    ] {
+        if !custom.contains(app.bundle) { list.push(app.clone()) }
+    }
     for bundle in custom.keys_view() {
         let name = custom.get(bundle) ?? ""
         list.push(InlineApp { bundle: bundle.clone(), name: name.clone(), japanese: name, custom: true })
@@ -97,9 +104,22 @@ priv fn apple_unavailable(s: State) -> str {
     }
 }
 
-fn local_inline_selected(s: State) -> bool {
+// Local preferences retain their existing keys. Cloud consent is never
+// inherited from local models or another provider, even for the same model ID.
+fn context_prefix(provider: str) -> str {
+    if inline_cloud(provider) { "cloudContext/$provider/" } else { "" }
+}
+
+fn context_owner(s: State, provider: str) -> str {
+    if inline_cloud(provider) { "${s.prefs.active}:$provider" } else { s.prefs.active.clone() }
+}
+
+fn context_target(s: State, parts: Vec<str>) -> Option<str> {
     let model = inline_model(s)
-    model == "system::on-device" || model.starts_with("ollama::") || model.starts_with("lmstudio::")
+    if model.is_empty() || parts.len() < 4 { return .None }
+    let provider = model.split("::")[0].clone()
+    if parts[3] != context_owner(s, provider) { return .None }
+    .Some(context_prefix(provider))
 }
 
 priv fn inline_app_selected(s: State, app: InlineApp) -> bool {
@@ -107,10 +127,10 @@ priv fn inline_app_selected(s: State, app: InlineApp) -> bool {
 }
 
 fn inline_context_event(mut s: State, parts: Vec<str>, value: str, permission: str) {
-    if parts.len() < 4 || parts[3] != s.prefs.active || !local_inline_selected(s) { return }
+    let .Some(prefix) = context_target(s, parts) else { return }
     let action = parts[2].clone()
     if action == "instruction" {
-        let key = "inlineInstruction"
+        let key = "${prefix}inlineInstruction"
         if parts.len() == 5 {
             let bundle = parts[4].clone()
             if !supported_inline_apps(s).any({ app => app.bundle == bundle && inline_app_selected(s, app) && !inline_blocked(s, app) }) { return }
@@ -142,7 +162,7 @@ fn inline_context_event(mut s: State, parts: Vec<str>, value: str, permission: s
         s.notice = tr(s, "Choose “Always Allow” for FixLang in macOS Pasteboard settings, then try again.", "macOS のペーストボード設定で FixLang を「常に許可」にしてから、もう一度お試しください。")
         return
     }
-    put(mut s, "inlineContext/$action", value)
+    put(mut s, "${prefix}inlineContext/$action", value)
 }
 
 priv fn inline_context_flags() -> Vec<str> {
@@ -150,11 +170,19 @@ priv fn inline_context_flags() -> Vec<str> {
 }
 
 priv fn inline_context_rows(s: State, mut rows: Vec<Widget>) {
-    let local = local_inline_selected(s)
+    let model = inline_model(s)
+    let provider = model.split("::")[0].clone()
+    let owner = context_owner(s, provider)
+    let prefix = context_prefix(provider)
+    let name = provider_title(provider)
     rows.push(Widget { kind: "section", text: tr(s, "Extra context", "追加のコンテキスト") })
-    rows.push(Widget { kind: "note", text: tr(s,
-        "Extra context and instructions are off for cloud models. Choose Apple Intelligence or an offline model. Make sure Ollama or LM Studio runs entirely offline.",
-        "クラウドモデルでは追加情報と指示は使われません。Apple Intelligence またはオフラインモデルを選び、Ollama や LM Studio が外部に通信しないことを確認してください。") })
+    if model.is_empty() {
+        rows.push(Widget { kind: "note", text: tr(s, "Choose a model to configure extra context.", "モデルを選択して追加情報を設定してください。") })
+    } else if inline_cloud(provider) {
+        rows.push(Widget { kind: "note", text: tr(s,
+            "FixLang sends the sources you enable and instructions you enter here to $name for all selected apps. Clipboard and window text may contain private information.",
+            "ここで有効にした情報と入力した指示は、選択した全アプリで $name に送信されます。クリップボードやウインドウには個人情報が含まれる場合があります。") })
+    }
     for flag in inline_context_flags() {
         let label = match flag {
             "window" => tr(s, "Use the app name, window title and nearby text", "アプリ名、ウインドウ名、周辺のテキストを使用"),
@@ -163,21 +191,21 @@ priv fn inline_context_rows(s: State, mut rows: Vec<Widget>) {
             "personalize" => tr(s, "Adapt length and punctuation per app", "アプリごとに長さと句読点を調整"),
             _ => tr(s, "Use text after the cursor", "カーソルの後のテキストを使用"),
         }
-        rows.push(Widget { kind: "toggle", id: "preset/inline/$flag/${s.prefs.active}", text: label,
-            value: if local && get(s, "inlineContext/$flag", "0") == "1" { "1" } else { "0" },
-            extra: if local { "" } else { "disabled" } })
+        rows.push(Widget { kind: "toggle", id: "preset/inline/$flag/$owner", text: label,
+            value: if !model.is_empty() && get(s, "${prefix}inlineContext/$flag", "0") == "1" { "1" } else { "0" },
+            extra: if model.is_empty() { "disabled" } else { "" } })
     }
-    if !local { return }
+    if model.is_empty() { return }
     rows.push(Widget { kind: "note", text: tr(s,
         "FixLang keeps only length and punctuation counts from accepted suggestions in memory for this session. It never saves the text.",
         "採用した候補の長さと句読点の集計だけをセッション中のメモリに保持します。文章は保存しません。") })
     rows.push(Widget { kind: "section", text: tr(s, "Writing instructions (optional)", "文章の指示（任意）") })
-    rows.push(Widget { kind: "field", id: "preset/inline/instruction/${s.prefs.active}",
-        text: tr(s, "All selected apps", "選択したすべてのアプリ"), value: get(s, "inlineInstruction", "") })
+    rows.push(Widget { kind: "field", id: "preset/inline/instruction/$owner",
+        text: tr(s, "All selected apps", "選択したすべてのアプリ"), value: get(s, "${prefix}inlineInstruction", "") })
     for app in supported_inline_apps(s) {
         if !inline_app_selected(s, app) || inline_blocked(s, app) { continue }
-        rows.push(Widget { kind: "field", id: "preset/inline/instruction/${s.prefs.active}/${app.bundle}",
-            text: tr(s, app.name, app.japanese), value: get(s, "inlineInstruction/${app.bundle}", "") })
+        rows.push(Widget { kind: "field", id: "preset/inline/instruction/$owner/${app.bundle}",
+            text: tr(s, app.name, app.japanese), value: get(s, "${prefix}inlineInstruction/${app.bundle}", "") })
     }
 }
 
@@ -279,9 +307,15 @@ fn inline_setting_event(mut s: State, target: str, value: str) {
     }
     for app in supported_inline_apps(s) {
         if app.bundle != target { continue }
-        if value == "0" { let _ = s.prefs.settings.remove("${s.prefs.active}/inlineInstruction/$target") }
+        if value == "0" {
+            for provider in provider_ids() {
+                let prefix = context_prefix(provider)
+                let _ = s.prefs.settings.remove("${s.prefs.active}/${prefix}inlineInstruction/$target")
+            }
+        }
         if app.custom {
             if value == "0" {
+                let _ = s.prefs.settings.remove("${s.prefs.active}/inlineApp/$target")
                 let custom = custom_inline_apps(s)
                 let _ = custom.remove(target)
                 put(mut s, "inlineCustomApps", std.json.encode(custom))
@@ -297,7 +331,7 @@ fn inline_options(s: State) -> Vec<str> {
     let options: Vec<str> = []
     if s.on_device { options.push("Apple Intelligence") }
     let seen: Set<str> = Set.new()
-    for provider in ["ollama", "lmstudio", "openrouter", "openai", "anthropic"] {
+    for provider in ["ollama", "lmstudio", "openai", "anthropic", "openrouter"] {
         if !inline_provider(s, provider) { continue }
         for model in catalog(s, provider) {
             if model.provider != provider { continue }

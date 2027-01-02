@@ -256,7 +256,7 @@ test "tray setup follows effective apps, permission and the inline daily limit" 
     assert get(s, "model", "") == "ollama::general"
 }
 
-test "inline context needs a local selection and explicit consent per profile" {
+test "inline context needs an explicit selection and consent per profile and provider" {
     let s = State { on_device: true }
     let flags = ["window", "ocr", "clipboard", "personalize", "midline"]
     for flag in flags {
@@ -298,8 +298,8 @@ test "inline context needs a local selection and explicit consent per profile" {
     rows.clear()
     inline_settings(s, mut rows, true)
     for flag in flags {
-        let id = "preset/inline/$flag/default"
-        assert rows.any { row => row.id == id && row.value == "0" && row.extra == "disabled" }
+        let id = "preset/inline/$flag/default:openrouter"
+        assert rows.any { row => row.id == id && row.value == "0" && row.extra.is_empty() }
     }
     inline_context_event(mut s, "preset/inline/instruction/default".split("/"), "draft", "")
     assert get(s, "inlineInstruction", "").is_empty()
@@ -372,4 +372,38 @@ test "inline settings explain Apple model preparation without replacing the save
     }
     s.on_device = true
     assert inline_label(s) == "Apple Intelligence"
+}
+
+test "Chrome and T3 Code require opt-in and preserve existing custom app choices" {
+    let s = State { on_device: true }
+    inline_setting_event(mut s, "enabled", "1")
+    inline_setting_event(mut s, "model", "Apple Intelligence")
+    assert inline_apps(s).is_empty()
+    put(mut s, "inlineApp/com.t3tools.t3code", "1")
+    put(mut s, "inlineCustomApps", r#"{"com.t3tools.t3code":"T3 Code (Nightly)"}"#)
+    assert inline_apps(s) == ["com.t3tools.t3code"]
+    inline_setting_event(mut s, "com.t3tools.t3code", "0")
+    assert inline_apps(s).is_empty()
+    inline_setting_event(mut s, "com.t3tools.t3code", "1")
+    inline_setting_event(mut s, "com.google.Chrome", "1")
+    assert inline_apps(s).len() == 2
+    put(mut s, "deniedBundleIds", "com.google.Chrome")
+    assert inline_apps(s) == ["com.t3tools.t3code"]
+}
+
+test "direct Luna precedes the routed model without changing selection" {
+    let s = State {}
+    let direct: Vec<providers.Model> = [providers.Model { id: "gpt-6-luna", provider: "openai", name: "Luna" }]
+    let routed: Vec<providers.Model> = [providers.Model { id: "openai/gpt-6-luna", provider: "openrouter", name: "Luna", prompt_price: "0.0000001", completion_price: "0.0000005" }]
+    put(mut s, "models/openai", std.json.encode(direct))
+    put(mut s, "models/openrouter", std.json.encode(routed))
+    put(mut s, "stored/openai/api", "1")
+    put(mut s, "stored/openrouter/api", "1")
+    inline_setting_event(mut s, "cloud", "1")
+    inline_setting_event(mut s, "model", "openrouter::openai/gpt-6-luna")
+    assert inline_options(s) == ["openai::gpt-6-luna", "openrouter::openai/gpt-6-luna"]
+    assert inline_model(s) == "openrouter::openai/gpt-6-luna"
+    inline_setting_event(mut s, "model", "openai::gpt-6-luna")
+    assert inline_model(s) == "openai::gpt-6-luna"
+    assert context_target(s, "preset/inline/window/default".split("/")) is .None
 }
