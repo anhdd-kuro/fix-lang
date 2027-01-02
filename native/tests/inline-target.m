@@ -12,7 +12,7 @@ static NSUInteger offset;
 static BOOL fallback;
 static AXError writeResult;
 static NSMutableDictionary *attributes;
-static CGRect caret, glyph;
+static CGRect caret, glyph, marker;
 
 @interface Fixture : NSObject
 @property NSRect frame;
@@ -58,9 +58,15 @@ static AXError copyAttributes(CFArrayRef names, CFArrayRef *output) {
     return kAXErrorSuccess;
 }
 
-static AXError rangeAttribute(CFStringRef name, AXValueRef parameter, CFTypeRef *output) {
+static AXError rangeAttribute(CFStringRef name, CFTypeRef parameter, CFTypeRef *output) {
+    if (CFEqual(name, CFSTR("AXBoundsForTextMarkerRange"))) {
+        assert(CFEqual(parameter, CFSTR("marker")));
+        if (!marker.size.height) return kAXErrorNoValue;
+        *output = AXValueCreate(kAXValueCGRectType, &marker);
+        return kAXErrorSuccess;
+    }
     CFRange range;
-    assert(AXValueGetValue(parameter, kAXValueCFRangeType, &range));
+    assert(AXValueGetValue((AXValueRef)parameter, kAXValueCFRangeType, &range));
     NSUInteger end = range.location + range.length;
     assert(end <= document.length);
     if (CFEqual(name, kAXBoundsForRangeParameterizedAttribute)) {
@@ -92,6 +98,17 @@ static AXError setText(AXUIElementRef element, CFStringRef name, CFTypeRef text)
     return writeResult;
 }
 
+static int posted;
+static void postKey(pid_t pid, CGEventRef key) {
+    assert(pid == fixturePID && !CGEventGetFlags(key));
+    assert(CGEventGetType(key) == (posted ? kCGEventKeyUp : kCGEventKeyDown));
+    UniChar chars[32];
+    UniCharCount n;
+    CGEventKeyboardGetUnicodeString(key, 32, &n, chars);
+    assert([[NSString stringWithCharacters:chars length:n] isEqual:@" bạn"]);
+    posted++;
+}
+#define CGEventPostToPid postKey
 #define NSWorkspace Fixture
 #define NSScreen Fixture
 #define IsSecureEventInputEnabled() secure
@@ -99,7 +116,7 @@ static AXError setText(AXUIElementRef element, CFStringRef name, CFTypeRef text)
 #define AXUIElementGetTypeID() CFStringGetTypeID()
 #define AXUIElementGetPid(element, result) (*(result) = fixturePID, kAXErrorSuccess)
 #define AXUIElementSetMessagingTimeout(element, timeout) ((element) && (timeout) > 0 ? kAXErrorSuccess : kAXErrorFailure)
-#define AXUIElementCopyAttributeValue(element, name, result) ((void)(element), *(result) = CFBridgingRetain(field), kAXErrorSuccess)
+#define AXUIElementCopyAttributeValue(element, name, result) ((void)(element), *(result) = CFEqual(name, CFSTR("AXSelectedTextMarkerRange")) ? CFRetain(CFSTR("marker")) : CFBridgingRetain(field), kAXErrorSuccess)
 #define AXUIElementCopyMultipleAttributeValues(element, names, options, result) copyAttributes(names, result)
 #define AXUIElementIsAttributeSettable(element, name, result) ((void)(element), *(result) = fixtureWritable, kAXErrorSuccess)
 #define AXUIElementCopyParameterizedAttributeValue(element, name, param, result) ((void)(element), rangeAttribute(name, param, result))
@@ -139,11 +156,11 @@ static void checkTextFields(void) {
     for (id subrole in @[NSAccessibilitySecureTextFieldSubrole, NSAccessibilitySearchFieldSubrole,
                          @"AXURLField", @"AXUnknown", axError(kAXErrorCannotComplete)]) {
         attributes[NSAccessibilitySubroleAttribute] = subrole;
-        assert(![target insertText:@"bad"]);
+        assert(![target insertText:@"bad" chromium:NO]);
     }
     attributes[NSAccessibilitySubroleAttribute] = unsupported;
     attributes[NSAccessibilityContainsProtectedContentAttribute] = axError(kAXErrorCannotComplete);
-    assert(![target insertText:@"bad"]);
+    assert(![target insertText:@"bad" chromium:NO]);
     attributes[NSAccessibilityContainsProtectedContentAttribute] = @NO;
     for (NSString *key in @[@"AXTitle", @"AXDescription", @"AXPlaceholderValue", @"AXDOMIdentifier", @"AXIdentifier"]) {
         for (id label in @[@"loginPassword", @"pass-code", @"address-bar", @"searchBox", @"cc-number", @"Enter CVV",
@@ -154,7 +171,7 @@ static void checkTextFields(void) {
             attributes[key] = label;
             NSRange tail;
             assert(![FLInlineTarget readTailRange:&tail field:(AXUIElementRef)CFSTR("first") forApp:app]);
-            assert(![target insertText:@"bad"]);
+            assert(![target insertText:@"bad" chromium:NO]);
         }
         for (NSString *label in @[@"shipping instructions", @"Message #user-research", @"Write your letter",
                                   @"your last message", @"secretary", @"curl", @"API public key", @"my address barn"]) {
@@ -165,7 +182,7 @@ static void checkTextFields(void) {
     }
     assert(reads == previousReads && !writes);
     attributes[@"AXDOMIdentifier"] = @"chat-input";
-    assert([target insertText:@" bạn"] == FLInsertSuccess && [document isEqual:@"Xin chào bạn"]);
+    assert([target insertText:@" bạn" chromium:NO] == FLInsertSuccess && [document isEqual:@"Xin chào bạn"]);
 }
 
 static FLInlineTarget *midline(void) {
@@ -189,14 +206,14 @@ static void checkMidline(void) {
     assert([target.prefix isEqual:@"Hello"] && [target.suffix isEqual:@" world"]);
     edit(@"Hello there");
     moveCaret(5);
-    assert(![target matchesCurrentFocus] && ![target insertText:@"bad"] && !writes);
+    assert(![target matchesCurrentFocus] && ![target insertText:@"bad" chromium:NO] && !writes);
     edit(@"Hello world");
     moveCaret(5);
     selectDuringRead = YES;
-    assert(![target insertText:@"bad"] && !writes);
+    assert(![target insertText:@"bad" chromium:NO] && !writes);
     selectDuringRead = NO;
     moveCaret(5);
-    assert([target insertText:@" 👋"] == FLInsertSuccess);
+    assert([target insertText:@" 👋" chromium:NO] == FLInsertSuccess);
     assert(writes == 1 && [document isEqual:@"Hello 👋 world"] && offset == @"Hello 👋".length);
     assert([[[target afterInserting:@" 👋"] suffix] isEqual:@" world"]);
     edit(@"Hello 👋 there");
@@ -265,18 +282,38 @@ int main(void) {
         caret.origin.y = -52;
         assert(![target matchesCurrentFocus]);
         caret.origin.y = -70;
+        CGRect savedCaret = caret, savedGlyph = glyph;
+        caret = glyph = CGRectZero;
+        assert(!capture());
+        marker = savedCaret;
+        FLInlineTarget *web = capture();
+        assert(web && [web matchesCurrentFocus]);
+        assert([web insertText:@" bạn" chromium:YES] == FLInsertSuccess && posted == 2);
+        assert([web insertText:@"bad\n" chromium:YES] == FLInsertRejected && posted == 2);
+        selectDuringRead = YES;
+        assert([web insertText:@"bad" chromium:YES] == FLInsertRejected && posted == 2);
+        selectDuringRead = NO;
+        moveCaret(document.length);
+        marker.origin.x += 12;
+        assert([web insertText:@" bạn" chromium:YES] == FLInsertRejected && posted == 2);
+        assert(![target matchesCurrentFocus]);
+        marker.origin.x = 400;
+        assert(!capture());
+        marker = CGRectZero;
+        caret = savedCaret;
+        glyph = savedGlyph;
         reads = 0;
         secure = YES;
-        assert(![target insertText:@"bad"]);
+        assert(![target insertText:@"bad" chromium:NO]);
         secure = NO;
         switched = YES;
-        assert(![target insertText:@"bad"]);
+        assert(![target insertText:@"bad" chromium:NO]);
         switched = NO;
         fixtureWritable = NO;
-        assert(![target insertText:@"bad"]);
+        assert(![target insertText:@"bad" chromium:NO]);
         fixtureWritable = YES;
         fixturePID++;
-        assert(![target insertText:@"bad"]);
+        assert(![target insertText:@"bad" chromium:NO]);
         fixturePID--;
         NSDictionary *invalid = @{NSAccessibilityRoleAttribute: NSAccessibilityStaticTextRole,
             NSAccessibilitySubroleAttribute: NSAccessibilitySecureTextFieldSubrole,
@@ -293,18 +330,18 @@ int main(void) {
         }
         assert(!reads && !writes);
         field = @"second";
-        assert(![target insertText:@"bad"] && !reads);
+        assert(![target insertText:@"bad" chromium:NO] && !reads);
         field = @"first";
         selectDuringRead = YES;
-        assert(![target insertText:@"bad"] && !writes);
+        assert(![target insertText:@"bad" chromium:NO] && !writes);
         selectDuringRead = NO;
         edit(@"Xin chào".uppercaseString);
-        assert(![target insertText:@"bad"] && !writes);
+        assert(![target insertText:@"bad" chromium:NO] && !writes);
         edit([@"x" stringByPaddingToLength:620 withString:@"a" startingAtIndex:0]);
         target = capture();
         assert(target.prefix.length == 512 && ![target.prefix hasPrefix:@"x"]);
-        assert([target insertText:@" 👋"] && writes == 1);
-        assert(![target insertText:@" 👋"] && writes == 1);
+        assert([target insertText:@" 👋" chromium:NO] && writes == 1);
+        assert(![target insertText:@" 👋" chromium:NO] && writes == 1);
         assert(![target afterInserting:@" xx"]);
         FLInlineTarget *next = [target afterInserting:@" 👋"];
         assert(next.prefix.length == 512 && [next.prefix hasSuffix:@" 👋"]);
@@ -315,7 +352,7 @@ int main(void) {
         edit(@"Xin chào");
         checkTextFields();
         writeResult = kAXErrorCannotComplete;
-        assert([capture() insertText:@"!"] == FLInsertUncertain && writes == 2 && [document isEqual:@"Xin chào bạn!"]);
+        assert([capture() insertText:@"!" chromium:NO] == FLInsertUncertain && writes == 2 && [document isEqual:@"Xin chào bạn!"]);
         checkMidline();
         checkWebEditor();
     }

@@ -70,7 +70,8 @@ void FLQueueEdit(NSString *identifier, NSString *value) {
 - (NSRect)caret { return NSMakeRect(0, 0, 0, 16); }
 - (NSRect)bounds { return NSMakeRect(0, 0, _width + 4, 20); }
 - (BOOL)matchesCurrentFocus { return !_stale; }
-- (FLInsertResult)insertText:(NSString *)text {
+- (FLInsertResult)insertText:(NSString *)text chromium:(BOOL)chromium {
+    (void)chromium;
     if (_stale) return FLInsertRejected;
     _writes++;
     _inserted = text;
