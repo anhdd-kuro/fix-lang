@@ -377,7 +377,7 @@ fn preset_event(mut s: State, id: str, value: str) -> bool needs { Mac } {
         "inline" => {
             if parts.len() > 3 {
                 let request = parts.len() == 4 && (target == "ocr" || target == "clipboard") && value == "1" &&
-                    parts[3] == s.prefs.active && local_inline_selected(s)
+                    context_target(s, parts).is_some()
                 let operation = if target == "ocr" { "inline-screen" } else { "inline-clipboard" }
                 let permission = if request { send(operation, "request", "") } else { "" }
                 inline_context_event(mut s, parts, value, permission)

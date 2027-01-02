@@ -275,7 +275,7 @@ static void checkHistoryScroll(void) {
 
 static void checkPicker(void) {
     NSDictionary *spec = @{@"kind":@"select", @"id":@"model", @"text":@"Model",
-        @"options":@[@"ollama::alpha", @"openai::beta", @"openai::gamma",
+        @"options":@[@"ollama::alpha", @"openrouter::openai/beta", @"openai::beta", @"openai::gamma",
                      @"lmstudio::text-embedding-nomic-embed-text-v1.5",
                      @"lmstudio::text-embedding-nomic-embed-text-v1.6"], @"value":@"ollama::alpha"};
     NSView *row = FLWidget(spec, 400, NSColor.whiteColor, FLBloodOnSurface(), color(@"#DC1F3A"),
