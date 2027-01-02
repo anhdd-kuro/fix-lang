@@ -135,6 +135,13 @@ priv fn export_profile(s: State) -> str {
     std.json.encode(ProfileFile { format: "fixlang-blood-v1", name: s.prefs.names.get(s.prefs.active) ?? "", settings: move portable })
 }
 
+// Profiles exported before Ask AI was removed still carry its settings.
+priv fn drop_retired_settings(mut file: ProfileFile) {
+    for key in file.settings.keys() {
+        if key.starts_with("preset/ask/") { let _ = file.settings.remove(key) }
+    }
+}
+
 priv fn profile_file_valid(file: ProfileFile) -> bool {
     if file.format != "fixlang-blood-v1" || file.settings.len() > 4096 { return false }
     let ids = transforms.ids()
@@ -154,6 +161,8 @@ priv fn profile_file_valid(file: ProfileFile) -> bool {
     }
     let available = transforms.ids()
     for id in (file.settings.get("presets") ?? "").lines() { available.push(id.clone()) }
+    // A retired step stays in place so the combo can be repaired after import.
+    available.push("missing")
     let names: Vec<str> = []
     for id in ids {
         let name = file.settings.get("preset/$id/name") ?? transforms.name(id)
@@ -161,7 +170,7 @@ priv fn profile_file_valid(file: ProfileFile) -> bool {
         names.push(move name)
         if !available.contains(id) {
             let steps = file.settings.get("preset/$id/steps") ?? "correction\nsummarize"
-            if !transforms.valid_combo(steps.lines(), available) { return false }
+            if !transforms.valid_combo(combo_steps(steps), available) { return false }
         }
     }
     true
@@ -175,8 +184,9 @@ priv fn profile_create(mut s: State, importing: bool) needs { Mac } {
         let invalid = tr(s, "Invalid FixLang Blood profile.", "FixLang Blood のプロファイルが無効です。")
         if data.len() > 4194304 { s.notice = invalid; return }
         let .Ok(parsed) = try std.json.decode<ProfileFile>(data) else { s.notice = invalid; return }
-        if !profile_file_valid(parsed) { s.notice = invalid; return }
         file = move parsed
+        drop_retired_settings(mut file)
+        if !profile_file_valid(file) { s.notice = invalid; return }
     }
     let name = send("input", tr(s, "Name for the new profile", "新しいプロファイル名"), file.name).trim()
     if name.is_empty() { return }

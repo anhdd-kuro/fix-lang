@@ -19,7 +19,7 @@ The build signs the app locally and verifies its signature. It does not install 
 
 1. Open **Settings → General**, choose a provider and load its models. For a local test, run Ollama or LM Studio on the configured host and port.
 2. Allow Accessibility access for **FixLang** to read text and paste in other applications.
-3. Select text in another app and press **Control+Shift+F** for Correction or **Control+Shift+A** for Ask AI. Use **Control+Esc** to stop a running combo. A request already sent to a provider may still be billed.
+3. Select text in another app and press **Control+Shift+F** for Correction. Use **Control+Esc** to stop a running combo. A request already sent to a provider may still be billed.
 4. Choose **Settings → Appearance** to switch from the default wine-red [Blood](https://uiuxskills.com/library/blood) palette to any of the 92 imported themes.
 
 Close the dashboard with the red button or **Command+W** to hide FixLang from the Dock. Shortcuts stay active. Open **Overview** or **Settings** from the menu bar to bring back the dashboard and Dock icon. Choose **Quit FixLang** to exit.
@@ -30,7 +30,7 @@ Switches, range filters, dropdown selections, primary actions and charts use the
 
 ## Suggestions in other apps
 
-In **Settings → Autocomplete → Suggestions in other apps**, choose a model, grant **Accessibility** access and turn on **Suggest as you type**. Manually enable each app. Select TextEdit, Notes, Messages or Mail, or choose **Add apps…** for other installed apps. Unchecking a custom app removes it. Security blocks take precedence. The menu-bar switch retains the profile’s model and app choices when turned off. Ask AI has separate settings.
+In **Settings → Autocomplete → Suggestions in other apps**, choose a model, grant **Accessibility** access and turn on **Suggest as you type**. Manually enable each app. Select TextEdit, Notes, Messages or Mail, or choose **Add apps…** for other installed apps. Unchecking a custom app removes it. Security blocks take precedence. The menu-bar switch retains the profile’s model and app choices when turned off.
 
 After a typing pause, FixLang reads up to 512 UTF-16 code units before the caret. By default the caret must be at the end of the document with no selection. Secure input, detected marked text and suspected secrets suppress suggestions. Some input methods hide composition state.
 
@@ -40,7 +40,7 @@ Press **Tab** for the next word, **Control+Tab** for the visible suggestion or *
 
 - **Apple Intelligence** requires macOS 26 or later and a build with the macOS 26 SDK or later. Reopen the menu or Settings to refresh availability after macOS prepares the model.
 - **Ollama and LM Studio** must use `127.0.0.1` or `localhost`. Use an offline model. The server can forward requests, for example through LM Link. FixLang cannot verify where a separate server runs inference.
-- **OpenRouter** requires separate consent and a model with known token prices. The per-profile estimate defaults to USD 1 per local day. Set 0 to disable cloud suggestions. Each attempt reserves the request body byte count plus 128 input tokens and 96 output tokens at catalog prices. Cancelled attempts count. This conservative estimate can stop suggestions early and cannot guarantee the final bill. Ask AI has its own limit.
+- **OpenRouter** requires separate consent and a model with known token prices. The per-profile estimate defaults to USD 1 per local day. Set 0 to disable cloud suggestions. Each attempt reserves the request body byte count plus 128 input tokens and 96 output tokens at catalog prices. Cancelled attempts count. This conservative estimate can stop suggestions early and cannot guarantee the final bill.
 
 ### Extra context
 
@@ -66,9 +66,11 @@ Test in a disposable macOS account. Use either the installed release (0.42.0 or 
 
 The stable app keeps the bundle identifier `com.fixlang.app`. On first launch, it reads the Electron stores under `~/Library/Application Support/fix-lang/` and stages a private `native-v1` directory alongside them. A SQLite backup includes committed WAL rows. Missing history columns are added to the copy. Only daily `fixlang.jsonl` files are imported. A successful directory rename completes migration. Later launches never reimport old records, including history you have deleted.
 
-The importer converts profiles, model catalogs and endpoints, preset shortcuts, inline combo questions, guard settings, appearance, language and autocomplete budgets. The old default Vitesse Dark maps to Blood on import. Other saved themes are preserved. You can select Vitesse Dark again under **Settings → Appearance**. Keychain access may require approval. API keys and admin keys go into per-profile Keychain items. If a key cannot be transferred, retry or choose **Reconnect later** and enter the affected keys in Settings. If history or logs are damaged, you can retry or explicitly skip that data. The previous stores, encrypted files and the separate 0.39 preview remain on disk. Clearing data in the native app does not erase those older copies.
+The importer converts profiles, model catalogs and endpoints, preset shortcuts, inline combo questions, guard settings, appearance and language. The old default Vitesse Dark maps to Blood on import. Other saved themes are preserved. You can select Vitesse Dark again under **Settings → Appearance**. Keychain access may require approval. API keys and admin keys go into per-profile Keychain items. If a key cannot be transferred, retry or choose **Reconnect later** and enter the affected keys in Settings. If history or logs are damaged, you can retry or explicitly skip that data. The previous stores, encrypted files and the separate 0.39 preview remain on disk. Clearing data in the native app does not erase those older copies.
 
-Native profile exports use `fixlang-blood-v1` and exclude credentials, endpoints, model choices and security settings. Account usage reports, session details and Markdown support are more limited than in 0.38. Local models count as zero cost. Autocomplete needs a local model or a priced OpenRouter model for its daily cap. PromptGen remains disabled in release builds.
+If a combo references a missing preset, replace that step in **Settings → Combos** to restore its shortcut. Custom presets that require input keep their saved combo questions.
+
+Native profile exports use `fixlang-blood-v1` and exclude credentials, endpoints, model choices and security settings. Account usage reports, session details and Markdown support are more limited than in 0.38. Local models count as zero cost. PromptGen remains disabled in release builds.
 
 ## Package a native release
 
@@ -88,7 +90,7 @@ blood --frozen test --engine native
 python3 smoke.py
 ```
 
-The migration suite creates synthetic encrypted stores, a simulated Keychain and temporary SQLite files. The smoke test checks that pending edits commit before profile, provider and shortcut actions. It then runs the signed executable against a temporary loopback server. It checks discovery, masking, the combo sequence, cancellation state, autocomplete, Ask AI, SQLite persistence, preferences, inline key handling, synthetic Accessibility targets and context sources, loopback suggestions and 46 cropped dashboard, settings, tray and popup images in English and Japanese. It skips real credentials, global shortcut registration, cross-app paste and interaction with visible popups or the menu bar. Test those separately on a Mac before distribution.
+The migration suite creates synthetic encrypted stores, a simulated Keychain and temporary SQLite files. The smoke test checks that pending edits commit before profile, provider and shortcut actions. It then runs the signed executable against a temporary loopback server. It checks discovery, masking, the combo sequence, cancellation state, custom preset input, SQLite persistence, preferences, inline key handling, synthetic Accessibility targets and context sources, loopback suggestions and 54 cropped dashboard, settings, tray and popup images in English and Japanese. It skips real credentials, global shortcut registration, cross-app paste and interaction with visible popups or the menu bar. Test those separately on a Mac before distribution.
 
 To keep the UI crops, pass an empty directory to the executable.
 

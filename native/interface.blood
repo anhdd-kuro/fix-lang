@@ -48,7 +48,6 @@ struct View {
     source: str = ""
     system: str = ""
     metadata: str = ""
-    autocomplete: str = "0"
     markdown: str = "1"
 }
 
@@ -165,7 +164,7 @@ fn draw(s: State) needs { Mac, history.SQLite, std.sys.Fs, std.sys.Clock } {
     let ids = pages()
     v.page = s.page.clone()
     v.locked = !s.busy.is_empty() || s.run.asking
-    v.route = "${s.page}/${s.tab}/${s.detail}/${s.editing}/${s.offset}"
+    v.route = "${s.page}/${s.tab}/${s.detail}/${s.offset}"
     for i in 0..ids.len() {
         v.rail.push(Widget {kind:"item",id:ids[i].clone(),text:labels[i].clone(),value:icons[i].clone()})
         if ids[i]==s.page { v.title=labels[i].clone() }

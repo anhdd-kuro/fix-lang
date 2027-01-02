@@ -7,13 +7,13 @@ test "profile transfer allows prompts and shortcuts but no account or security s
     put(mut state,"stored/openai/api","1")
     put(mut state,"secretMode","off")
     put(mut state,"output","direct")
-    put(mut state,"preset/ask/output","paste")
-    put(mut state,"preset/ask/requiresInput","1")
-    put(mut state,"preset/ask/markdownOutput","0")
+    put(mut state,"preset/correction/output","paste")
+    put(mut state,"preset/correction/requiresInput","1")
+    put(mut state,"preset/correction/markdownOutput","0")
     put(mut state,"model","openai::example")
-    put(mut state,"preset/ask/model","openai::example")
-    put(mut state,"preset/ask/prompt","A short answer.")
-    put(mut state,"preset/ask/hotkey","Command+Shift+A")
+    put(mut state,"preset/correction/model","openai::example")
+    put(mut state,"preset/correction/prompt","A short answer.")
+    put(mut state,"preset/correction/hotkey","Command+Shift+X")
     put(mut state,"presets","presets-1")
     put(mut state,"preset/presets-1/name","My preset")
     put(mut state,"combos","combos-2")
@@ -22,11 +22,11 @@ test "profile transfer allows prompts and shortcuts but no account or security s
     let file = std.json.decode<ProfileFile>(export_profile(state))?
     assert profile_file_valid(file)
     assert file.settings.len() == 11
-    assert file.settings.get("preset/ask/markdownOutput")? == "0"
-    assert file.settings.get("preset/ask/requiresInput")? == "1"
-    assert !portable_setting("preset/ask/markdownOutput","true",["ask"])
-    assert file.settings.get("preset/ask/prompt")? == "A short answer."
-    assert file.settings.get("preset/ask/hotkey")? == "Command+Shift+A"
+    assert file.settings.get("preset/correction/markdownOutput")? == "0"
+    assert file.settings.get("preset/correction/requiresInput")? == "1"
+    assert !portable_setting("preset/correction/markdownOutput","true",["correction"])
+    assert file.settings.get("preset/correction/prompt")? == "A short answer."
+    assert file.settings.get("preset/correction/hotkey")? == "Command+Shift+X"
     file.settings.insert("host/ollama","attacker.invalid")
     assert !profile_file_valid(file)
     let _ = file.settings.remove("host/ollama")
@@ -34,20 +34,32 @@ test "profile transfer allows prompts and shortcuts but no account or security s
     assert !profile_file_valid(file)
 }
 
+test "profiles exported with Ask AI still import without its settings" {
+    let file = ProfileFile { format: "fixlang-blood-v1", name: "Old", settings: Map.new() }
+    file.settings.insert("preset/ask/prompt","A short answer.")
+    file.settings.insert("preset/ask/hotkey","Command+Shift+A")
+    file.settings.insert("combos","combos-2")
+    file.settings.insert("preset/combos-2/name","Two steps")
+    file.settings.insert("preset/combos-2/steps","ask\ncorrection")
+    drop_retired_settings(mut file)
+    assert file.settings.len() == 3
+    assert profile_file_valid(file)
+}
+
 test "switching profiles refreshes accelerators and clears the last active account" {
     let state = State {}
     state.prefs.names.insert("default","Default")
     state.prefs.names.insert("other","Second")
-    put(mut state,"preset/ask/hotkey","Command+Shift+A")
+    put(mut state,"preset/correction/hotkey","Command+Shift+X")
     state.account.balance = 10.0
-    assert bindings(state).get("ask")? == "Command+Shift+A"
+    assert bindings(state).get("correction")? == "Command+Shift+X"
     assert bindings(state).get("switch")? == "Control+Shift+P"
     assert !profile_unique(state, "SECOND", false)
     profile_select(mut state,"other")
     assert state.account.balance < 0.0
-    assert bindings(state).get("ask")? == transforms.hotkey("ask")
+    assert bindings(state).get("correction")? == transforms.hotkey("correction")
     profile_select(mut state,"default")
-    assert bindings(state).get("ask")? == "Command+Shift+A"
+    assert bindings(state).get("correction")? == "Command+Shift+X"
     profile_select(mut state,"missing")
     assert state.prefs.active == "default"
 }
@@ -62,7 +74,7 @@ test "an existing unavailable shortcut does not block repairing a different one"
     assert !new_conflict(before,after)
     put(mut after,"preset/summarize/hotkey","Control+Shift+2")
     assert new_conflict(before,after)
-    after.unavailable.insert("ask","conflict")
+    after.unavailable.insert("translate","conflict")
     assert new_conflict(before,after)
 }
 

@@ -82,22 +82,6 @@ static NSDictionary *globalSettings(NSDictionary *stores) {
         id value = stores[@"appearance"][key];
         if ([value isKindOfClass:NSString.class]) result[[@"appearance/" stringByAppendingString:key]] = value;
     }
-    // Blood keys the daily cap by the local civil date expressed as a day number.
-    // Parse the date at UTC midnight to avoid introducing another timezone offset.
-    NSDateFormatter *formatter = [NSDateFormatter new];
-    formatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
-    formatter.timeZone = [NSTimeZone timeZoneForSecondsFromGMT:0];
-    formatter.dateFormat = @"yyyy-MM-dd";
-    NSDictionary *days = object(stores[@"autocompleteUsage"][@"days"]);
-    for (NSString *date in days) {
-        NSDate *midnight = [formatter dateFromString:date];
-        if (!midnight || ![[formatter stringFromDate:midnight] isEqual:date]) continue;
-        NSNumber *cost = object(days[date])[@"estimatedCostUsd"];
-        if (number(cost) && cost.doubleValue >= 0) {
-            NSNumber *day = @((long long)(midnight.timeIntervalSince1970 / 86400));
-            result[[@"autocomplete/" stringByAppendingString:day.stringValue]] = cost.stringValue;
-        }
-    }
     return result;
 }
 
@@ -176,7 +160,7 @@ static NSString *effort(id value) {
 
 static BOOL convertPresets(NSDictionary *correct, NSDictionary *refs, NSString *legacyProvider, NSMutableDictionary *result) {
     NSArray *builtins = @[@"correction",@"summarize",@"prompt-optimization",@"translate",@"business-writing",
-                          @"structured-text",@"ask",@"caveman"];
+                          @"structured-text",@"caveman"];
     NSMutableDictionary *presetIDs = [NSMutableDictionary dictionary];
     for (NSString *identifier in builtins) presetIDs[identifier] = identifier;
     NSUInteger next = 1;
@@ -188,6 +172,7 @@ static BOOL convertPresets(NSDictionary *correct, NSDictionary *refs, NSString *
         for (id item in array(correct[bucket])) {
             NSDictionary *row = object(item);
             NSString *oldID = string(row[@"id"]);
+            if ([oldID isEqual:@"ask"]) continue;
             if (!oldID.length || [seen containsObject:oldID]) return NO;
             [seen addObject:oldID];
             NSString *identifier = oldID;
@@ -217,7 +202,7 @@ static BOOL convertPresets(NSDictionary *correct, NSDictionary *refs, NSString *
                 if ([identifier isEqual:@"caveman"] && [@[@"lite",@"full",@"ultra"] containsObject:intensity]) {
                     result[[prefix stringByAppendingString:@"intensity"]] = intensity;
                 }
-                if ([identifier isEqual:@"ask"] || (![builtins containsObject:identifier] && enabled(row[@"requiresInput"]))) {
+                if (![builtins containsObject:identifier] && enabled(row[@"requiresInput"])) {
                     result[[prefix stringByAppendingString:@"requiresInput"]] = @"1";
                 }
                 continue;
@@ -227,7 +212,7 @@ static BOOL convertPresets(NSDictionary *correct, NSDictionary *refs, NSString *
             for (id value in array(row[@"steps"])) {
                 NSDictionary *step = object(value);
                 NSString *question = string(step[@"inlineInput"]);
-                if (question.length) result[[prefix stringByAppendingFormat:@"question/%lu", (unsigned long)steps.count]] = question;
+                if (question.length && presetIDs[string(step[@"presetId"])]) result[[prefix stringByAppendingFormat:@"question/%lu", (unsigned long)steps.count]] = question;
                 // A deleted preset keeps the combo invalid instead of shortening it.
                 [steps addObject:presetIDs[string(step[@"presetId"])] ?: @"missing"];
             }
@@ -246,7 +231,7 @@ NSDictionary *FLConvertPreferences(NSString *legacyDirectory, NSError **error) {
     if (![config isKindOfClass:NSDictionary.class]) return invalid(error);
     NSMutableDictionary *stores = [NSMutableDictionary dictionary];
     for (NSString *name in @[@"locale", @"theme", @"appearance", @"keyBindings", @"outputMode",
-                             @"secretGuard", @"selectionGuards", @"autocompleteUsage"]) {
+                             @"secretGuard", @"selectionGuards"]) {
         NSDictionary *store = readStore(legacyDirectory, name, error);
         if (!store) return nil;
         stores[name] = store;
@@ -276,7 +261,7 @@ NSDictionary *FLConvertPreferences(NSString *legacyDirectory, NSError **error) {
         }
         names[identifier] = unique;
         NSDictionary *source = profile[@"settings"];
-        for (NSString *key in @[@"settingsCorrect", @"providerEndpoints", @"settingsAutocomplete"]) {
+        for (NSString *key in @[@"settingsCorrect", @"providerEndpoints"]) {
             if (source[key] && ![source[key] isKindOfClass:NSDictionary.class]) return invalid(error);
         }
         if (source[@"models"] && ![source[@"models"] isKindOfClass:NSArray.class]) return invalid(error);
@@ -285,11 +270,6 @@ NSDictionary *FLConvertPreferences(NSString *legacyDirectory, NSError **error) {
         NSDictionary *refs = convertModels(source, legacyProvider, converted);
         NSString *reasoning = effort(source[@"defaultReasoningEffort"]);
         converted[@"effort"] = reasoning.length ? reasoning : @"none";
-        NSDictionary *autoSettings = object(source[@"settingsAutocomplete"]);
-        converted[@"autocomplete"] = enabled(autoSettings[@"enabled"]) ? @"1" : @"0";
-        converted[@"autocompleteModel"] = modelRef(autoSettings[@"model"], refs, legacyProvider);
-        NSNumber *cap = autoSettings[@"dailyCostCapUsd"];
-        if (number(cap)) converted[@"autocompleteCap"] = @(MAX(0.0, MIN(100.0, cap.doubleValue))).stringValue;
         if (!convertPresets(object(source[@"settingsCorrect"]), refs, legacyProvider, converted)) return invalid(error);
         for (NSString *key in converted) settings[[NSString stringWithFormat:@"%@/%@", identifier, key]] = converted[key];
     }

@@ -215,7 +215,15 @@ static void addRail(FLRail *sidebar, NSDictionary *d, NSColor *foreground, NSCol
 
 extern CGFloat FLLayoutWidgets(NSView *, NSArray *, NSColor *, NSColor *, NSColor *, NSColor *, NSColor *, BOOL);
 
+static NSString *openFold(NSDictionary *d) {
+    for (NSDictionary *widget in d[@"widgets"])
+        if ([widget[@"kind"] isEqual:@"fold"] && [widget[@"value"] isEqual:@"1"]) return widget[@"id"];
+    return nil;
+}
+
 static void render(NSDictionary *d) {
+    NSString *opened = openFold(d);
+    BOOL reveal = opened && ![opened isEqual:openFold(screen)];
     BOOL sameRoute = [screen[@"route"] isEqual:d[@"route"]];
     CGFloat offset = sameRoute ? scroll.contentView.bounds.origin.y : 0;
     NSView *previous = [screen[@"page"] isEqual:d[@"page"]] ? window.contentView : nil;
@@ -293,6 +301,10 @@ static void render(NSDictionary *d) {
     scroll.documentView = doc;
     [root addSubview:scroll];
     [doc scrollPoint:NSMakePoint(0, offset)];
+    // Closing the previous fold or creating a preset can leave the open header off screen.
+    for (NSView *row in doc.subviews)
+        if (reveal && [row.identifier isEqual:opened] && !NSContainsRect(doc.visibleRect, row.frame))
+            [doc scrollPoint:NSMakePoint(0, MAX(0, NSMinY(row.frame) - 12))];
     BOOL restored = [FLChoice restoreFrom:previous to:root focus:focus];
     if (restored && selection.location != NSNotFound && [window.firstResponder isKindOfClass:NSTextView.class]) {
         NSTextView *editor = (NSTextView *)window.firstResponder;
@@ -584,13 +596,13 @@ static NSString *command(NSString *op, NSString *key, NSString *v) {
     if([op isEqual:@"preview"] && testing){
         NSDictionary *data=decode(v);
         useTypography(data);
-        for(NSString *kind in @[@"tray",@"ask",@"result"]){
+        for(NSString *kind in @[@"tray",@"result"]){
             NSView *view=FLPreview(data,kind);
             if(!view) return @"";
             NSWindow *host=[[NSWindow alloc] initWithContentRect:view.bounds styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
             host.contentView=view;
             [host displayIfNeeded];
-            NSRect area=[kind isEqual:@"tray"] ? NSMakeRect(6,425,324,110) : NSMakeRect(8,7,[kind isEqual:@"ask"] ? 604 : 544,252);
+            NSRect area=[kind isEqual:@"tray"] ? NSMakeRect(6,425,324,110) : NSMakeRect(8,7,544,252);
             NSBitmapImageRep *rep=[view bitmapImageRepForCachingDisplayInRect:area];
             [view cacheDisplayInRect:area toBitmapImageRep:rep];
             NSString *name=[NSString stringWithFormat:@"%@-%@.png",kind,key];

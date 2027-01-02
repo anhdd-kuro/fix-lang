@@ -46,7 +46,6 @@ struct Run {
     guard: Option<transforms.Guard> = .None
     direct: bool = false
     asking: bool = false
-    pending: str = ""
     uuid: str = ""
 }
 

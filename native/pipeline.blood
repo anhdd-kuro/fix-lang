@@ -32,7 +32,6 @@ fn popup(s: State, kind: str, answer: str) needs { Mac } {
     if kind=="ask" {
         v.system = system_text(s,s.run.preset,s.run.metadata)
         v.metadata = s.run.metadata.clone()
-        v.autocomplete = get(s,"autocomplete","0")
     }
     let _ = send("popup","",std.json.encode(v))
 }
@@ -51,9 +50,9 @@ fn context_metadata(s: State) -> str needs { Mac, history.SQLite } {
     text
 }
 
-fn safe_mode(s: State, ask: bool) -> str {
+fn safe_mode(s: State, needs_input: bool) -> str {
     let mode = get(s,"secretMode","confirm")
-    if ask || s.run.sequence.len()>1 { mode.replace("mask","confirm") } else { mode }
+    if needs_input || s.run.sequence.len()>1 { mode.replace("mask","confirm") } else { mode }
 }
 
 priv fn step_payload(s: State, id: str) -> str {
@@ -61,7 +60,7 @@ priv fn step_payload(s: State, id: str) -> str {
     let question = if s.run.sequence.len()>1 {
         get(s,"preset/${s.run.preset}/question/${s.run.step}","")
     } else { s.run.question.clone() }
-    transforms.user("ask",s.run.current,question,s.run.metadata)
+    transforms.user("input",s.run.current,question,s.run.metadata)
 }
 
 // Validate every inline question before sending even the first request.
@@ -92,13 +91,13 @@ fn run_step(mut s: State) needs { Mac, std.sys.Fs, std.sys.Clock } {
             return
         },
     }
-    let ask = requires_input(s,id)
+    let needs_input = requires_input(s,id)
     let payload = step_payload(s,id)
-    if ask && payload.is_empty() {
+    if needs_input && payload.is_empty() {
         stop_run(mut s,tr(s,"Enter a question.","質問を入力してください。"))
         return
     }
-    let gate = transforms.guard(payload,s.run.metadata,safe_mode(s,ask),send("uuid","",""))
+    let gate = transforms.guard(payload,s.run.metadata,safe_mode(s,needs_input),send("uuid","",""))
     if gate.confirm {
         let answer = send("confirm",tr(s,"Send possible secrets?","機密情報を送信しますか？"),
             tr(s,"The text or request context may contain credentials. Send it unchanged to ${selected.provider}?","本文またはコンテキストに認証情報が含まれる可能性があります。${selected.provider} に送信しますか？"))
@@ -111,8 +110,8 @@ fn run_step(mut s: State) needs { Mac, std.sys.Fs, std.sys.Clock } {
     }
     if gate.masked { let _ = history.record_mask(s.dir,gate.matches,gate.placeholders) }
     let system = system_text(s,id,gate.metadata)
-    let message = if ask { gate.text.clone() } else { transforms.user(id,gate.text,"","") }
-    let reasoning = if id=="ask" || id=="business-writing" || id=="prompt-optimization" { "low" } else { "" }
+    let message = if needs_input { gate.text.clone() } else { transforms.user(id,gate.text,"","") }
+    let reasoning = if id=="business-writing" || id=="prompt-optimization" { "low" } else { "" }
     let effort = get(s,"preset/$id/reasoning",reasoning)
     let job = Job { kind:"chat",config:connection(s,selected.provider,false), model:selected.id.clone(), system:system, user:message, effort:if effort.is_empty() { get(s,"effort","none") } else { effort } }
     s.run.guard = .Some(move gate)
@@ -122,16 +121,16 @@ fn run_step(mut s: State) needs { Mac, std.sys.Fs, std.sys.Clock } {
 }
 
 fn begin(mut s: State, id: str, focus: Focus, selected: Selection) needs { Mac, history.SQLite, std.sys.Fs, std.sys.Clock } {
-    let ask = requires_input(s,id)
+    let needs_input = requires_input(s,id)
     let context = selected.text.clone()
     if transforms.oversized(context,std.num.parse_u64(get(s,"maxSelectionChars","20000")) ?? 20000) {
         if send("confirm",tr(s,"Use this large selection?","長い選択範囲を使用しますか？"),preset_name(s,id))!="1" {
-            let _ = history.record(s.dir,if ask {"context-dropped"} else {"declined"})
-            if !ask { return }
+            let _ = history.record(s.dir,if needs_input {"context-dropped"} else {"declined"})
+            if !needs_input { return }
             context=""
         }
     }
-    if context.is_empty() && !ask {
+    if context.is_empty() && !needs_input {
         stop_run(mut s,if selected.error.is_empty() {tr(s,"Select text or copy it before using this shortcut.","先にテキストを選択またはコピーしてください。")} else {selected.error.clone()})
         return
     }
@@ -149,13 +148,14 @@ fn begin(mut s: State, id: str, focus: Focus, selected: Selection) needs { Mac, 
     }
     let source = if context.is_empty() { "" } else { selected.source.clone() }
     s.run = Run { preset:id.clone(), context:context.clone(), current:context, sequence:move steps, source:source,
-        metadata:context_metadata(s), app:focus.app.clone(), uuid:send("uuid","",""), asking:ask,
+        metadata:context_metadata(s), app:focus.app.clone(), uuid:send("uuid","",""), asking:needs_input,
         direct:direct_output(s,id) }
-    if ask { popup(s,"ask","") }
+    if needs_input { popup(s,"ask","") }
     else { run_step(mut s) }
 }
 
 fn shortcut(mut s: State, id: str, value: str) needs { Mac, history.SQLite, std.sys.Fs, std.sys.Clock } {
+    if id=="ask" || (!presets(s).contains(id) && !combos(s).contains(id)) { return }
     let focus = std.json.decode<Focus>(value) ?? Focus {}
     let denied = get(s,"deniedBundleIds",std.text.join(transforms.denied_apps(),"\n")).lines()
     if transforms.blocked(focus.bundle,denied) || transforms.blocked(focus.app,denied) {
@@ -218,41 +218,6 @@ fn day_key() -> str needs { std.sys.Clock } {
     "autocomplete/$day"
 }
 
-fn suggest(mut s: State, text: str) needs { Mac, std.sys.Clock } {
-    if !s.run.asking || !s.busy.is_empty() || get(s,"autocomplete","0")!="1" || text.trim().is_empty() { return }
-    let cap=std.num.parse_f64(get(s,"autocompleteCap","5")) ?? 0.0
-    let used=std.num.parse_f64(get(s,day_key(),"0")) ?? 0.0
-    if !std.f64.is_finite(cap) || used>=cap { return }
-    let model=suggestion_model(s)
-    if model.is_empty() { return }
-    let parts=model.split("::")
-    let mode=get(s,"secretMode","confirm")
-    let gate=transforms.guard("${s.run.context}\n$text",s.run.metadata,mode,send("uuid","",""))
-    if gate.masked || gate.confirm { return }
-    s.run.question=text.clone()
-    s.run.model=model
-    start(mut s,Job {kind:"ghost",config:connection(s,parts[0],false),model:parts[1].clone(),system:system_text(s,"autocomplete",gate.metadata),user:transforms.user("autocomplete",s.run.context,text,"")})
-}
-
-fn finish_ghost(mut s: State, value: str) needs { Mac, std.sys.Fs, std.sys.Clock } {
-    let reply=std.json.decode<providers.Reply>(value) ?? providers.Reply {error:"unavailable"}
-    let provider=s.run.model.split("::")[0].clone()
-    let cost=providers.estimate(provider,reply,catalog(s,provider))
-    if cost.usd>0.0 {
-        let key=day_key()
-        let used=(std.num.parse_f64(get(s,key,"0")) ?? 0.0)+cost.usd
-        put(mut s,key,"$used")
-    }
-    if !s.run.asking { s.run=Run {}; return }
-    if !s.run.pending.is_empty() {
-        s.run.question=s.run.pending.clone()
-        s.run.asking=false
-        run_step(mut s)
-    } else if reply.error.is_empty() {
-        popup(s,"ghost",transforms.suggestion(s.run.question,reply.text))
-    }
-}
-
 test "input presets keep their own prompts and scan the question and optional context" {
     let state = State { run: Run { preset:"presets-1", app:"Mail", sequence:["presets-1"], question:" Explain? ", metadata:"ja" } }
     put(mut state,"presets","presets-1")
@@ -275,7 +240,7 @@ test "input presets keep their own prompts and scan the question and optional co
 }
 
 test "combo questions are required up front and never replace the carried context" {
-    let state = State { run: Run { preset:"combos-2", app:"Mail", sequence:["ask","presets-1","correction"], current:"Draft", metadata:"en" } }
+    let state = State { run: Run { preset:"combos-2", app:"Mail", sequence:["presets-1","presets-1","correction"], current:"Draft", metadata:"en" } }
     put(mut state,"presets","presets-1")
     put(mut state,"preset/presets-1/requiresInput","1")
     put(mut state,"preset/combos-2/question/0","First?")
@@ -283,26 +248,12 @@ test "combo questions are required up front and never replace the carried contex
     assert (missing_question(state,"combos-2",state.run.sequence) ?? 0) == 2
     put(mut state,"preset/combos-2/question/1","Second?")
     assert !missing_question(state,"combos-2",state.run.sequence).is_some()
-    assert !system_text(state,"ask","").contains("Mail")
-    assert step_payload(state,"ask").starts_with("First?")
+    assert !system_text(state,"presets-1","").contains("Mail")
+    assert step_payload(state,"presets-1").starts_with("First?")
     state.run.current = "Result"
     state.run.step = 1
     assert step_payload(state,"presets-1") == "Second?\n\n----- context -----\nResult\n----- end context -----\n\nen"
     state.run.step = 2
     assert step_payload(state,"correction") == "Result"
     assert !system_text(state,"correction","").contains("Mail")
-}
-
-test "Ask delivery respects explicit overrides and inheritance" {
-    let state = State {}
-    assert !direct_output(state,"ask")
-    assert markdown_output(state,"ask") == "1"
-    put(mut state,"preset/ask/output","")
-    assert direct_output(state,"ask")
-    put(mut state,"output","popup")
-    assert !direct_output(state,"ask")
-    put(mut state,"preset/ask/output","paste")
-    put(mut state,"preset/ask/markdownOutput","0")
-    assert direct_output(state,"ask")
-    assert markdown_output(state,"ask") == "0"
 }

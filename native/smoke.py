@@ -30,6 +30,8 @@ class Fixture(BaseHTTPRequestHandler):
         data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         assert data["model"] == "fixture"
         user = data["messages"][-1]["content"]
+        if user.startswith("What does it mean?"):
+            assert data["messages"][0]["content"].startswith("Explain the selected text.")
         requests.append(user)
         assert "abcdefghijklmnopqrstuvw" not in json.dumps(data)
         mask = re.search(r"\[\[FIXLANG_SECRET_[^\]]+\]\]", user)
@@ -61,16 +63,14 @@ with TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Fixture) as serve
     Thread(target=server.serve_forever, daemon=True).start()
     subprocess.run([str(Path(sys.argv[1]).resolve() if len(sys.argv)>1 else binary),
                     "--smoke", tmp, str(server.server_port)], timeout=150, check=True)
-    assert len(requests) == 7 and "FIXLANG_SECRET_" in requests[0]
+    assert len(requests) == 5 and "FIXLANG_SECRET_" in requests[0]
     assert "Output 2" in requests[2] and "Output 3" in requests[3]
-    assert "Text before the caret:" in requests[4]
-    assert "What does it mean?" in requests[5] and "Selection" in requests[5]
-    assert "Text before the caret:" in requests[6] and "Draft" in requests[6]
+    assert requests[4].startswith("What does it mean?\n\n----- context -----\nSelection\n----- end context -----")
     run_harness(tmp, "inline", "FLInlineContext.m", "FLInlineTarget.m", arguments=[str(server.server_port)])
-    assert len(requests) == 8 and requests[-1].endswith("Synthetic draft")
+    assert len(requests) == 6 and requests[-1].endswith("Synthetic draft")
     assert b"abcdefghijklmnopqrstuvw" not in Path(tmp, "history.sqlite").read_bytes()
     for locale in ("en", "ja"):
         for section in ("context", "instructions", "apple"):
             assert Path(tmp, f"{section}-light-{locale}.png").stat().st_size > 1024
-    assert len(list(Path(tmp).glob("*.png"))) == 52
-    print("Discovery, masking, combos, inline suggestions, Ask, SQLite, preferences and 52 UI crops passed.")
+    assert len(list(Path(tmp).glob("*.png"))) == 54
+    print("Discovery, masking, combos, inline suggestions, custom input, SQLite, preferences and 54 UI crops passed.")

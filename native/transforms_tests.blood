@@ -1,7 +1,10 @@
 namespace fixlang.transforms
 
 test "stable built-ins and combo plan" {
-    assert ids().len() == 8
+    assert ids().len() == 7
+    assert !ids().contains("ask")
+    assert hotkey("ask").is_empty()
+    assert prompt("ask").is_empty()
     for id in ids() {
         assert !prompt(id).trim().is_empty()
         assert !hotkey(id).is_empty()
@@ -9,9 +12,10 @@ test "stable built-ins and combo plan" {
     }
     assert hotkey("perfect-prompt").is_empty()
     assert valid_combo(steps("perfect-prompt"), ids())
-    assert !valid_combo(["ask"], ids())
+    assert !valid_combo(["translate"], ids())
+    assert !valid_combo(["correction", "ask"], ["correction", "ask"])
     assert !valid_combo(["correction", "unknown"], ids())
-    assert !valid_combo(["ask", "ask", "ask", "ask", "ask", "ask"], ids())
+    assert !valid_combo(["translate", "translate", "translate", "translate", "translate", "translate"], ids())
 }
 
 test "presets preserve system prefix and input role" {
@@ -25,8 +29,8 @@ test "presets preserve system prefix and input role" {
     assert system("structured-text", "", "", "Mail", "").contains("defer to the instructions above")
     assert user("summarize", "hi", "", "").ends_with("\nInput:\nhi")
     assert user("prompt-optimization", "hi", "", "").ends_with("\nDraft prompt:\nhi")
-    assert user("ask", "  hi ", "Why? ", "ja") == "Why?\n\n----- context -----\nhi\n----- end context -----\n\nja"
-    assert user("ask", "", " ", "").is_empty()
+    assert user("input", "  hi ", "Why? ", "ja") == "Why?\n\n----- context -----\nhi\n----- end context -----\n\nja"
+    assert user("input", "", " ", "").is_empty()
 }
 
 test "size and app guards retain legacy selection semantics" {

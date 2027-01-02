@@ -54,12 +54,12 @@ static void verifyImport(NSString *directory) {
         @"settingsCorrect":@{@"selectedPresetId":@"custom/foo", @"presets":@[
             @{@"id":@"correction", @"name":@"Fix", @"hotkey":@"", @"systemPrompt":@"Keep this prompt.\n"},
             @{@"id":@"caveman", @"name":@"Caveman", @"extraOptions":@{@"cavemanMode":@"ultra"}},
-            @{@"id":@"ask", @"name":@"Ask AI", @"outputMode":@"inherit", @"markdownOutput":@NO},
-            @{@"id":@"custom/foo", @"name":@"Custom", @"hotkey":@"Command+4", @"model":@"overlap",
+            @{@"id":@"ask", @"name":@"Ask AI", @"hotkey":@"Command+5", @"outputMode":@"inherit", @"markdownOutput":@NO},
+            @{@"id":@"custom/foo", @"name":@"Custom", @"requiresInput":@YES, @"hotkey":@"Command+4", @"model":@"overlap",
               @"outputMode":@"popup", @"reasoning":@"minimal", @"systemPrompt":@" # Header\n日本語 "}
         ], @"combos":@[
             @{@"id":@"combo-id", @"name":@"Two steps", @"hotkey":@"Alt+1", @"steps":@[
-                @{@"presetId":@"custom/foo"}, @{@"presetId":@"ask", @"inlineInput":@"What changed?"}
+                @{@"presetId":@"custom/foo", @"inlineInput":@"Explain."}, @{@"presetId":@"ask", @"inlineInput":@"What changed?"}
             ]},
             @{@"id":@"perfect-prompt", @"name":@"My combo", @"steps":@[
                 @{@"presetId":@"correction"}, @{@"presetId":@"summarize"}
@@ -80,7 +80,12 @@ static void verifyImport(NSString *directory) {
     assert([imported[@"language"] isEqual:@"ja"]);
     assert([imported[@"theme"] isEqual:@"GitHub · Light"]);
     NSDictionary *settings = imported[@"settings"];
-    for (NSString *key in settings) assert([settings[key] isKindOfClass:NSString.class]);
+    for (NSString *key in settings) {
+        assert([settings[key] isKindOfClass:NSString.class]);
+        assert(![key containsString:@"/autocomplete"]);
+        assert(![key containsString:@"/preset/ask/"]);
+    }
+    assert([settings[@"profile_one/preset/presets-1/requiresInput"] isEqual:@"1"]);
     assert([settings[@"profileOrder"] isEqual:@"profile_one\nprofile_two"]);
     assert([settings[@"profile_one/output"] isEqual:@"popup"]);
     assert([settings[@"profile_two/secretMode"] isEqual:@"mask-entropy"]);
@@ -99,24 +104,17 @@ static void verifyImport(NSString *directory) {
     NSArray *models = [NSJSONSerialization JSONObjectWithData:json options:0 error:NULL];
     assert(models.count == 2 && [models[0][@"prompt_price"] isEqual:@"0.001"]);
     assert([settings[@"profile_one/models/ollama"] containsString:@"llama3:8b"]);
-    assert([settings[@"profile_one/autocomplete"] isEqual:@"1"]);
-    assert([settings[@"profile_one/autocompleteModel"] isEqual:@"ollama::llama3:8b"]);
-    assert([settings[@"profile_one/autocompleteCap"] isEqual:@"2.5"]);
-    assert([settings[@"profile_one/autocomplete/1"] isEqual:@"0.5"]);
-    assert([settings[@"profile_two/autocompleteCap"] isEqual:@"0"]);
     assert([settings[@"profile_one/preset/correction/hotkey"] isEqual:@""]);
     assert([settings[@"profile_one/preset/correction/prompt"] isEqual:@"Keep this prompt.\n"]);
     assert([settings[@"profile_one/preset/caveman/intensity"] isEqual:@"ultra"]);
-    assert([settings[@"profile_one/preset/ask/output"] isEqual:@""]);
-    assert([settings[@"profile_one/preset/ask/markdownOutput"] isEqual:@"0"]);
-    assert([settings[@"profile_one/preset/ask/requiresInput"] isEqual:@"1"]);
     assert([settings[@"profile_one/presets"] isEqual:@"presets-1"]);
     assert([settings[@"profile_one/selectedPresetId"] isEqual:@"presets-1"]);
     assert([settings[@"profile_one/preset/presets-1/model"] isEqual:@"openai::overlap"]);
     assert([settings[@"profile_one/preset/presets-1/reasoning"] isEqual:@"low"]);
     assert([settings[@"profile_one/preset/presets-1/prompt"] isEqual:@" # Header\n日本語 "]);
-    assert([settings[@"profile_one/preset/combos-2/steps"] isEqual:@"presets-1\nask"]);
-    assert([settings[@"profile_one/preset/combos-2/question/1"] isEqual:@"What changed?"]);
+    assert([settings[@"profile_one/preset/combos-2/steps"] isEqual:@"presets-1\nmissing"]);
+    assert([settings[@"profile_one/preset/combos-2/question/0"] isEqual:@"Explain."]);
+    assert(!settings[@"profile_one/preset/combos-2/question/1"]);
     assert([settings[@"profile_one/preset/perfect-prompt/steps"] isEqual:@"correction\nsummarize"]);
     assert([settings[@"profile_one/nextPresetId"] isEqual:@"3"]);
     assert(!settings[@"profile_two/preset/presets-1/model"]);

@@ -319,6 +319,9 @@ static CGFloat FLRow(FLWidgetView *root, NSString *text, NSString *value, NSStri
         }
     } else {
         NSTextField *detail = nil;
+        // Fold rows leave room for the disclosure chevron.
+        CGFloat lead = [root.actionID hasPrefix:@"preset/pick/"] ? 32 : 12;
+        space = MAX(1, space - (lead - 12));
         if (extra.length) {
             detail = FLLabel(row, extra, NSMakeRect(0, 0, space * 0.4, 16),
                              12, NSFontWeightMedium, muted);
@@ -328,7 +331,7 @@ static CGFloat FLRow(FLWidgetView *root, NSString *text, NSString *value, NSStri
             detail.autoresizingMask = NSViewMinXMargin;
             space = MAX(1, space - right - 12);
         }
-        NSTextField *title = FLLabel(row, text, NSMakeRect(12, value.length ? 9 : 11, space, 18),
+        NSTextField *title = FLLabel(row, text, NSMakeRect(lead, value.length ? 9 : 11, space, 18),
                                      13, NSFontWeightMedium, ink);
         CGFloat end = root.actionID.length ? FLWrapLabel(title) : NSMaxY(title.frame);
         if (value.length) {
@@ -457,6 +460,18 @@ NSView *FLWidget(NSDictionary *w, CGFloat width, NSColor *ink, NSColor *muted,
         root.clickValue = value;
         if ([root.actionID hasPrefix:@"dash/entry/"]) root.clickValue = @"";
         height = FLRow(root, text, value, extra, options, ink, muted, card, primary, accent);
+    } else if ([kind isEqual:@"fold"]) {
+        BOOL open = [value isEqual:@"1"];
+        root.clickValue = @"";
+        height = FLRow(root, text, @"", extra, @[], ink, muted, open ? accent : card, primary, accent);
+        FLRowButton *row = (FLRowButton *)root.subviews.lastObject;
+        NSImageView *chevron = [NSImageView imageViewWithImage:
+            [NSImage imageWithSystemSymbolName:open ? @"chevron.down" : @"chevron.right" accessibilityDescription:nil]];
+        chevron.contentTintColor = muted;
+        chevron.frame = NSMakeRect(11, floor((height - 14) / 2), 14, 14);
+        [row addSubview:chevron];
+        row.accessibilityChildren = @[];
+        row.accessibilityExpanded = open;
     } else if ([kind isEqual:@"history-body"]) {
         height = 140;
         NSScrollView *box = [FLHistoryTextView scrollableTextView];
@@ -545,8 +560,7 @@ NSView *FLWidget(NSDictionary *w, CGFloat width, NSColor *ink, NSColor *muted,
             if ([extra isEqual:@"disabled"]) check.enabled = NO;
             control = check;
         } else if ([kind isEqual:@"select"]) {
-            BOOL model = [root.actionID isEqual:@"model"] || [root.actionID hasSuffix:@"/model"] ||
-                         [root.actionID isEqual:@"preset/set/autocompleteModel"];
+            BOOL model = [root.actionID isEqual:@"model"] || [root.actionID hasSuffix:@"/model"];
             NSArray *labels = model ? FLModelLabels(options) : options;
             FLSelect *menu = [FLSelect selectWithLabels:labels values:options selected:value
                 background:blood ? FLBloodSurface() : [card blendedColorWithFraction:0.025 ofColor:ink] ink:ink primary:primary
@@ -777,6 +791,16 @@ CGFloat FLLayoutWidgets(NSView *document, NSArray<NSDictionary *> *specs, NSColo
             i++;
             continue;
         }
+        // The create button sits above the preset cards; the selected tab already names the page.
+        if ([first[@"id"] isEqual:@"preset/new"]) {
+            NSView *widget = makeWidget(first, width);
+            [widget setFrameOrigin:NSMakePoint(16, y)];
+            [document addSubview:widget];
+            y += NSHeight(widget.frame) + 12;
+            heading = nil;
+            i++;
+            continue;
+        }
         if ([kind isEqual:@"section"] || [kind isEqual:@"title"]) {
             heading = first;
             i++;
@@ -796,18 +820,20 @@ CGFloat FLLayoutWidgets(NSView *document, NSArray<NSDictionary *> *specs, NSColo
             y += headerHeight;
             heading = nil;
         }
-        y += 12;
+        // Each fold is its own card, with its settings inside when open.
+        BOOL card_fold = [specs[i][@"kind"] isEqual:@"fold"];
+        y += card_fold ? 4 : 12;
         CGFloat nextButtonX = 0;
         NSString *previous = nil;
         for (; i < specs.count; i++) {
             NSDictionary *spec = specs[i];
             NSString *type = spec[@"kind"];
             if ([type isEqual:@"section"] || [type isEqual:@"title"] || [type isEqual:@"stat"] ||
-                [spec[@"id"] isEqual:@"tabs"]) break;
-            BOOL button = [type isEqual:@"button"], row = [type isEqual:@"row"];
-            NSView *widget = makeWidget(spec, row ? content + 16 : content);
+                [spec[@"id"] isEqual:@"tabs"] || ([type isEqual:@"fold"] && previous)) break;
+            BOOL button = [type isEqual:@"button"], row = [type isEqual:@"row"], fold = [type isEqual:@"fold"];
+            NSView *widget = makeWidget(spec, fold ? width - 8 : row ? content + 16 : content);
             CGFloat height = NSHeight(widget.frame);
-            CGFloat x = row ? 24 : 32;
+            CGFloat x = fold ? 20 : row ? 24 : 32;
             if (button && nextButtonX && nextButtonX + NSWidth(widget.frame) <= 32 + content) {
                 x = nextButtonX;
                 y -= height;
@@ -820,7 +846,7 @@ CGFloat FLLayoutWidgets(NSView *document, NSArray<NSDictionary *> *specs, NSColo
             y += height;
             previous = type;
         }
-        y += 12;
+        y += card_fold && [previous isEqual:@"fold"] ? 4 : 12;
         [panel setFrameSize:NSMakeSize(width, y - NSMinY(panel.frame))];
         if (headerHeight) {
             NSView *band = [[NSView alloc] initWithFrame:NSMakeRect(0, NSHeight(panel.frame) - headerHeight,
@@ -830,7 +856,7 @@ CGFloat FLLayoutWidgets(NSView *document, NSArray<NSDictionary *> *specs, NSColo
             band.layer.backgroundColor = (FLIsBlood(primary) ? FLBloodContainer() : [ink colorWithAlphaComponent:0.055]).CGColor;
             [panel addSubview:band];
         }
-        y += 16;
+        y += card_fold ? 8 : 16;
     }
     return y;
 }

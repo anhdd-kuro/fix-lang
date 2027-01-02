@@ -11,7 +11,7 @@ root = Path(__file__).resolve().parent
 prompts = root / "resources/prompts"
 ids = (
     "autocomplete", "correction", "translate", "promptgen", "promptgen-image",
-    "ask", "business-writing", "caveman", "prompt-optimization", "structured-text",
+    "business-writing", "caveman", "prompt-optimization", "structured-text",
     "summarize", "frame-summarize", "frame-prompt-optimization",
     "caveman-lite", "caveman-full", "caveman-ultra", "inline-ollama",
 )

@@ -4,7 +4,7 @@ FixLang is a native macOS menu-bar app for rewriting selected text. It uses Bloo
 
 ## Install or upgrade
 
-**Apple Silicon and macOS 15 or later are required for 0.42.0.** On older macOS versions, stay on [0.38.0](https://github.com/anhdd-kuro/fix-lang/releases/tag/v0.38.0).
+**Apple Silicon and macOS 15 or later are required for 0.43.0.** On older macOS versions, stay on [0.38.0](https://github.com/anhdd-kuro/fix-lang/releases/tag/v0.38.0).
 
 For a new installation run `brew install --cask anhdd-kuro/tap/fixlang` or download the [latest DMG](https://github.com/anhdd-kuro/fix-lang/releases/latest). Releases are ad-hoc signed. macOS may ask you to approve the app.
 
@@ -32,12 +32,11 @@ Select text in another app and press a shortcut. Choose **Direct paste** to repl
 | Translate           | Control+Shift+T  |
 | Business writing    | Control+Shift+B  |
 | Structured text     | Control+Shift+R  |
-| Ask AI              | Control+Shift+A  |
 | Caveman             | Control+Shift+C  |
 | Switch profile      | Control+Shift+P  |
 | Cancel a combo      | Control+Esc      |
 
-Ask AI accepts a question with optional selection or clipboard context. With autocomplete enabled, press Tab to accept a suggestion and Escape to dismiss it.
+If a custom preset requires input, enter your question when prompted. In a combo, save the question with that step in **Settings → Combos**.
 
 ### Suggestions in other apps
 

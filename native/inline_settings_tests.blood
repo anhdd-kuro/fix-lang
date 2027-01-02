@@ -45,7 +45,10 @@ test "inline suggestions require an explicit model and separate per-app opt-in f
     assert inline_label(s) == "ollama::gemma:2b"
     inline_setting_event(mut s, "enabled", "1")
     assert inline_apps(s).contains("com.apple.TextEdit")
-    assert suggestion_model(s) == "ollama::gemma:2b"
+    put(mut s, "autocomplete", "0")
+    put(mut s, "autocompleteModel", "Apple Intelligence")
+    assert inline_enabled(s)
+    assert inline_model(s) == "ollama::gemma:2b"
 }
 
 test "inline app picker keeps custom apps profile scoped and removable without silently choosing a model" {
@@ -234,6 +237,8 @@ test "tray setup follows effective apps, permission and the inline daily limit" 
     let config = providers.Config { provider: "openrouter", key: "example" }
     let request = providers.chat_request(config, "small", transforms.prompt("autocomplete"), transforms.user("autocomplete", "", "a", ""), "none")
     assert request.error.is_empty()
+    put(mut s, "autocompleteCap", "0")
+    put(mut s, "autocomplete/today", "10")
     let minimum = (request.body.len() + 128).to_f64() * 0.001 + 96.0 * 0.002
     put(mut s, "inline/today", "${2.0 - minimum}")
     assert inline_setup(s, true, "today").is_empty()
