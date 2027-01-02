@@ -296,22 +296,7 @@ static CGEventRef keyEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef e
 }
 
 - (void)show:(NSString *)text {
-    if (!self.target || !text.length ||
-        [text rangeOfCharacterFromSet:NSCharacterSet.newlineCharacterSet].location != NSNotFound) {
-        [self reset]; return;
-    }
-    NSRange remaining = NSMakeRange(0, text.length);
-    while (remaining.length) {
-        NSRange control = [text rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet options:0 range:remaining];
-        if (control.location == NSNotFound) break;
-        NSRange cluster = [text rangeOfComposedCharacterSequenceAtIndex:control.location];
-        if ([text characterAtIndex:control.location] != 0x200D || control.location == cluster.location ||
-            NSMaxRange(control) >= NSMaxRange(cluster) ||
-            [text rangeOfCharacterFromSet:NSCharacterSet.symbolCharacterSet options:0 range:cluster].location == NSNotFound) {
-            [self reset]; return;
-        }
-        remaining = NSMakeRange(NSMaxRange(control), text.length - NSMaxRange(control));
-    }
+    if (!self.target || !FLValidSuggestionText(text)) { [self reset]; return; }
     NSRect caret = self.target.caret;
     CGFloat x = NSMaxX(caret) + 1;
     CGFloat available = NSMaxX(self.target.bounds) - x - 3;
@@ -365,7 +350,7 @@ static CGEventRef keyEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef e
         return active;
     }
     NSString *part = key == Whole ? self.suggestion : nextWord(self.suggestion);
-    FLInsertResult result = [self.target insertText:part];
+    FLInsertResult result = [self.target insertText:part chromium:self.chromium];
     if (result == FLInsertRejected) { [self reset]; return NO; }
     self.focusTime = NSProcessInfo.processInfo.systemUptime;
     NSString *rest = [self.suggestion substringFromIndex:part.length];

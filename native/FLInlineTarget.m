@@ -5,6 +5,26 @@ static const CFIndex prefixLimit = 512;
 static const CFIndex suffixLimit = 160;
 static const float axTimeout = 0.06;
 
+BOOL FLValidSuggestionText(NSString *text) {
+    if (!text.length ||
+        [text rangeOfCharacterFromSet:NSCharacterSet.newlineCharacterSet].location != NSNotFound) {
+        return NO;
+    }
+    NSRange remaining = NSMakeRange(0, text.length);
+    while (remaining.length) {
+        NSRange control = [text rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet options:0 range:remaining];
+        if (control.location == NSNotFound) break;
+        NSRange cluster = [text rangeOfComposedCharacterSequenceAtIndex:control.location];
+        if ([text characterAtIndex:control.location] != 0x200D || control.location == cluster.location ||
+            NSMaxRange(control) >= NSMaxRange(cluster) ||
+            [text rangeOfCharacterFromSet:NSCharacterSet.symbolCharacterSet options:0 range:cluster].location == NSNotFound) {
+            return NO;
+        }
+        remaining = NSMakeRange(NSMaxRange(control), text.length - NSMaxRange(control));
+    }
+    return YES;
+}
+
 static BOOL activeApp(NSRunningApplication *app) {
     return app && !app.terminated && [app isEqual:NSWorkspace.sharedWorkspace.frontmostApplication]
         && !IsSecureEventInputEnabled();
@@ -136,9 +156,23 @@ static NSString *rangeText(AXUIElementRef field, CFRange range) {
         [text canBeConvertedToEncoding:NSUTF8StringEncoding] ? text : nil;
 }
 
-static BOOL caretRect(AXUIElementRef field, NSRect *caret, CFRange selection, NSString *prefix) {
+// Chromium contenteditable fields can expose empty bounds for every CFRange
+// while their collapsed selection still has valid text marker geometry.
+static BOOL markerCaret(AXUIElementRef source, NSRect *caret) {
+    CFTypeRef selection = NULL, result = NULL;
+    if (AXUIElementCopyAttributeValue(source, CFSTR("AXSelectedTextMarkerRange"), &selection) != kAXErrorSuccess ||
+        !selection) return NO;
+    AXError error = AXUIElementCopyParameterizedAttributeValue(source, CFSTR("AXBoundsForTextMarkerRange"),
+                                                               selection, &result);
+    CFRelease(selection);
+    if (error != kAXErrorSuccess) return NO;
+    return readValue(CFBridgingRelease(result), kAXValueCGRectType, caret) && NSHeight(*caret) > 0;
+}
+
+static BOOL caretRect(AXUIElementRef field, NSRect *caret, CFRange selection, NSString *prefix, BOOL *marker) {
     BOOL direct = readValue(forRange(field, kAXBoundsForRangeParameterizedAttribute, selection),
                             kAXValueCGRectType, caret) && NSHeight(*caret) > 0;
+    if (!direct && markerCaret(field, caret)) { *marker = YES; return YES; }
     NSRange last = [prefix rangeOfComposedCharacterSequenceAtIndex:prefix.length - 1];
     if ([NSCharacterSet.newlineCharacterSet characterIsMember:[prefix characterAtIndex:last.location]]) return direct;
     CFRange range = CFRangeMake(selection.location - (CFIndex)last.length, last.length);
@@ -192,6 +226,7 @@ static BOOL screenRects(NSRect *caret, NSRect *bounds) {
     NSRunningApplication *_app;
     id _field;
     CFIndex _offset, _remaining;
+    BOOL _marker;
 }
 
 static id focusedSource(NSRunningApplication *app, AXUIElementRef source) {
@@ -245,12 +280,14 @@ static id focusedSource(NSRunningApplication *app, AXUIElementRef source) {
     NSString *text = rangeText(field, CFRangeMake(selection.location - length, length));
     if (!text || !activeApp(app) || (remaining && ![self isFocusedField:field forApp:app])) return nil;
     NSString *suffix = rangeText(field, CFRangeMake(selection.location, MIN(remaining, suffixLimit)));
-    if (!suffix || !caretRect(field, &caret, selection, text)) return nil;
+    BOOL marker = NO;
+    if (!suffix || !caretRect(field, &caret, selection, text, &marker)) return nil;
     if (!screenRects(&caret, &bounds) ||
         ![self isFocusedField:field forApp:app] || !activeApp(app)) return nil;
     FLInlineTarget *target = [self new];
     target->_app = app;
     target->_field = focused;
+    target->_marker = marker;
     target->_offset = selection.location;
     target->_remaining = remaining;
     target->_suffix = [suffix copy];
@@ -266,20 +303,56 @@ static id focusedSource(NSRunningApplication *app, AXUIElementRef source) {
 
 - (BOOL)matchesCurrentFocus {
     FLInlineTarget *now = [FLInlineTarget captureForApp:_app field:(__bridge AXUIElementRef)_field midline:_remaining > 0];
-    return now && _offset == now->_offset && _remaining == now->_remaining && [_suffix isEqual:now.suffix] &&
+    return now && _marker == now->_marker && _offset == now->_offset && _remaining == now->_remaining && [_suffix isEqual:now.suffix] &&
         [_prefix isEqualToString:now.prefix] && NSEqualRects(_caret, now.caret) && NSEqualRects(_bounds, now.bounds);
 }
 
-- (FLInsertResult)insertText:(NSString *)text {
-    if (!text.length || ![self matchesCurrentFocus]) return FLInsertRejected;
+- (BOOL)canInsertAtCaret {
+    if (![self matchesCurrentFocus]) return NO;
     // A selection formed while retrieving the prefix would make AXSelectedText replace user text.
     AXUIElementRef field = (__bridge AXUIElementRef)_field;
     CFRange selection;
     NSRect bounds;
     CFIndex remaining;
-    if (!editableCaret(field, &selection, &bounds, &remaining) || selection.location != _offset ||
-        remaining != _remaining || !activeApp(_app))
-        return FLInsertRejected;
+    return editableCaret(field, &selection, &bounds, &remaining) && selection.location == _offset &&
+        remaining == _remaining && [FLInlineTarget isFocusedField:field forApp:_app] && activeApp(_app);
+}
+
+- (FLInsertResult)insertText:(NSString *)text chromium:(BOOL)chromium {
+    if (!text.length) return FLInsertRejected;
+    // Chromium can acknowledge AXSelectedText without inserting anything in
+    // contenteditable. Send one Unicode key pair, never retry an uncertain edit.
+    if (chromium && _marker) {
+        if (text.length > 512 || !FLValidSuggestionText(text))
+            return FLInsertRejected;
+        UniChar chars[512];
+        [text getCharacters:chars range:NSMakeRange(0, text.length)];
+        CGEventRef down = CGEventCreateKeyboardEvent(NULL, 0xff, true);
+        CGEventRef up = CGEventCreateKeyboardEvent(NULL, 0xff, false);
+        if (!down || !up) {
+            if (down) CFRelease(down);
+            if (up) CFRelease(up);
+            return FLInsertRejected;
+        }
+        CGEventSetFlags(down, 0);
+        CGEventSetFlags(up, 0);
+        CGEventKeyboardSetUnicodeString(down, text.length, chars);
+        CGEventKeyboardSetUnicodeString(up, text.length, chars);
+        UniChar check[512];
+        UniCharCount count = 0;
+        CGEventKeyboardGetUnicodeString(down, 512, &count, check);
+        BOOL valid = count == text.length && !memcmp(chars, check, count * sizeof(UniChar)) &&
+            [self canInsertAtCaret];
+        if (valid) {
+            CGEventPostToPid(_app.processIdentifier, down);
+            CGEventPostToPid(_app.processIdentifier, up);
+        }
+        CFRelease(down);
+        CFRelease(up);
+        return valid ? FLInsertSuccess : FLInsertRejected;
+    }
+    if (![self canInsertAtCaret]) return FLInsertRejected;
+    AXUIElementRef field = (__bridge AXUIElementRef)_field;
     AXError result = AXUIElementSetAttributeValue(field, kAXSelectedTextAttribute, (__bridge CFStringRef)text);
     return result == kAXErrorSuccess ? FLInsertSuccess : FLInsertUncertain;
 }

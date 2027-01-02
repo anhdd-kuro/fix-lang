@@ -2,6 +2,8 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+BOOL FLValidSuggestionText(NSString *text);
+
 typedef NS_ENUM(NSInteger, FLInsertResult) {
     FLInsertRejected,
     FLInsertUncertain,
@@ -22,7 +24,7 @@ typedef NS_ENUM(NSInteger, FLInsertResult) {
 + (nullable instancetype)captureForApp:(NSRunningApplication *)app field:(AXUIElementRef)source midline:(BOOL)midline;
 - (BOOL)isField:(AXUIElementRef)field;
 - (BOOL)matchesCurrentFocus;
-- (FLInsertResult)insertText:(NSString *)text;
+- (FLInsertResult)insertText:(NSString *)text chromium:(BOOL)chromium;
 - (nullable FLInlineTarget *)afterInserting:(NSString *)text;
 @end
 

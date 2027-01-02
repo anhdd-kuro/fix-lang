@@ -1,6 +1,6 @@
 Package {
     name: "fixlang"
-    version: "0.45.0"
+    version: "0.45.1"
     entry: "fixlang.main"
     ffi: Ffi {
         symbols: ["fl_*","fixlang_sql_*"]
