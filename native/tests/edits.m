@@ -301,12 +301,21 @@ static void checkLongTrayModel(void) {
         [tray update:@{@"language":language, @"dark":@(!ja), @"profile":@"Personal",
                        @"models":@[model], @"model":model}];
         NSButton *overview = nil, *profile = nil;
+        NSArray *actions = @[@"updates", @"settings", @"quit"];
+        NSUInteger headerCount = 0;
         FLSelect *picker = nil;
         for (NSView *item in tray.panel.contentView.subviews) {
             if ([item.identifier isEqual:@"overview"]) overview = (NSButton *)item;
+            else if ([item isKindOfClass:NSButton.class] && NSMinY(item.frame) == 15) {
+                assert(headerCount < actions.count && [item.identifier isEqual:actions[headerCount]]);
+                assert(NSMaxX(item.frame) == NSWidth(tray.panel.contentView.bounds) - 13 - (2 - headerCount) * 36);
+                assert(item.accessibilityLabel.length);
+                headerCount++;
+            }
             if ([item.identifier isEqual:@"switch"]) profile = (NSButton *)item;
             if ([item.identifier isEqual:@"model"]) picker = (FLSelect *)item;
         }
+        assert(headerCount == actions.count);
         assert(overview.imageHugsTitle && [overview.title isEqual:(ja ? @"概要" : @"Overview")]);
         assert(profile.imageHugsTitle && [profile.accessibilityLabel containsString:@"Personal"]);
         assert(!tray.panel.visible && [picker.accessibilityValue isEqual:label]);
@@ -325,6 +334,24 @@ static void checkLongTrayModel(void) {
         assert(!picker.isAccessibilityExpanded && [picker.selectedValue isEqual:model]);
         assert(!events.count && !tray.panel.visible);
     }
+}
+
+static void checkPresetInput(void) {
+    FLPopupController *popup = [FLPopupController new];
+    popup.offscreen = YES;
+    [popup update:@{@"kind":@"ask", @"language":@"en"}];
+    assert([popup.inputPanel.title isEqual:@"Enter text"] && !popup.send.enabled);
+    [popup.question insertText:@"Test input" replacementRange:NSMakeRange(0, 0)];
+    assert(popup.send.enabled && !events.count);
+    [popup.question doCommandBySelector:@selector(insertNewline:)];
+    assert(!popup.inputPanel && events.count == 1 && [events.firstObject[@"id"] isEqual:@"submit"]);
+    assert([events.firstObject[@"value"] isEqual:@"Test input"]);
+    [events removeAllObjects];
+    [popup update:@{@"kind":@"ask", @"language":@"ja"}];
+    assert([popup.inputPanel.title isEqual:@"テキストを入力"]);
+    [popup.question doCommandBySelector:@selector(cancelOperation:)];
+    assert(!popup.inputPanel && events.count == 1 && [events.firstObject[@"id"] isEqual:@"dismiss"]);
+    [events removeAllObjects];
 }
 
 static void checkTraySuggestions(void) {
@@ -510,6 +537,7 @@ int main(int argc, const char *argv[]) {
         checkPicker();
         checkLongTrayModel();
         checkTraySuggestions();
+        checkPresetInput();
         checkHistoryScroll();
         checkRedrawFocus();
         checkEdit(@"editor", @"preset/set/preset/correction/prompt", @"key/correction");

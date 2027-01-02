@@ -3,7 +3,7 @@ namespace fixlang
 priv fn saved_ids(s: State, key: str) -> Vec<str> {
     let out: Vec<str> = []
     for id in get(s, key, "").lines() {
-        if !id.is_empty() && !id.contains("/") && !out.contains(id) {
+        if id != "ask" && id != "missing" && !id.is_empty() && !id.contains("/") && !out.contains(id) {
             out.push(id.clone())
         }
     }
@@ -28,7 +28,16 @@ fn combos(s: State) -> Vec<str> {
 
 fn chain(s: State, id: str) -> Vec<str> {
     let initial: Vec<str> = if id == "perfect-prompt" { transforms.steps(id) } else { ["correction", "summarize"] }
-    get(s, "preset/$id/steps", std.text.join(initial, "\n")).lines()
+    combo_steps(get(s, "preset/$id/steps", std.text.join(initial, "\n")))
+}
+
+// Preserve the position of retired steps so a combo cannot run a shorter sequence.
+fn combo_steps(value: str) -> Vec<str> {
+    let steps = value.lines()
+    for i in 0..steps.len() {
+        if steps[i] == "ask" { steps[i] = "missing" }
+    }
+    steps
 }
 
 fn preset_name(s: State, id: str) -> str {
@@ -37,20 +46,16 @@ fn preset_name(s: State, id: str) -> str {
 
 // Built-in behavior is structural. Only custom presets inherit this flag from a profile.
 fn requires_input(s: State, id: str) -> bool {
-    if transforms.ids().contains(id) { return id == "ask" }
+    if transforms.ids().contains(id) { return false }
     get(s, "preset/$id/requiresInput", "") == "1" && saved_ids(s, "presets").contains(id)
 }
 
 fn markdown_output(s: State, id: str) -> str {
-    get(s, "preset/$id/markdownOutput", if id == "ask" { "1" } else { "0" })
-}
-
-priv fn default_output(id: str) -> str {
-    if id == "ask" { "popup" } else { "" }
+    get(s, "preset/$id/markdownOutput", "0")
 }
 
 fn preset_output(s: State, id: str) -> str {
-    get(s, "preset/$id/output", default_output(id))
+    get(s, "preset/$id/output", "")
 }
 
 priv fn preset_names(s: State, ids: Vec<str>) -> Vec<str> {
@@ -59,14 +64,8 @@ priv fn preset_names(s: State, ids: Vec<str>) -> Vec<str> {
     result
 }
 
-priv fn active_preset(s: State) -> str {
-    let available = if s.tab == "combos" { combos(s) } else { presets(s) }
-    if available.contains(s.editing) { return s.editing.clone() }
-    available[0].clone()
-}
-
 priv fn model_row(s: State, id: str) -> Widget {
-    let inherit = if id == "autocompleteModel" { tr(s, "Ask AI model", "Ask AI のモデル") } else { tr(s, "Default model", "デフォルトモデル") }
+    let inherit = tr(s, "Default model", "デフォルトモデル")
     let options: Vec<str> = [inherit.clone()]
     for model in models(s) {
         if !model.is_empty() && !options.contains(model) { options.push(model.clone()) }
@@ -114,12 +113,13 @@ priv fn security_rows(s: State, mut rows: Vec<Widget>) {
 
 priv fn combo_rows(s: State, id: str, mut rows: Vec<Widget>) {
     let stages = chain(s, id)
-    let options = preset_names(s, presets(s))
+    let available = presets(s)
+    let options = preset_names(s, available)
     for i in 0..stages.len() {
         let n = i + 1
         rows.push(Widget {
             kind: "select", id: "preset/step/$id/$i",
-            text: tr(s, "Step $n", "ステップ $n"),
+            text: if available.contains(stages[i]) { tr(s, "Step $n", "ステップ $n") } else { tr(s, "Step $n (missing preset)", "ステップ $n（プリセットなし）") },
             value: preset_name(s, stages[i]), options: options.clone()
         })
         if requires_input(s, stages[i]) {
@@ -142,7 +142,7 @@ priv fn transform_rows(s: State, id: str, mut rows: Vec<Widget>) {
     let key = "preset/$id"
     rows.push(model_row(s, "$key/model"))
     let inherit = tr(s, "Default", "既定")
-    let reasoning = match id { "ask" | "business-writing" | "prompt-optimization" => "low", _ => "" }
+    let reasoning = match id { "business-writing" | "prompt-optimization" => "low", _ => "" }
     let effort = get(s, "$key/reasoning", reasoning)
     rows.push(Widget {
         kind: "select", id: "preset/set/$key/reasoning", text: tr(s, "Reasoning effort", "推論の強度"),
@@ -175,39 +175,27 @@ fn preset_settings(s: State, mut rows: Vec<Widget>) needs { Mac } {
         return
     }
     if s.tab == "autocomplete" {
-        rows.push(Widget { kind: "section", text: tr(s, "Ask AI", "AI に質問") })
-        rows.push(Widget {
-            kind: "toggle", id: "preset/set/autocomplete",
-            text: tr(s, "Suggest as you type in Ask AI", "Ask AI の入力中に候補を表示"),
-            value: get(s, "autocomplete", "0")
-        })
-        rows.push(Widget {
-            kind: "note",
-            text: tr(s, "The model receives your draft, attached context and environment before you submit.", "送信前に入力中の文、添付した内容、環境情報がモデルに送信されます。")
-        })
-        rows.push(model_row(s, "autocompleteModel"))
-        if get(s,"autocomplete","0")=="1" && suggestion_model(s).is_empty() {
-            rows.push(Widget { kind:"note",text:tr(s,"Choose a local model or an OpenRouter model with pricing to enable suggestions.","入力補完にはローカルモデルか料金がわかる OpenRouter モデルを選択してください。") })
-        }
-        rows.push(Widget {
-            kind: "field", id: "preset/cap", text: tr(s, "Daily cost limit (USD)", "1 日の費用上限（USD）"),
-            value: get(s, "autocompleteCap", "5")
-        })
         inline_settings(s, mut rows, send("trusted", "", "") == "1")
         return
     }
     let combo = s.tab == "combos"
     let available = if combo { combos(s) } else { presets(s) }
-    let id = active_preset(s)
-    let key = "preset/$id"
-    rows.push(Widget {
-        kind: "select", id: "preset/pick", value: preset_name(s, id), options: preset_names(s, available),
-        text: if combo { tr(s, "Combo", "コンボ") } else { tr(s, "Preset", "プリセット") }
-    })
     rows.push(Widget {
         kind: "button", id: "preset/new", extra: "primary",
         text: if combo { tr(s, "New combo", "コンボを作成") } else { tr(s, "New preset", "プリセットを作成") }
     })
+    for id in available {
+        let open = id == s.editing
+        rows.push(Widget {
+            kind: "fold", id: "preset/pick/$id", text: preset_name(s, id),
+            value: if open { "1" } else { "0" }, extra: get(s, "preset/$id/hotkey", transforms.hotkey(id))
+        })
+        if open { preset_detail(s, id, combo, mut rows) }
+    }
+}
+
+priv fn preset_detail(s: State, id: str, combo: bool, mut rows: Vec<Widget>) needs { Mac } {
+    let key = "preset/$id"
     let builtin = id == "perfect-prompt" || transforms.ids().contains(id)
     if !builtin {
         rows.push(Widget { kind: "field", id: "preset/name/$id", text: tr(s, "Name", "名前"), value: preset_name(s, id) })
@@ -333,6 +321,8 @@ priv fn edit_steps(mut s: State, action: str, id: str, index: u64, value: str) {
         if stages[index] != preset { put(mut s, "preset/$id/question/$index", "") }
         stages[index] = preset
     }
+    // Allow one missing step to be repaired at a time.
+    available.push("missing")
     if transforms.valid_combo(stages, available) {
         put(mut s, "preset/$id/steps", std.text.join(stages, "\n"))
     }
@@ -378,6 +368,7 @@ fn preset_event(mut s: State, id: str, value: str) -> bool needs { Mac } {
     if parts.len() < 2 { return false }
     let action = parts[1].clone()
     let target = parts.get_cloned(2) ?? ""
+    if target == "ask" { return false }
     match action {
         "new" => create_preset(mut s, ""),
         "duplicate" => create_preset(mut s, target),
@@ -398,15 +389,7 @@ fn preset_event(mut s: State, id: str, value: str) -> bool needs { Mac } {
                 for app in apps { inline_add_app(mut s, app.bundle, app.app) }
             } else { inline_setting_event(mut s, target, value) }
         },
-        "cap" => {
-            let cap = std.num.parse_f64(value.trim()) ?? -1.0
-            if cap >= 0.0 && cap <= 100.0 { put(mut s, "autocompleteCap", value.trim()) }
-            else { s.notice = tr(s, "Enter an amount from 0 to 100 USD.", "0〜100 ドルの金額を入力してください。") }
-        },
-        "pick" => {
-            let available = if s.tab == "combos" { combos(s) } else { presets(s) }
-            s.editing = preset_by_name(s, available, value)
-        },
+        "pick" => s.editing = if s.editing == target { "" } else { target.clone() },
         "name" => {
             if value.trim() == preset_name(s, target) { return true }
             if unique_name(s, value.trim()) { put(mut s, "preset/$target/name", value.trim()) }
@@ -420,9 +403,8 @@ fn preset_event(mut s: State, id: str, value: str) -> bool needs { Mac } {
         "set" => {
             if !id.starts_with("preset/set/") || id.len() <= 11 { return false }
             let key = id[11..id.len()].clone()
-            if key != "autocomplete" && key != "autocompleteModel" && !key.starts_with("preset/") { return false }
+            if !key.starts_with("preset/") || key.starts_with("preset/ask/") { return false }
             let inherit = (key.ends_with("/model") && value == tr(s, "Default model", "デフォルトモデル")) ||
-                (key == "autocompleteModel" && value == tr(s, "Ask AI model", "Ask AI のモデル")) ||
                 (key.ends_with("/reasoning") && value == tr(s, "Default", "既定"))
             put(mut s, key, if inherit { "" } else { value.clone() })
         },
@@ -435,16 +417,15 @@ fn preset_event(mut s: State, id: str, value: str) -> bool needs { Mac } {
             if send("confirm", tr(s, "Reset $label?", "$label をリセットしますか？"), tr(s, "Your changes to this configuration will be lost.", "この項目の変更内容は失われます。")) == "1" {
                 let key = "preset/$target"
                 put(mut s, "$key/hotkey", transforms.hotkey(target))
-                put(mut s, "$key/output", default_output(target))
+                put(mut s, "$key/output", "")
                 if target == "perfect-prompt" {
                     put(mut s, "$key/steps", std.text.join(transforms.steps(target), "\n"))
                     for i in 0..5 { put(mut s, "$key/question/$i", "") }
                 } else {
-                    if target == "ask" { put(mut s, "$key/markdownOutput", "1") }
                     put(mut s, "$key/prompt", transforms.prompt(target))
                     put(mut s, "$key/model", "")
                     put(mut s, "$key/intensity", "full")
-                    let effort = match target { "ask" | "business-writing" | "prompt-optimization" => "low", _ => "" }
+                    let effort = match target { "business-writing" | "prompt-optimization" => "low", _ => "" }
                     put(mut s, "$key/reasoning", effort)
                 }
             }
@@ -458,8 +439,11 @@ test "combos edit by ID and enforce two to five steps" {
     let state = State { tab: "combos" }
     let id = "perfect-prompt"
     assert chain(state, id).len() == 3
-    edit_steps(mut state, "step", id, 1, "Ask AI")
-    assert chain(state, id)[1] == "ask"
+    put(mut state, "presets", "presets-1")
+    put(mut state, "preset/presets-1/name", "Custom")
+    put(mut state, "preset/presets-1/requiresInput", "1")
+    edit_steps(mut state, "step", id, 1, "Custom")
+    assert chain(state, id)[1] == "presets-1"
     put(mut state, "preset/perfect-prompt/question/1", "Why?")
     edit_steps(mut state, "step", id, 1, "Summarize")
     assert get(state, "preset/perfect-prompt/question/1", "absent") == ""

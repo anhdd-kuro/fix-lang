@@ -8,7 +8,7 @@ FixLang is a native macOS menu-bar app. The application, tests, assets and packa
 - Start at `main.blood` and `events.blood`. Keep state and validation in Blood. `bridge.blood` defines the Mac service and worker payloads. `mac.m` drives the AppKit event loop, window lifecycle, Keychain and workers.
 - Use `interface.blood`, `dashboard.blood` and `presets.blood` for views. Reuse `widgets.m`, `FLSelect.m`, `segments.m` and the controls in `popups.m`. Keep labels and accessibility text in English and Japanese. Check both locales, keyboard navigation and light and dark themes. Crop screenshots to the changed area.
 - Keep preferences profile-scoped through `get` and `put`. Flush pending edits before switching views or profiles. Preserve rollback on conflicting shortcuts or failed saves. Refresh the menu bar and dashboard from the saved state.
-- Use `pipeline.blood` and `transforms.blood` for transforms and Ask. Keep provider validation, discovery, transport and parsing in `connections.blood`, `models.blood` and `providers*.blood`. Keep UI work on the main thread and slow requests off it.
+- Use `pipeline.blood` and `transforms.blood` for transforms and custom presets that require input. Preserve combo questions for those presets. Keep provider validation, discovery, transport and parsing in `connections.blood`, `models.blood` and `providers*.blood`. Keep UI work on the main thread and slow requests off it.
 
 ## Protect user data
 
@@ -16,7 +16,7 @@ FixLang is a native macOS menu-bar app. The application, tests, assets and packa
 - Keep provider keys in Keychain, scoped to provider and profile. Never put credentials or drafts in process arguments, logs or profile exports. Use parameterized SQL through `history_sql.c`. Store app data under `~/Library/Application Support/fix-lang/native-v1/`.
 - Preserve read-only migration of previous stores in `migration.m` and `legacy-*.m`. Stage a complete copy before activation. Never erase old data or reimport after a successful migration.
 - Check blocked apps before reading selections. Keep selection limits, secret handling and focus checks intact. Never paste into a stale target.
-- Suggestions in other apps use `inline*.blood`, `FLInline*.m` and `InlineModel.swift`. Keep the per-profile switch, app choices, selected model and cloud consent independent of Ask AI. Check the active app and secure field before reading. Bound context, scan secrets, reserve cloud cost before sending and revalidate before insertion. Keep extra context and writing instructions local-only and opt-in. Require separate Screen Recording access for OCR and verify the focused window before capture. Keep style counters in memory without retaining examples. Read plain-text clipboard context only when enabled. Never insert suggestions via the clipboard or fall back to another provider.
+- Suggestions in other apps use `inline*.blood`, `FLInline*.m` and `InlineModel.swift`. Keep the switch, app choices, selected model and cloud consent scoped to each profile. Check the active app and secure field before reading. Bound context, scan secrets, reserve cloud cost before sending and revalidate before insertion. Keep extra context and writing instructions local-only and opt-in. Require separate Screen Recording access for OCR and verify the focused window before capture. Keep style counters in memory without retaining examples. Read plain-text clipboard context only when enabled. Never insert suggestions via the clipboard or fall back to another provider.
 
 ## Build and verify
 

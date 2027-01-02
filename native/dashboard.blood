@@ -285,7 +285,7 @@ fn dashboard(s: State, mut rows: Vec<Widget>) needs { Mac, history.SQLite, std.s
             rows.push(Widget { kind: "stat", text: dash_text(ja, "Masked requests|Blocked apps|Cancelled", "マスク済み|アプリをブロック|キャンセル"), value: "${counts.masked}|${counts.blocked}|${counts.cancelled}" })
             rows.push(Widget { kind: "section", text: dash_text(ja, "Other guard activity", "その他の保護動作") })
             rows.push(Widget { kind: "row", text: dash_text(ja, "Sensitive requests approved", "機密情報の送信を許可"), extra: "${counts.confirmed}" })
-            rows.push(Widget { kind: "row", text: dash_text(ja, "Ask AI context omitted", "Ask AI で選択範囲を除外"), extra: "${counts.dropped}" })
+            rows.push(Widget { kind: "row", text: dash_text(ja, "Selections omitted", "選択範囲を除外"), extra: "${counts.dropped}" })
             rows.push(Widget { kind: "row", text: dash_text(ja, "Restore failures", "復元の失敗"), extra: "${counts.failed}" })
             if counts.legacy > 0 { rows.push(Widget { kind: "row", text: dash_text(ja, "Unclassified events", "未分類のイベント"), extra: "${counts.legacy}" }) }
         }

@@ -21,46 +21,6 @@ test "model catalogs belong to one profile and never overwrite a selection on re
     assert get(s, "model", "").is_empty()
 }
 
-test "autocomplete skips unpriced cloud models and follows profile changes" {
-    let s=State {}
-    let openai: Vec<providers.Model> = [providers.Model {id:"unknown",name:"Cloud",provider:"openai"}]
-    put(mut s,"models/openai",std.json.encode(openai))
-    put(mut s,"model","openai::unknown")
-    assert suggestion_model(s).is_empty()
-    let ollama: Vec<providers.Model> = [providers.Model {id:"test",name:"Local",provider:"ollama"}]
-    put(mut s,"models/ollama",std.json.encode(ollama))
-    put(mut s,"autocompleteModel","ollama::test")
-    assert suggestion_model(s)=="ollama::test"
-    s.prefs.active="another"
-    assert suggestion_model(s).is_empty()
-}
-
-test "autocomplete matches the provider and rejects malformed or foreign references" {
-    let s = State {}
-    let local: Vec<providers.Model> = [providers.Model { id: "same:3b", name: "Local", provider: "ollama" }]
-    put(mut s, "models/ollama", std.json.encode(local))
-    put(mut s, "models/lmstudio", std.json.encode(local))
-    put(mut s, "preset/ask/model", "ollama::same:3b")
-    assert suggestion_model(s) == "ollama::same:3b"
-    for invalid in ["same:3b", "ollama::same:3b::extra", "lmstudio::same:3b", "other::same:3b", "ollama::missing"] {
-        put(mut s, "autocompleteModel", invalid)
-        assert suggestion_model(s).is_empty()
-    }
-}
-
-test "autocomplete checks the first matching OpenRouter price for the exact raw id" {
-    let s = State {}
-    let priced = providers.Model { id: "org/model", name: "Cloud", provider: "openrouter", prompt_price: "0.001", completion_price: "0.002" }
-    let unknown = providers.Model { id: "org/model", name: "Cloud", provider: "openrouter" }
-    let first: Vec<providers.Model> = [priced.clone(), unknown.clone()]
-    let second: Vec<providers.Model> = [unknown, priced]
-    put(mut s, "model", "openrouter::org/model")
-    put(mut s, "models/openrouter", std.json.encode(first))
-    assert suggestion_model(s) == "openrouter::org/model"
-    put(mut s, "models/openrouter", std.json.encode(second))
-    assert suggestion_model(s).is_empty()
-}
-
 test "a catalog cannot register a new provider or supply another provider's model" {
     let s = State {}
     let foreign: Vec<providers.Model> = [providers.Model { id: "same", name: "Other", provider: "other" }]

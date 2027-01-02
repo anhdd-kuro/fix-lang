@@ -487,12 +487,14 @@ static NSColor *FLColor(NSString *hex, NSColor *fallback) {
     overview.imageHugsTitle = YES;
     CGFloat width = ceil(overview.attributedTitle.size.width + overview.image.size.width) + 31;
     [overview setFrameSize:NSMakeSize(MIN(width, 166), 32)];
-    NSArray *actions = @[@"updates", @"settings", @"ask", @"quit"];
-    NSArray *symbols = @[@"arrow.down.to.line", @"gearshape", @"sparkles", @"power"];
-    NSArray *labels = ja ? @[@"アップデートを確認", @"設定を開く", @"AIに質問", @"FixLang を終了"]
-                         : @[@"Check for updates", @"Open Settings", @"Ask AI", @"Quit FixLang"];
-    for (NSInteger i = 0; i < 4; i++) {
-        NSButton *button = [view button:@"" symbol:symbols[i] frame:NSMakeRect(183 + i * 36, 15, 32, 32)
+    NSArray *actions = @[@"updates", @"settings", @"quit"];
+    NSArray *symbols = @[@"arrow.down.to.line", @"gearshape", @"power"];
+    NSArray *labels = ja ? @[@"アップデートを確認", @"設定を開く", @"FixLang を終了"]
+                         : @[@"Check for updates", @"Open Settings", @"Quit FixLang"];
+    CGFloat right = NSWidth(view.bounds) - 13;
+    for (NSUInteger i = 0; i < actions.count; i++) {
+        CGFloat x = right - 32 - (actions.count - 1 - i) * 36;
+        NSButton *button = [view button:@"" symbol:symbols[i] frame:NSMakeRect(x, 15, 32, 32)
                                  target:self action:@selector(navigate:)];
         button.identifier = actions[i];
         button.toolTip = labels[i];
@@ -556,46 +558,8 @@ void FLTray(NSDictionary *data) {
     [controller update:data];
 }
 
-@interface FLQuestionView : NSTextView
-@property(nonatomic, copy) NSString *ghost;
-@property(nonatomic, copy) NSString *placeholder;
-@end
-
-@implementation FLQuestionView
-- (BOOL)atEnd {
-    NSRange range = self.selectedRange;
-    return !self.hasMarkedText && !range.length && range.location == self.string.length;
-}
-
-// Paint the suggestion outside text storage so Return, copy and undo only see accepted text.
-- (void)drawRect:(NSRect)dirtyRect {
-    [super drawRect:dirtyRect];
-    if (!self.string.length && !self.hasMarkedText) {
-        NSPoint origin = self.textContainerOrigin;
-        origin.x += self.textContainer.lineFragmentPadding;
-        [self.placeholder drawAtPoint:origin withAttributes:@{
-            NSFontAttributeName: self.font,
-            NSForegroundColorAttributeName: [self.textColor colorWithAlphaComponent:0.62]
-        }];
-        return;
-    }
-    if (!self.ghost.length || !self.atEnd) return;
-    NSRect caret = [self firstRectForCharacterRange:self.selectedRange actualRange:NULL];
-    NSRect rect = [self convertRect:[self.window convertRectFromScreen:caret] fromView:nil];
-    rect.size.width = NSWidth(self.bounds) - NSMinX(rect) - self.textContainerInset.width;
-    if (rect.size.width <= 0) return;
-    NSMutableParagraphStyle *style = [NSMutableParagraphStyle new];
-    style.lineBreakMode = NSLineBreakByTruncatingTail;
-    [self.ghost drawInRect:rect withAttributes:@{
-        NSFontAttributeName: self.font,
-        NSForegroundColorAttributeName: [self.textColor colorWithAlphaComponent:0.55],
-        NSParagraphStyleAttributeName: style
-    }];
-}
-@end
-
 static NSTextView *FLText(FLContent *view, NSRect frame, NSString *name, NSString *text, BOOL editable) {
-    NSTextView *body = [[(editable ? FLQuestionView.class : NSTextView.class) alloc] initWithFrame:frame];
+    NSTextView *body = [[NSTextView alloc] initWithFrame:frame];
     body.textContainer.lineFragmentPadding = 0;
     body.textContainer.widthTracksTextView = YES;
     body.horizontallyResizable = NO;
@@ -766,14 +730,9 @@ static void FLMarkdown(NSTextView *body, NSString *answer) {
 
 @interface FLPopupController : NSObject <NSTextViewDelegate, NSWindowDelegate>
 @property(nonatomic) BOOL offscreen;
-@property(nonatomic, strong) FLPanel *ask;
-@property(nonatomic, strong) FLQuestionView *question;
+@property(nonatomic, strong) FLPanel *inputPanel;
+@property(nonatomic, strong) NSTextView *question;
 @property(nonatomic, strong) NSButton *send;
-@property(nonatomic, weak) NSTextField *hints;
-@property(nonatomic, copy) NSString *defaultHints;
-@property(nonatomic, copy) NSString *suggestionHints;
-@property(nonatomic, strong) NSTimer *debounce;
-@property(nonatomic) BOOL autocomplete;
 @property(nonatomic, strong) NSMutableArray<FLPanel *> *results;
 @property(nonatomic, strong) NSPanel *busy;
 @end
@@ -805,43 +764,39 @@ static void FLMarkdown(NSTextView *body, NSString *answer) {
 
 - (void)windowWillClose:(NSNotification *)notification {
     FLPanel *panel = notification.object;
-    if (panel != self.ask) {
+    if (panel != self.inputPanel) {
         [self.results removeObject:panel];
         return;
     }
-    [self clearAsk];
+    [self clearInput];
     FLAction(@"dismiss", @"");
 }
 
-- (void)clearAsk {
-    [self.debounce invalidate];
-    self.debounce = nil;
+- (void)clearInput {
     self.question.delegate = nil;
     self.question = nil;
     self.send = nil;
-    self.hints = nil;
-    self.ask = nil;
-    self.autocomplete = NO;
+    self.inputPanel = nil;
 }
 
-- (void)closeAskSilently {
-    self.ask.delegate = nil;
-    [self.ask close];
-    [self clearAsk];
+- (void)closeInputSilently {
+    self.inputPanel.delegate = nil;
+    [self.inputPanel close];
+    [self clearInput];
 }
 
 - (void)submit:(id)sender {
     NSString *question = self.question.string.copy;
     if (![question stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length) return;
-    [self closeAskSilently];
+    [self closeInputSilently];
     FLAction(@"submit", question);
 }
 
-- (void)showAsk:(NSDictionary *)data {
+- (void)showInput:(NSDictionary *)data {
     // A replacement request already owns its context. Don't dismiss it with the old panel.
-    [self closeAskSilently];
+    [self closeInputSilently];
     BOOL ja = [data[@"language"] isEqual:@"ja"];
-    NSString *title = [data[@"title"] length] ? data[@"title"] : (ja ? @"AIに質問" : @"Ask AI");
+    NSString *title = [data[@"title"] length] ? data[@"title"] : (ja ? @"テキストを入力" : @"Enter text");
     FLContent *view = [[FLContent alloc] initWithData:data width:620 height:380];
     FLTranscript *transcript = [FLTranscript inView:view data:data height:172];
     BOOL clipboard = [data[@"source"] isEqual:@"clipboard"];
@@ -858,7 +813,7 @@ static void FLMarkdown(NSTextView *body, NSString *answer) {
     [view addSubview:editor];
     transcript.editor = editor;
     [transcript arrange];
-    NSString *name = ja ? @"質問内容" : @"Question";
+    NSString *name = ja ? @"入力" : @"Input";
     [editor label:name frame:NSMakeRect(12, 12, 450, 18)];
     NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(12, 40, 564, NSHeight(editor.bounds) - 52)];
     scroll.hasVerticalScroller = YES;
@@ -867,25 +822,20 @@ static void FLMarkdown(NSTextView *body, NSString *answer) {
     scroll.autoresizingMask = NSViewHeightSizable;
     [editor addSubview:scroll];
     NSSize size = scroll.contentSize;
-    self.question = (FLQuestionView *)FLText(view, NSMakeRect(0, 0, size.width, size.height), name, data[@"question"], YES);
+    self.question = FLText(view, NSMakeRect(0, 0, size.width, size.height), name, data[@"question"], YES);
     self.question.autoresizingMask = NSViewWidthSizable;
-    self.question.placeholder = ja ? @"何でも聞いてください…" : @"Ask anything…";
     self.question.delegate = self;
     scroll.documentView = self.question;
     self.question.selectedRange = NSMakeRange(self.question.string.length, 0);
-    self.autocomplete = [data[@"autocomplete"] isEqual:@"1"];
     self.send = [editor button:@"" symbol:@"arrow.up.circle.fill" frame:NSMakeRect(548, 5, 32, 32)
                          target:self action:@selector(submit:)];
     self.send.toolTip = ja ? @"送信" : @"Send";
     self.send.accessibilityLabel = self.send.toolTip;
     self.send.enabled = [self.question.string stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length > 0;
 
-    self.hints = [view caption:ja ? @"Enterで送信、Shift+Enterで改行    Escで閉じる"
-                                  : @"Enter to send, Shift+Enter for a new line    Esc to close"
-                        frame:NSMakeRect(16, 352, 390, 17)];
-    self.defaultHints = self.hints.stringValue;
-    self.suggestionHints = ja ? @"Enterで送信    Tabで確定    Escで候補を閉じる"
-                              : @"Enter to send    Tab to accept    Esc to dismiss suggestion";
+    [view caption:ja ? @"Enterで送信、Shift+Enterで改行    Escで閉じる"
+                     : @"Enter to send, Shift+Enter for a new line    Esc to close"
+            frame:NSMakeRect(16, 352, 390, 17)];
     NSUInteger count = [data[@"text"] length];
     if (count) {
         NSString *number = [NSNumberFormatter localizedStringFromNumber:@(count) numberStyle:NSNumberFormatterDecimalStyle];
@@ -893,35 +843,16 @@ static void FLMarkdown(NSTextView *body, NSString *answer) {
                                : [NSString stringWithFormat:@"Context attached · %@ %@", number, count == 1 ? @"char" : @"chars"];
         [view caption:summary frame:NSMakeRect(407, 352, 197, 17)].alignment = NSTextAlignmentRight;
     }
-    self.ask = [self panelWithView:view title:title];
-    self.ask.initialFirstResponder = self.question;
+    self.inputPanel = [self panelWithView:view title:title];
+    self.inputPanel.initialFirstResponder = self.question;
     if (self.offscreen) return;
     [NSApp activate];
-    [self.ask makeKeyAndOrderFront:nil];
-    [self.ask makeFirstResponder:self.question];
-}
-
-- (void)setSuggestion:(NSString *)value {
-    self.hints.stringValue = value.length ? self.suggestionHints : self.defaultHints;
-    self.question.ghost = value;
-    self.question.needsDisplay = YES;
+    [self.inputPanel makeKeyAndOrderFront:nil];
+    [self.inputPanel makeFirstResponder:self.question];
 }
 
 - (void)textDidChange:(NSNotification *)notification {
-    [self setSuggestion:nil];
-    [self.debounce invalidate];
-    NSString *question = self.question.string.copy;
-    self.send.enabled = [question stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length > 0;
-    if (!self.autocomplete || !self.send.enabled || !self.question.atEnd) return;
-    self.debounce = [NSTimer scheduledTimerWithTimeInterval:0.3 repeats:NO block:^(NSTimer *timer) {
-        if (timer != self.debounce) return;
-        self.debounce = nil;
-        if (self.question.atEnd && [self.question.string isEqual:question]) FLAction(@"typing", question);
-    }];
-}
-
-- (void)textViewDidChangeSelection:(NSNotification *)notification {
-    if (!self.question.atEnd) [self setSuggestion:nil];
+    self.send.enabled = [self.question.string stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length > 0;
 }
 
 - (BOOL)textView:(NSTextView *)view doCommandBySelector:(SEL)command {
@@ -930,12 +861,9 @@ static void FLMarkdown(NSTextView *body, NSString *answer) {
         if (NSEvent.modifierFlags & NSEventModifierFlagShift) [view insertNewlineIgnoringFieldEditor:self];
         else [self submit:view];
     } else if (command == @selector(cancelOperation:)) {
-        if (self.question.ghost.length) [self setSuggestion:nil];
-        else [self.ask close];
+        [self.inputPanel close];
     } else if (command == @selector(insertTab:)) {
-        if (self.question.ghost.length && self.question.atEnd)
-            [view insertText:self.question.ghost replacementRange:view.selectedRange];
-        else [self.ask selectNextKeyView:view];
+        [self.inputPanel selectNextKeyView:view];
     } else return NO;
     return YES;
 }
@@ -1059,12 +987,8 @@ static void FLMarkdown(NSTextView *body, NSString *answer) {
         [self.busy orderOut:nil];
         self.busy = nil;
         FLComboKey(NO);
-    } else if ([kind isEqual:@"ask"]) [self showAsk:data];
+    } else if ([kind isEqual:@"ask"]) [self showInput:data];
     else if ([kind isEqual:@"result"]) [self showResult:data];
-    else if ([kind isEqual:@"ghost"] && self.autocomplete && self.question.atEnd &&
-             [self.question.string isEqual:data[@"question"]]) {
-        [self setSuggestion:data[@"answer"]];
-    }
 }
 @end
 
@@ -1087,10 +1011,6 @@ NSView *FLPreview(NSDictionary *data, NSString *kind) {
     }
     FLPopupController *popup = [FLPopupController new];
     popup.offscreen = YES;
-    if ([kind isEqual:@"ask"]) {
-        [popup showAsk:data];
-        return popup.ask.contentView;
-    }
     [popup showResult:data];
     return popup.results.lastObject.contentView;
 }

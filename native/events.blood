@@ -19,7 +19,6 @@ fn update(mut s: State,id: str,value: str) needs { Mac, history.SQLite, std.sys.
         if id!="done/${s.busy}" { return }
         s.busy=""
         if id=="done/chat" { finish_step(mut s,value); return }
-        if id=="done/ghost" { finish_ghost(mut s,value); return }
         let _ = connection_event(mut s,id,value)
         return
     }
@@ -34,18 +33,15 @@ fn update(mut s: State,id: str,value: str) needs { Mac, history.SQLite, std.sys.
         return
     }
     if id=="submit" && s.run.asking {
-        if s.busy=="ghost" { s.run.pending=value.clone(); return }
         s.run.asking=false
         s.run.question=value.clone()
         run_step(mut s)
         return
     }
     if id=="dismiss" {
-        if s.busy=="ghost" { s.run.asking=false }
-        else if s.run.asking { s.run=Run {} }
+        if s.run.asking { s.run=Run {} }
         return
     }
-    if id=="typing" { suggest(mut s,value); return }
     if id=="tray-inline-enable" {
         inline_setting_event(mut s,"enabled","1")
         return
@@ -93,7 +89,6 @@ fn update(mut s: State,id: str,value: str) needs { Mac, history.SQLite, std.sys.
     }
     if id=="key/switch" || id=="switch" { let _=profile_event(mut s,"switch",""); return }
     if id.starts_with("key/") { shortcut(mut s,id[4..].clone(),value); return }
-    if id=="ask" { shortcut(mut s,"ask",""); return }
     if connection_event(mut s,id,value) || preset_event(mut s,id,value) || profile_event(mut s,id,value) { return }
     match id {
         "theme" => s.prefs.theme=value.clone(),
@@ -172,8 +167,7 @@ fn handle(mut s: State,event: Event) needs { Mac, history.SQLite, std.sys.Fs, st
     if event.id=="tray-inline-enable" {
         if refresh_tray(s) { update(mut s,"inline-settings","") }
     } else if changed || event.id.starts_with("preset/inline/") || event.id=="done/usage" || event.id=="connect/provider" { tray(s) }
-    // Keep focus while typing, but release the settings lock after Ask closes.
-    if event.id!="typing" && (event.id!="done/ghost" || !s.run.asking) { draw(s) }
+    draw(s)
 }
 
 fn smoke(mut s: State) -> u8 needs { Mac, history.SQLite, std.sys.Fs, std.sys.Clock } {
@@ -182,7 +176,7 @@ fn smoke(mut s: State) -> u8 needs { Mac, history.SQLite, std.sys.Fs, std.sys.Cl
         s.prefs.language=locale.clone()
         let preview=base(s)
         preview.source="clipboard"
-        preview.title=tr(s,"Ask AI","AI に質問")
+        preview.title=tr(s,"Meeting notes","会議メモ")
         preview.text=tr(s,"The meeting moved to Friday.","会議は金曜日に変更になりました。")
         preview.question=tr(s,"When is the meeting?","会議はいつですか？")
         preview.answer=tr(s,"The meeting is on **Friday**.","会議は **金曜日** です。")
@@ -246,6 +240,12 @@ fn smoke(mut s: State) -> u8 needs { Mac, history.SQLite, std.sys.Fs, std.sys.Cl
                 if send("snapshot","{{90,45},{920,355}}","vitesse-$locale.png")!="1" { return 8 }
                 s.prefs.theme=move previous
             }
+            if tab=="presets" || tab=="combos" {
+                s.editing=if tab=="combos" {"perfect-prompt"} else {"correction"}
+                draw(s)
+                if send("snapshot","{{90,45},{920,495}}","fold-$tab-$locale.png")!="1" { return 13 }
+                s.editing=""
+            }
         }
     }
     0
@@ -284,30 +284,36 @@ fn loopback(mut s: State, port: str) -> bool needs {Mac, history.SQLite, std.sys
     if s.page!="overview" || !inline_apps(s).is_empty() || inline_label(s)!="lmstudio::fixture" { return false }
     if get(s,"model","")!="lmstudio::fixture" { return false }
     handle(mut s,Event {id:"preset/inline/model",value:"openrouter::unapproved"})
-    if inline_label(s)!="lmstudio::fixture" || get(s,"autocomplete","0")!="0" { return false }
+    if inline_label(s)!="lmstudio::fixture" || !inline_apps(s).is_empty() { return false }
     begin(mut s,"correction",Focus {},Selection {text:"日本語\nsk-abcdefghijklmnopqrstuvw\nend",source:"selection"})
     if !drain_worker(mut s) { return false }
     let entries=history.list(s.dir,history.Filter {})
     if entries.len()!=1 || std.json.encode(entries).contains("abcdefghijklmnopqrstuvw") { return false }
     begin(mut s,"perfect-prompt",Focus {},Selection {text:"Draft"})
     if !drain_worker(mut s) || history.summary(s.dir,0).count!=4 { return false }
-    begin(mut s,"ask",Focus {},Selection {text:"Selection",source:"clipboard"})
-    put(mut s,"autocomplete","1")
-    put(mut s,"autocompleteCap","0")
-    handle(mut s,Event {id:"typing",value:"What"})
-    if !s.busy.is_empty() { return false }
-    put(mut s,"autocompleteCap","1")
-    handle(mut s,Event {id:"typing",value:"What"})
-    if s.busy!="ghost" { return false }
+    handle(mut s,Event {id:"setup"})
+    handle(mut s,Event {id:"preset/pick/correction"})
+    if s.editing!="correction" { return false }
+    handle(mut s,Event {id:"preset/pick/correction"})
+    if !s.editing.is_empty() { return false }
+    navigate(mut s,"overview")
+    handle(mut s,Event {id:"ask"})
+    handle(mut s,Event {id:"key/ask"})
+    if s.run.asking || !s.busy.is_empty() || !s.notice.is_empty() { return false }
+    put(mut s,"presets","presets-1")
+    put(mut s,"preset/presets-1/name","Explain")
+    put(mut s,"preset/presets-1/prompt","Explain the selected text.")
+    put(mut s,"preset/presets-1/requiresInput","1")
+    put(mut s,"preset/presets-1/output","popup")
+    begin(mut s,"presets-1",Focus {},Selection {text:"Selection",source:"clipboard"})
+    if !s.run.asking || !s.busy.is_empty() { return false }
     handle(mut s,Event {id:"submit",value:"What does it mean?"})
     if !drain_worker(mut s) || history.summary(s.dir,0).count!=5 { return false }
     handle(mut s,Event {id:"setup"})
-    begin(mut s,"ask",Focus {},Selection {})
-    handle(mut s,Event {id:"typing",value:"Draft"})
-    if s.busy!="ghost" { return false }
+    handle(mut s,Event {id:"key/presets-1"})
+    if !s.run.asking || send("test-field","connect/host","")!="locked" { return false }
     handle(mut s,Event {id:"dismiss"})
-    if send("test-field","connect/host","")!="locked" { return false }
-    if !drain_worker(mut s) || send("test-field","connect/host","")!="enabled" { return false }
+    if s.run.asking || send("test-field","connect/host","")!="enabled" { return false }
     s.run=Run {sequence:transforms.steps("perfect-prompt")}
     s.busy="chat"
     handle(mut s,Event {id:"key/cancel"})
